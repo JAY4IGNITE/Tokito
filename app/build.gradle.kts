@@ -59,6 +59,7 @@ android {
         buildConfigField("String", "FIREBASE_PROJECT_ID", local("FIREBASE_PROJECT_ID"))
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", local("GOOGLE_WEB_CLIENT_ID"))
         buildConfigField("String", "BACKEND_URL", local("BACKEND_URL"))
+        buildConfigField("String", "HF_TOKEN", local("HF_TOKEN"))
     }
 
     signingConfigs {

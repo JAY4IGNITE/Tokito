@@ -63,6 +63,7 @@ Thumbs.db
 # Agent and AI IDE files
 .agents/
 .claude/
+.superpowers/
 brain/
 skills-lock.json
 
