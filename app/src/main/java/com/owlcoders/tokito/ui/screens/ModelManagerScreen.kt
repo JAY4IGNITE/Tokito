@@ -83,10 +83,15 @@ fun ModelManagerScreen(onBack: () -> Unit) {
             val completedId = (downloadState as DownloadState.Completed).modelId
             refreshInstalled()
             val model = ModelCatalog.getModelById(completedId)
-            ModelCatalog.setActiveModelId(context, completedId)
-            activeModelId = completedId
-            app?.extractionEngine?.switchModel(ModelCatalog.getActiveModelPath(context), model?.name)
-            Toast.makeText(context, "${model?.name ?: "Model"} installed and activated!", Toast.LENGTH_SHORT).show()
+            val path = ModelCatalog.getModelFile(context, completedId).absolutePath
+            val success = app?.extractionEngine?.switchModel(path, model?.name) ?: false
+            if (success) {
+                ModelCatalog.setActiveModelId(context, completedId)
+                activeModelId = completedId
+                Toast.makeText(context, "${model?.name ?: "Model"} downloaded and activated!", Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(context, "${model?.name ?: "Model"} downloaded! Tap 'Activate' to switch.", Toast.LENGTH_LONG).show()
+            }
         } else if (downloadState is DownloadState.Error) {
             val err = (downloadState as DownloadState.Error).message
             Toast.makeText(context, err, Toast.LENGTH_LONG).show()
@@ -181,11 +186,17 @@ fun ModelManagerScreen(onBack: () -> Unit) {
                 },
                 onActivate = {
                     scope.launch {
-                        ModelCatalog.setActiveModelId(context, model.id)
-                        activeModelId = model.id
-                        val path = ModelCatalog.getActiveModelPath(context)
-                        app?.extractionEngine?.switchModel(path, model.name)
-                        Toast.makeText(context, "${model.name} activated", Toast.LENGTH_SHORT).show()
+                        val path = if (model.isRuleBased) null else ModelCatalog.getModelFile(context, model.id).absolutePath
+                        val success = app?.extractionEngine?.switchModel(path, model.name) ?: model.isRuleBased
+                        if (success) {
+                            ModelCatalog.setActiveModelId(context, model.id)
+                            activeModelId = model.id
+                            Toast.makeText(context, "${model.name} activated", Toast.LENGTH_SHORT).show()
+                        } else {
+                            ModelCatalog.setActiveModelId(context, ModelCatalog.ID_RULE_BASED)
+                            activeModelId = ModelCatalog.ID_RULE_BASED
+                            Toast.makeText(context, "Could not load ${model.name}. Running in Rule-Based mode.", Toast.LENGTH_LONG).show()
+                        }
                     }
                 },
                 onDelete = {

@@ -152,8 +152,8 @@ dependencies {
     // WorkManager
     implementation("androidx.work:work-runtime-ktx:2.11.2")
 
-    // MediaPipe LLM Inference. Kept at the version the on-device gemma.bin was verified with.
-    implementation("com.google.mediapipe:tasks-genai:0.10.14")
+    // MediaPipe LLM Inference.
+    implementation("com.google.mediapipe:tasks-genai:0.10.20")
 
     // Unit tests (app/src/test)
     testImplementation("junit:junit:4.13.2")

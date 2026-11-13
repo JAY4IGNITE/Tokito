@@ -99,6 +99,7 @@ class ExtractionEngine(
         val failures = if (markerVersion == version) failedLoads else 0
         if (failures >= MAX_FAILED_LOADS) {
             Log.w(TAG, "Model loading crashed $failures times; staying in rule-based mode until the next update")
+            com.owlcoders.tokito.models.ModelCatalog.setActiveModelId(context, com.owlcoders.tokito.models.ModelCatalog.ID_RULE_BASED)
             return null
         }
         if (failures > 0) {
