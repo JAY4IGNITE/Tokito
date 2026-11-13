@@ -27,6 +27,7 @@ data class ModelItem(
 object ModelCatalog {
 
     const val ID_GEMMA_1_1 = "gemma-1.1-2b-cpu-int4"
+    const val ID_GEMMA_2_2B = "gemma-2-2b-it"
     const val ID_GEMMA_2B = "gemma-2b-cpu-int4"
     const val ID_PHI_2 = "phi-2-cpu-int4"
     const val ID_RULE_BASED = "rule-based-nlp"
@@ -47,6 +48,17 @@ object ModelCatalog {
             downloadUrl = "https://huggingface.co/AmareshHebbar/pocketllm-models/resolve/main/gemma-1.1-2b-it-cpu-int4.bin",
             description = "Recommended for Tokito. Instruction-tuned 2B model optimized for on-device task extraction, smart replies, and question answering.",
             isRecommended = true
+        ),
+        ModelItem(
+            id = ID_GEMMA_2_2B,
+            name = "Gemma 2 2B IT",
+            subtitle = "Google DeepMind",
+            params = "2.6B",
+            quant = "INT8 LiteRT",
+            sizeBytes = 2_700_000_000L,
+            fileName = "gemma2-2b-it.task",
+            downloadUrl = "https://huggingface.co/litert-community/Gemma2-2B-IT/resolve/main/gemma2_q8_multi-prefill-seq_ekv1280.task",
+            description = "Google's next-generation Gemma 2 architecture with sliding window attention and enhanced knowledge."
         ),
         ModelItem(
             id = ID_GEMMA_2B,

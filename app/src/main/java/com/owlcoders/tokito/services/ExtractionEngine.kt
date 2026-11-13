@@ -23,7 +23,11 @@ import org.json.JSONObject
  *  - Inference takes seconds on a phone, so it always runs on Dispatchers.IO regardless of
  *    the caller's dispatcher, serialized by a mutex (LlmInference is not thread-safe).
  */
-class ExtractionEngine(private val context: Context, modelPath: String = "/data/local/tmp/gemma.bin") {
+class ExtractionEngine(
+    private val context: Context,
+    modelPath: String? = null,
+    initialModelLabel: String? = null
+) {
 
     private var llmInference: LlmInference? = null
     private val mutex = Mutex()
@@ -35,8 +39,42 @@ class ExtractionEngine(private val context: Context, modelPath: String = "/data/
         private set
 
     init {
-        llmInference = loadModel(modelPath)
-        lastInferenceMode = if (llmInference != null) "Gemma 2B (On-Device)" else "Rule-based Regex"
+        val resolvedPath = modelPath ?: com.owlcoders.tokito.models.ModelCatalog.getActiveModelPath(context)
+        val activeModel = com.owlcoders.tokito.models.ModelCatalog.models.find {
+            it.id == com.owlcoders.tokito.models.ModelCatalog.getActiveModelId(context)
+        }
+        llmInference = loadModel(resolvedPath)
+        lastInferenceMode = if (llmInference != null) {
+            initialModelLabel ?: activeModel?.name ?: "Gemma 2B (On-Device)"
+        } else {
+            "Rule-based Regex"
+        }
+    }
+
+    /**
+     * Dynamically switches the active offline model.
+     * Safely releases any existing native LlmInference session from RAM first.
+     */
+    suspend fun switchModel(newModelPath: String?, modelLabel: String? = null): Boolean = mutex.withLock {
+        // Explicitly close previous native instance to prevent RAM leaks
+        llmInference?.let {
+            runCatching { it.close() }
+        }
+        llmInference = null
+
+        if (newModelPath.isNullOrBlank()) {
+            lastInferenceMode = "Rule-based Regex"
+            return@withLock true
+        }
+
+        val newLlm = loadModel(newModelPath)
+        llmInference = newLlm
+        lastInferenceMode = if (newLlm != null) {
+            modelLabel ?: "On-Device LLM"
+        } else {
+            "Rule-based Regex"
+        }
+        newLlm != null
     }
 
     /**
@@ -49,7 +87,10 @@ class ExtractionEngine(private val context: Context, modelPath: String = "/data/
      * the last load never finished: the caches are deleted and rebuilt. If loading still crashes
      * after that, the model is skipped (rule-based mode) until the app is updated.
      */
-    private fun loadModel(modelPath: String): LlmInference? {
+    private fun loadModel(modelPath: String?): LlmInference? {
+        if (modelPath.isNullOrBlank() || !File(modelPath).exists()) {
+            return null
+        }
         val marker = File(context.noBackupFilesDir, LOAD_MARKER)
         val version = appVersionCode()
         val (failedLoads, markerVersion) = marker.takeIf { it.exists() }

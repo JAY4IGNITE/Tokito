@@ -31,7 +31,10 @@ class TokitoApp : Application() {
         com.owlcoders.tokito.account.Auth.init(this)
         appScope.launch {
             try {
-                extractionEngine = ExtractionEngine(this@TokitoApp)
+                val activePath = com.owlcoders.tokito.models.ModelCatalog.getActiveModelPath(this@TokitoApp)
+                val activeId = com.owlcoders.tokito.models.ModelCatalog.getActiveModelId(this@TokitoApp)
+                val activeLabel = com.owlcoders.tokito.models.ModelCatalog.getModelById(activeId)?.name
+                extractionEngine = ExtractionEngine(this@TokitoApp, activePath, activeLabel)
             } catch (t: Throwable) {
                 // ExtractionEngine already degrades to regex mode internally; this is the last
                 // line of defence so a warm-up failure can never take the process down.
