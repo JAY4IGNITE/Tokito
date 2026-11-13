@@ -30,7 +30,6 @@ import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.RecordVoiceOver
-import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -96,7 +95,7 @@ fun SettingsScreen(
     clear: ClearActions,
     onOpenProfile: () -> Unit,
     onOpenBackup: () -> Unit,
-    onOpenLab: () -> Unit,
+    onOpenModels: () -> Unit,
     onSignOut: (() -> Unit)?,
     onDeleteAccount: (suspend () -> String?)?
 ) {
@@ -129,6 +128,10 @@ fun SettingsScreen(
     val linkOpener = remember(refresh) { BrowserRouter.isLinkOpener(context) }
     val browsers = remember(refresh) { BrowserRouter.installedBrowsers(context) }
     var safeBrowser by remember(refresh) { mutableStateOf(BrowserRouter.preferredBrowser(context)) }
+    val activeModelName = remember(refresh) {
+        val activeId = com.owlcoders.tokito.models.ModelCatalog.getActiveModelId(context)
+        com.owlcoders.tokito.models.ModelCatalog.getModelById(activeId)?.name ?: "Rule-Based Regex"
+    }
     var pickingBrowser by remember { mutableStateOf(false) }
     val roleLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { refresh++ }
 
@@ -304,7 +307,17 @@ fun SettingsScreen(
             header = "On this phone",
             footer = "Every model runs on this device. Nothing you capture, say or store leaves it."
         ) {
-            row("llm", Inset.iconInset) { InsetRow(title = "Language", icon = Icons.Rounded.Memory, iconTint = colors.purple, value = "Gemma 2B") }
+            row("llm", Inset.iconInset) {
+                InsetRow(
+                    title = "Language model",
+                    subtitle = "Tap to switch or install offline models",
+                    icon = Icons.Rounded.Memory,
+                    iconTint = colors.purple,
+                    value = activeModelName,
+                    chevron = true,
+                    onClick = onOpenModels
+                )
+            }
             row("stt", Inset.iconInset) { InsetRow(title = "Listening", icon = Icons.Rounded.GraphicEq, iconTint = colors.info, value = "Android") }
             row("tts", Inset.iconInset) { InsetRow(title = "Speaking", icon = Icons.Rounded.RecordVoiceOver, iconTint = colors.success, value = "Android") }
         }
@@ -369,13 +382,6 @@ fun SettingsScreen(
             }
         }
 
-        if (developer) {
-            insetSection(key = "developer", header = "Developer", footer = "Run a notification through the extractor and see what it pulls out.") {
-                row("lab", Inset.iconInset) {
-                    InsetRow(title = "Extraction lab", icon = Icons.Rounded.Science, iconTint = colors.warning, chevron = true, onClick = onOpenLab)
-                }
-            }
-        }
     }
 
     if (pickingBrowser) {

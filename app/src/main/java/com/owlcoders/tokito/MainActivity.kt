@@ -78,7 +78,7 @@ import com.owlcoders.tokito.account.BackupMeta
 import com.owlcoders.tokito.security.AppLock
 import com.owlcoders.tokito.ui.components.AppMenuActions
 import com.owlcoders.tokito.ui.components.LocalAppMenu
-import com.owlcoders.tokito.ui.screens.AiLabScreen
+import com.owlcoders.tokito.ui.screens.ModelManagerScreen
 import com.owlcoders.tokito.ui.screens.TokitoSplash
 import androidx.activity.SystemBarStyle
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -118,7 +118,7 @@ object Routes {
     const val HISTORY = "today/history"
     const val SETTINGS = "today/settings"
     const val PROFILE = "today/settings/profile"
-    const val LAB = "today/settings/lab"
+    const val MODELS = "today/settings/models"
     const val BACKUP = "today/settings/backup"
     const val DOCUMENT = "today/settings/profile/doc/{id}"
     fun document(id: Long) = "today/settings/profile/doc/$id"
@@ -461,7 +461,7 @@ class MainActivity : FragmentActivity() {
                                         clear = clearActions,
                                         onOpenProfile = { navController.navigate(Routes.PROFILE) { launchSingleTop = true } },
                                         onOpenBackup = { navController.navigate(Routes.BACKUP) { launchSingleTop = true } },
-                                        onOpenLab = { navController.navigate(Routes.LAB) { launchSingleTop = true } },
+                                        onOpenModels = { navController.navigate(Routes.MODELS) { launchSingleTop = true } },
                                         onSignOut = if (user != null) ({ scope.launch { Auth.signOut(context) } }) else null,
                                         onDeleteAccount = if (user != null) ({
                                             try {
@@ -483,13 +483,8 @@ class MainActivity : FragmentActivity() {
                                     DocumentViewerScreen(documentId = id, onDeleted = { navController.popBackStack() })
                                 }
                                 composable(Routes.BACKUP) { BackupScreen() }
-                                composable(Routes.LAB) {
-                                    AiLabScreen(onAddEvent = { event, task ->
-                                        scope.launch {
-                                            db.eventDao().insertEvent(event)
-                                            db.taskDao().insertTask(task)
-                                        }
-                                    })
+                                composable(Routes.MODELS) {
+                                    ModelManagerScreen(onBack = { navController.popBackStack() })
                                 }
                             }
 
