@@ -2,7 +2,7 @@
 
 **Date:** 2026-11-13  
 **Status:** Pending Approval  
-**Target:** Tokito Native Android App (`com.owlcoders.tokito`)  
+**Target:** Tokito Native Android App (`com.teamtokito.tokito`)  
 
 ---
 
@@ -73,7 +73,7 @@ This feature adds an **In-App AI Model Downloader & Manager Screen** (`ModelMana
 
 ### 4.3 Storage Layout
 ```
-/data/user/0/com.owlcoders.tokito/files/models/
+/data/user/0/com.teamtokito.tokito/files/models/
 ├── gemma-1.1-2b-cpu-int4.bin
 ├── .active_model (contains active model id)
 └── [model_id].tmp (partial download, deleted on cancel/error)

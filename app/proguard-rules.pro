@@ -7,15 +7,15 @@
 -dontwarn com.google.protobuf.**
 
 # Room entities/DAOs are accessed by generated code; keep field names for @Entity classes.
--keep class com.owlcoders.tokito.db.entities.** { *; }
--keep class com.owlcoders.tokito.db.CapturedEvent { *; }
+-keep class com.teamtokito.tokito.db.entities.** { *; }
+-keep class com.teamtokito.tokito.db.CapturedEvent { *; }
 -keepclassmembers class * extends androidx.room.RoomDatabase { *; }
 
 # Services/receivers referenced from the manifest
--keep class com.owlcoders.tokito.services.** extends android.app.Service { *; }
--keep class com.owlcoders.tokito.automation.ReminderReceiver { *; }
--keep class com.owlcoders.tokito.automation.BootReceiver { *; }
--keep class com.owlcoders.tokito.security.LinkGuardActivity { *; }
+-keep class com.teamtokito.tokito.services.** extends android.app.Service { *; }
+-keep class com.teamtokito.tokito.automation.ReminderReceiver { *; }
+-keep class com.teamtokito.tokito.automation.BootReceiver { *; }
+-keep class com.teamtokito.tokito.security.LinkGuardActivity { *; }
 
 # Kotlin coroutines
 -dontwarn kotlinx.coroutines.**

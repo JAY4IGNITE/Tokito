@@ -156,7 +156,7 @@ Based on the Tokito Technical Specification (HackWithAditya submission), Tokito 
 ```
 Tokito/
 ├── app/                               # Native Android application
-│   ├── src/main/java/com/owlcoders/tokito/
+│   ├── src/main/java/com/teamtokito/tokito/
 │   │   ├── TokitoApp.kt               # Application entrypoint & LLM pre-warming
 │   │   ├── MainActivity.kt            # Compose entrypoint & root routing
 │   │   ├── account/                   # Firebase authentication & profile logic
@@ -247,6 +247,7 @@ Each core capability includes defined verification methods and pass criteria:
 ## Submission Details
 
 - **Project**: Tokito
+- **Team**: teamtokito
 - **Event**: HackWithAditya Hackathon
 - **Author**: Nandi Vardhan
 - **License**: Private / Hackathon Submission

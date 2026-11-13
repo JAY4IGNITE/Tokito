@@ -31,28 +31,28 @@
 **Files:**
 - Modify: `Tokito/app/build.gradle.kts`
 - Modify: `Tokito/local.properties` (or read template)
-- Test: `Tokito/app/src/test/java/com/owlcoders/tokito/ModelConfigTest.kt`
+- Test: `Tokito/app/src/test/java/com/teamtokito/tokito/ModelConfigTest.kt`
 
 **Interfaces:**
 - Produces: `BuildConfig.HF_TOKEN` (String) accessible in Android source code.
 
 - [ ] **Step 1: Write the test verifying `BuildConfig.HF_TOKEN` availability**
-Create `app/src/test/java/com/owlcoders/tokito/ModelConfigTest.kt` asserting that `BuildConfig` exposes an `HF_TOKEN` string property.
+Create `app/src/test/java/com/teamtokito/tokito/ModelConfigTest.kt` asserting that `BuildConfig` exposes an `HF_TOKEN` string property.
 
 - [ ] **Step 2: Run test to verify it fails**
-Run: `.\gradlew.bat :app:testDebugUnitTest --tests com.owlcoders.tokito.ModelConfigTest`
+Run: `.\gradlew.bat :app:testDebugUnitTest --tests com.teamtokito.tokito.ModelConfigTest`
 Expected: Compilation failure or missing field error.
 
 - [ ] **Step 3: Update `app/build.gradle.kts`**
 Add `buildConfigField("String", "HF_TOKEN", "\"${localProperties.getProperty("HF_TOKEN") ?: ""}\"")` in `defaultConfig`.
 
 - [ ] **Step 4: Run test to verify it passes**
-Run: `.\gradlew.bat :app:testDebugUnitTest --tests com.owlcoders.tokito.ModelConfigTest`
+Run: `.\gradlew.bat :app:testDebugUnitTest --tests com.teamtokito.tokito.ModelConfigTest`
 Expected: PASS.
 
 - [ ] **Step 5: Commit changes**
 ```bash
-git add app/build.gradle.kts app/src/test/java/com/owlcoders/tokito/ModelConfigTest.kt
+git add app/build.gradle.kts app/src/test/java/com/teamtokito/tokito/ModelConfigTest.kt
 git commit -m "build: add HF_TOKEN build config field for model downloading"
 ```
 
@@ -61,8 +61,8 @@ git commit -m "build: add HF_TOKEN build config field for model downloading"
 ### Task 2: Model Catalog & Storage Abstraction
 
 **Files:**
-- Create: `Tokito/app/src/main/java/com/owlcoders/tokito/models/ModelCatalog.kt`
-- Test: `Tokito/app/src/test/java/com/owlcoders/tokito/ModelCatalogTest.kt`
+- Create: `Tokito/app/src/main/java/com/teamtokito/tokito/models/ModelCatalog.kt`
+- Test: `Tokito/app/src/test/java/com/teamtokito/tokito/ModelCatalogTest.kt`
 
 **Interfaces:**
 - Produces: 
@@ -73,19 +73,19 @@ git commit -m "build: add HF_TOKEN build config field for model downloading"
 Test model definitions, file resolution, active model persistence in SharedPreferences, and installation detection.
 
 - [ ] **Step 2: Run test to verify it fails**
-Run: `.\gradlew.bat :app:testDebugUnitTest --tests com.owlcoders.tokito.ModelCatalogTest`
+Run: `.\gradlew.bat :app:testDebugUnitTest --tests com.teamtokito.tokito.ModelCatalogTest`
 Expected: FAIL with unresolved reference `ModelCatalog`.
 
 - [ ] **Step 3: Implement `ModelCatalog.kt`**
 Define catalog entries for Gemma 1.1 2B IT, Gemma 2B IT, Phi-2, and Rule-Based NLP. Provide file path helper methods and preferences storage for the active model ID.
 
 - [ ] **Step 4: Run test to verify it passes**
-Run: `.\gradlew.bat :app:testDebugUnitTest --tests com.owlcoders.tokito.ModelCatalogTest`
+Run: `.\gradlew.bat :app:testDebugUnitTest --tests com.teamtokito.tokito.ModelCatalogTest`
 Expected: PASS.
 
 - [ ] **Step 5: Commit changes**
 ```bash
-git add app/src/main/java/com/owlcoders/tokito/models/ModelCatalog.kt app/src/test/java/com/owlcoders/tokito/ModelCatalogTest.kt
+git add app/src/main/java/com/teamtokito/tokito/models/ModelCatalog.kt app/src/test/java/com/teamtokito/tokito/ModelCatalogTest.kt
 git commit -m "feat(models): implement ModelCatalog and storage directory resolution"
 ```
 
@@ -94,8 +94,8 @@ git commit -m "feat(models): implement ModelCatalog and storage directory resolu
 ### Task 3: Streaming Model Download Manager with RAM & Battery Guardrails
 
 **Files:**
-- Create: `Tokito/app/src/main/java/com/owlcoders/tokito/models/ModelDownloadManager.kt`
-- Test: `Tokito/app/src/test/java/com/owlcoders/tokito/ModelDownloadManagerTest.kt`
+- Create: `Tokito/app/src/main/java/com/teamtokito/tokito/models/ModelDownloadManager.kt`
+- Test: `Tokito/app/src/test/java/com/teamtokito/tokito/ModelDownloadManagerTest.kt`
 
 **Interfaces:**
 - Consumes: `ModelCatalog`
@@ -107,19 +107,19 @@ git commit -m "feat(models): implement ModelCatalog and storage directory resolu
 Write tests validating download state transitions, `.tmp` cleanup on cancellation, and deletion handling.
 
 - [ ] **Step 2: Run test to verify it fails**
-Run: `.\gradlew.bat :app:testDebugUnitTest --tests com.owlcoders.tokito.ModelDownloadManagerTest`
+Run: `.\gradlew.bat :app:testDebugUnitTest --tests com.teamtokito.tokito.ModelDownloadManagerTest`
 Expected: FAIL.
 
 - [ ] **Step 3: Implement `ModelDownloadManager.kt`**
 Implement authenticated HTTP streaming with `ByteArray(65536)` fixed buffer, redirect following, 250 ms UI state throttling, atomic file rename upon completion (`.tmp` -> `.bin`), and error cleanup.
 
 - [ ] **Step 4: Run test to verify it passes**
-Run: `.\gradlew.bat :app:testDebugUnitTest --tests com.owlcoders.tokito.ModelDownloadManagerTest`
+Run: `.\gradlew.bat :app:testDebugUnitTest --tests com.teamtokito.tokito.ModelDownloadManagerTest`
 Expected: PASS.
 
 - [ ] **Step 5: Commit changes**
 ```bash
-git add app/src/main/java/com/owlcoders/tokito/models/ModelDownloadManager.kt app/src/test/java/com/owlcoders/tokito/ModelDownloadManagerTest.kt
+git add app/src/main/java/com/teamtokito/tokito/models/ModelDownloadManager.kt app/src/test/java/com/teamtokito/tokito/ModelDownloadManagerTest.kt
 git commit -m "feat(models): implement ModelDownloadManager with streaming buffers and battery safeguards"
 ```
 
@@ -128,9 +128,9 @@ git commit -m "feat(models): implement ModelDownloadManager with streaming buffe
 ### Task 4: Dynamic Model Loading & Hot-Swapping in ExtractionEngine
 
 **Files:**
-- Modify: `Tokito/app/src/main/java/com/owlcoders/tokito/services/ExtractionEngine.kt`
-- Modify: `Tokito/app/src/main/java/com/owlcoders/tokito/TokitoApp.kt`
-- Test: `Tokito/app/src/test/java/com/owlcoders/tokito/ExtractionEngineDynamicTest.kt`
+- Modify: `Tokito/app/src/main/java/com/teamtokito/tokito/services/ExtractionEngine.kt`
+- Modify: `Tokito/app/src/main/java/com/teamtokito/tokito/TokitoApp.kt`
+- Test: `Tokito/app/src/test/java/com/teamtokito/tokito/ExtractionEngineDynamicTest.kt`
 
 **Interfaces:**
 - Consumes: `ModelCatalog`
@@ -142,19 +142,19 @@ git commit -m "feat(models): implement ModelDownloadManager with streaming buffe
 Assert that setting a null or invalid path switches mode gracefully to Rule-based Regex without crashing.
 
 - [ ] **Step 2: Run test to verify it fails**
-Run: `.\gradlew.bat :app:testDebugUnitTest --tests com.owlcoders.tokito.ExtractionEngineDynamicTest`
+Run: `.\gradlew.bat :app:testDebugUnitTest --tests com.teamtokito.tokito.ExtractionEngineDynamicTest`
 Expected: FAIL.
 
 - [ ] **Step 3: Update `ExtractionEngine.kt` and `TokitoApp.kt`**
 Update `ExtractionEngine` initialization to check `ModelCatalog` active model. Add `switchModel()` method that synchronizes on `mutex`, unloads the previous `llmInference`, and initializes the new model path.
 
 - [ ] **Step 4: Run test to verify it passes**
-Run: `.\gradlew.bat :app:testDebugUnitTest --tests com.owlcoders.tokito.ExtractionEngineDynamicTest`
+Run: `.\gradlew.bat :app:testDebugUnitTest --tests com.teamtokito.tokito.ExtractionEngineDynamicTest`
 Expected: PASS.
 
 - [ ] **Step 5: Commit changes**
 ```bash
-git add app/src/main/java/com/owlcoders/tokito/services/ExtractionEngine.kt app/src/main/java/com/owlcoders/tokito/TokitoApp.kt
+git add app/src/main/java/com/teamtokito/tokito/services/ExtractionEngine.kt app/src/main/java/com/teamtokito/tokito/TokitoApp.kt
 git commit -m "feat(ai): support dynamic model path resolution and runtime engine hot-swapping"
 ```
 
@@ -163,8 +163,8 @@ git commit -m "feat(ai): support dynamic model path resolution and runtime engin
 ### Task 5: Model Manager Screen UI (Jetpack Compose)
 
 **Files:**
-- Create: `Tokito/app/src/main/java/com/owlcoders/tokito/ui/screens/ModelManagerScreen.kt`
-- Modify: `Tokito/app/src/main/java/com/owlcoders/tokito/ui/components/InsetList.kt` (if needed for model rows)
+- Create: `Tokito/app/src/main/java/com/teamtokito/tokito/ui/screens/ModelManagerScreen.kt`
+- Modify: `Tokito/app/src/main/java/com/teamtokito/tokito/ui/components/InsetList.kt` (if needed for model rows)
 
 **Interfaces:**
 - Consumes: `ModelCatalog`, `ModelDownloadManager`, `ExtractionEngine`
@@ -185,7 +185,7 @@ Expected: BUILD SUCCESSFUL.
 
 - [ ] **Step 3: Commit changes**
 ```bash
-git add app/src/main/java/com/owlcoders/tokito/ui/screens/ModelManagerScreen.kt
+git add app/src/main/java/com/teamtokito/tokito/ui/screens/ModelManagerScreen.kt
 git commit -m "feat(ui): add ModelManagerScreen Jetpack Compose UI"
 ```
 
@@ -194,10 +194,10 @@ git commit -m "feat(ui): add ModelManagerScreen Jetpack Compose UI"
 ### Task 6: Navigation Wiring & Screen Integration
 
 **Files:**
-- Modify: `Tokito/app/src/main/java/com/owlcoders/tokito/MainActivity.kt`
-- Modify: `Tokito/app/src/main/java/com/owlcoders/tokito/ui/screens/SettingsScreen.kt`
-- Modify: `Tokito/app/src/main/java/com/owlcoders/tokito/ui/screens/AiLabScreen.kt`
-- Modify: `Tokito/app/src/main/java/com/owlcoders/tokito/ui/screens/AskScreen.kt`
+- Modify: `Tokito/app/src/main/java/com/teamtokito/tokito/MainActivity.kt`
+- Modify: `Tokito/app/src/main/java/com/teamtokito/tokito/ui/screens/SettingsScreen.kt`
+- Modify: `Tokito/app/src/main/java/com/teamtokito/tokito/ui/screens/AiLabScreen.kt`
+- Modify: `Tokito/app/src/main/java/com/teamtokito/tokito/ui/screens/AskScreen.kt`
 
 **Interfaces:**
 - Adds `Routes.MODELS = "models"` in `MainActivity.kt`.
@@ -221,7 +221,7 @@ Expected: ALL TESTS PASS.
 
 - [ ] **Step 5: Commit changes**
 ```bash
-git add app/src/main/java/com/owlcoders/tokito/MainActivity.kt app/src/main/java/com/owlcoders/tokito/ui/screens/SettingsScreen.kt app/src/main/java/com/owlcoders/tokito/ui/screens/AiLabScreen.kt app/src/main/java/com/owlcoders/tokito/ui/screens/AskScreen.kt
+git add app/src/main/java/com/teamtokito/tokito/MainActivity.kt app/src/main/java/com/teamtokito/tokito/ui/screens/SettingsScreen.kt app/src/main/java/com/teamtokito/tokito/ui/screens/AiLabScreen.kt app/src/main/java/com/teamtokito/tokito/ui/screens/AskScreen.kt
 git commit -m "feat(nav): integrate ModelManagerScreen into Settings, AI Lab, and Ask flows"
 ```
 

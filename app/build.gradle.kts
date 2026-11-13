@@ -32,11 +32,11 @@ val releaseKeystore: File? = localProperties.getProperty("RELEASE_STORE_FILE")
     ?.takeIf { it.exists() }
 
 android {
-    namespace = "com.owlcoders.tokito"
+    namespace = "com.teamtokito.tokito"
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "com.owlcoders.tokito"
+        applicationId = "com.teamtokito.tokito"
         minSdk = 26
         targetSdk = 36
         versionCode = tokitoVersionCode

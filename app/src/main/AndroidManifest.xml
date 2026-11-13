@@ -145,7 +145,7 @@
         <receiver android:name=".automation.ReminderReceiver"
                   android:exported="false">
             <intent-filter>
-                <action android:name="com.owlcoders.tokito.REMINDER"/>
+                <action android:name="com.teamtokito.tokito.REMINDER"/>
             </intent-filter>
         </receiver>
 
