@@ -12,6 +12,7 @@ import com.teamtokito.tokito.db.entities.Task
 import com.teamtokito.tokito.security.LinkChecker
 import com.teamtokito.tokito.security.LinkGuardNotifier
 import com.teamtokito.tokito.security.LinkScanner
+import com.teamtokito.tokito.security.ThreatVectorClassifier
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -125,6 +126,72 @@ class NotificationCaptureService : NotificationListenerService() {
             Log.w(TAG, "LinkGuard scan failed: ${e.message}")
         }
 
+        // STEP 3.6: Pre-Inference Adversarial Prompt Injection Firewall
+        val guardVerdict = app.promptInjectionGuard?.isDisclosureRisk(text)
+        if (guardVerdict != null && guardVerdict.isBlocked) {
+            Log.w(TAG, "PROMPT INJECTION BLOCKED: ${guardVerdict.reason} (prob=${guardVerdict.disclosureProbability})")
+            app.database.taskDao().insertTask(
+                Task(
+                    title = "⚠️ Security Alert: Prompt Injection Blocked",
+                    description = "Adversarial exploit attempt detected from $packageName.\nReason: ${guardVerdict.reason}\nSnippet: ${text.take(200)}",
+                    status = "pending",
+                    priority = 2,
+                    sourceType = "security_sentinel",
+                    sourceId = notifId.toInt()
+                )
+            )
+            app.database.notificationDao().markProcessed(notifId.toInt())
+            return
+        }
+
+        // STEP 3.7: Sub-Millisecond Threat Vector Classifier (Digital Arrest, Smishing, Power Cut Scam)
+        val threatVerdict = app.threatVectorClassifier?.evaluate(text)
+        if (threatVerdict != null && threatVerdict.isThreat) {
+            Log.w(TAG, "THREAT DETECTED: ${threatVerdict.category} (similarity=${threatVerdict.similarity}, latency=${threatVerdict.latencyMs}ms)")
+            val humanCategory = when (threatVerdict.category) {
+                ThreatVectorClassifier.CATEGORY_DIGITAL_ARREST -> "Digital Arrest Scam"
+                ThreatVectorClassifier.CATEGORY_ELECTRICITY_DISCONNECTION -> "Electricity Disconnection Fraud"
+                ThreatVectorClassifier.CATEGORY_PART_TIME_JOB_FRAUD -> "Part-Time Job Scam"
+                ThreatVectorClassifier.CATEGORY_MALICIOUS_APK_UPDATE -> "Malicious APK/Banking Update"
+                else -> "Cyber Coercion Threat"
+            }
+            app.database.taskDao().insertTask(
+                Task(
+                    title = "🚨 SCAM ALERT: $humanCategory",
+                    description = "Critical cyber threat detected in notification from $packageName!\nThreat category: ${threatVerdict.category}\nMatch confidence: ${(threatVerdict.similarity * 100).toInt()}%\nDo NOT send money or click unverified links.\n\nOriginal Text: ${text.take(400)}",
+                    status = "pending",
+                    priority = 2,
+                    sourceType = "cyber_sentinel",
+                    sourceId = notifId.toInt()
+                )
+            )
+            app.database.notificationDao().markProcessed(notifId.toInt())
+            return
+        }
+
+        // STEP 3.8: LAYA Fast Decision Gating
+        val layaQuestions = listOf(
+            com.teamtokito.tokito.models.laya.LayaQuestion(
+                id = "is_actionable",
+                type = com.teamtokito.tokito.models.laya.QuestionType.NOUL,
+                instructions = "Does this message require a task, deadline, or meeting commitment?",
+                options = listOf("yes", "no")
+            ),
+            com.teamtokito.tokito.models.laya.LayaQuestion(
+                id = "category",
+                type = com.teamtokito.tokito.models.laya.QuestionType.CHOICE,
+                instructions = "What is the primary category?",
+                options = listOf("work", "personal", "academic")
+            ),
+            com.teamtokito.tokito.models.laya.LayaQuestion(
+                id = "urgency",
+                type = com.teamtokito.tokito.models.laya.QuestionType.SCORE,
+                instructions = "What is the urgency of this commitment?",
+                options = listOf("low", "medium", "high")
+            )
+        )
+        val layaDecisions = app.layaDecisionEngine?.decide(text, layaQuestions)
+
         // STEP 4: Cheap filter (regex-based pre-screening)
         if (!NotificationFilter.shouldProcess(text)) {
             Log.d(TAG, "SKIPPED by filter: ${text.take(80)}")
@@ -135,7 +202,17 @@ class NotificationCaptureService : NotificationListenerService() {
         // STEP 5: extraction. Wait briefly for the LLM warm-up; if it is still not ready, use the
         // rule-based extractor instead of parking an empty "pending" event that nothing revisits.
         val engine = awaitEngine(app)
-        val extracted = engine?.extract(text) ?: ExtractionEngine.ruleBased(text)
+        var extracted = engine?.extract(text) ?: ExtractionEngine.ruleBased(text)
+
+        // If rule-based extraction missed category or urgency, refine with LAYA calibrated predictions
+        if (extracted != null && layaDecisions != null) {
+            val layaCat = layaDecisions["category"]?.choice?.replaceFirstChar { it.uppercase() }
+            val layaUrg = layaDecisions["urgency"]?.choice?.replaceFirstChar { it.uppercase() }
+            extracted = extracted.copy(
+                category = if (extracted.category.isBlank() || extracted.category == "Personal") (layaCat ?: extracted.category) else extracted.category,
+                urgency = if (extracted.urgency.isBlank() || extracted.urgency == "Medium") (layaUrg ?: extracted.urgency) else extracted.urgency
+            )
+        }
 
         // STEP 6: Only save as task if extraction found something actionable
         if (extracted != null && extracted.what.isNotBlank()) {
