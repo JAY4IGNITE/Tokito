@@ -37,6 +37,23 @@ class TokitoApp : Application() {
         model2VecEmbedder?.let { com.teamtokito.tokito.automation.SemanticMemoryMatcher(it) }
     }
 
+    val layaDecisionEngine: com.teamtokito.tokito.models.laya.LayaDecisionEngine? by lazy {
+        model2VecEmbedder?.let { com.teamtokito.tokito.models.laya.LayaDecisionEngine(it) }
+    }
+
+    val threatVectorClassifier: com.teamtokito.tokito.security.ThreatVectorClassifier? by lazy {
+        model2VecEmbedder?.let {
+            val stream = runCatching { assets.open("models/m2v/domain_centroids.json") }.getOrNull()
+            com.teamtokito.tokito.security.ThreatVectorClassifier(it, stream)
+        }
+    }
+
+    val promptInjectionGuard: com.teamtokito.tokito.security.PromptInjectionGuard? by lazy {
+        runCatching {
+            com.teamtokito.tokito.security.PromptInjectionGuard.fromContext(this)
+        }.getOrNull()
+    }
+
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     override fun onCreate() {
