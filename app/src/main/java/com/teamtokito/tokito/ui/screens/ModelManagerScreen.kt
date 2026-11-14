@@ -191,6 +191,10 @@ fun ModelManagerScreen(onBack: () -> Unit) {
                 downloading = isDownloadingThis,
                 downloadState = downloadState as? DownloadState.Downloading,
                 onDownload = {
+                    val (hasHeadroom, headroomMsg) = ModelDownloadManager.verifyMemoryHeadroom(context, model)
+                    if (!hasHeadroom) {
+                        Toast.makeText(context, "RAM Warning: $headroomMsg", Toast.LENGTH_LONG).show()
+                    }
                     scope.launch {
                         ModelDownloadManager.startDownload(context, model)
                     }
@@ -199,6 +203,10 @@ fun ModelManagerScreen(onBack: () -> Unit) {
                     ModelDownloadManager.cancelDownload()
                 },
                 onActivate = {
+                    val (hasHeadroom, headroomMsg) = ModelDownloadManager.verifyMemoryHeadroom(context, model)
+                    if (!hasHeadroom) {
+                        Toast.makeText(context, "RAM Warning: $headroomMsg", Toast.LENGTH_LONG).show()
+                    }
                     scope.launch {
                         val path = if (model.isRuleBased) null else ModelCatalog.getModelFile(context, model.id).absolutePath
                         val success = app?.extractionEngine?.switchModel(path, model.name) ?: model.isRuleBased
@@ -352,11 +360,12 @@ private fun ModelCard(
 
             Spacer(Modifier.height(Space.xs))
 
-            // Specs badges
+            // Specs badges & Category
             Row(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                SpecChip(model.category.displayName)
                 if (!model.isRuleBased) {
                     SpecChip("${model.params} params")
                     SpecChip(model.quant)

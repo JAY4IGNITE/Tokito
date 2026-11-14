@@ -14,15 +14,20 @@ class ModelCatalogTest {
     @Test
     fun testCatalogContainsExpectedModels() {
         val models = ModelCatalog.models
-        assertTrue("Catalog should contain at least 4 models", models.size >= 4)
+        assertTrue("Catalog should contain at least 7 models", models.size >= 7)
 
-        val recommended = models.find { it.isRecommended }
-        assertNotNull("Catalog should have a recommended model", recommended)
-        assertEquals(ModelCatalog.ID_GEMMA_1_1, recommended?.id)
+        val recommendedModels = models.filter { it.isRecommended }.map { it.id }
+        assertTrue("Catalog should have recommended models", recommendedModels.isNotEmpty())
+        assertTrue("Should include Gemma 1.1 or Liquid LFM",
+            recommendedModels.contains(ModelCatalog.ID_GEMMA_1_1) || recommendedModels.contains(ModelCatalog.ID_LFM_230M))
 
         val ruleBased = models.find { it.id == ModelCatalog.ID_RULE_BASED }
         assertNotNull("Catalog should contain rule-based engine", ruleBased)
         assertEquals(0L, ruleBased?.sizeBytes)
+
+        val lfm = models.find { it.id == ModelCatalog.ID_LFM_230M }
+        assertNotNull("Catalog should contain Liquid LFM 230M", lfm)
+        assertEquals(com.teamtokito.tokito.models.ModelCategory.GENERAL, lfm?.category)
     }
 
     @Test

@@ -55,6 +55,37 @@ object ModelDownloadManager {
 
     fun isDownloading(): Boolean = _downloadState.value is DownloadState.Downloading
 
+    fun getAvailableMemoryBytes(context: Context): Long {
+        val activityManager = context.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
+        val memoryInfo = android.app.ActivityManager.MemoryInfo()
+        activityManager?.getMemoryInfo(memoryInfo)
+        return memoryInfo.availMem
+    }
+
+    /**
+     * Proactive RAM Headroom Safety Gate.
+     * Validates that device has sufficient free RAM for the model + 600MB OS/App headroom
+     * to prevent Low Memory Killer (LMK) crash terminations.
+     */
+    fun verifyMemoryHeadroom(availableMemoryBytes: Long, model: ModelItem): Pair<Boolean, String> {
+        if (model.isRuleBased || model.sizeBytes == 0L) {
+            return Pair(true, "Zero RAM footprint required")
+        }
+        val requiredHeadroom = model.sizeBytes + 600_000_000L
+        val availMb = availableMemoryBytes / 1_000_000L
+        val requiredMb = requiredHeadroom / 1_000_000L
+
+        return if (availableMemoryBytes >= requiredHeadroom) {
+            Pair(true, "Sufficient RAM headroom (${availMb} MB free, safe execution)")
+        } else {
+            Pair(false, "Device has only ${availMb} MB free RAM. Safe execution requires ${requiredMb} MB headroom to avoid system termination.")
+        }
+    }
+
+    fun verifyMemoryHeadroom(context: Context, model: ModelItem): Pair<Boolean, String> {
+        return verifyMemoryHeadroom(getAvailableMemoryBytes(context), model)
+    }
+
     fun cancelDownload() {
         val job = activeJob
         activeJob = null
