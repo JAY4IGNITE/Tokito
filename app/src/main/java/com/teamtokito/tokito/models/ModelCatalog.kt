@@ -41,6 +41,7 @@ object ModelCatalog {
     const val ID_QWEN_0_5B = "qwen-2.5-0.5b"
     const val ID_GEMMA_2B = "gemma-2b-cpu-int4"
     const val ID_GEMMA_2_2B = "gemma-2-2b-it"
+    const val ID_TINYLLAMA_1_1B = "tinyllama-1.1b"
     const val ID_LLAMA_3_2_1B = "llama-3.2-1b"
     const val ID_SMOLLM_1_7B = "smollm2-1.7b"
     const val ID_GEMMA_3_1B = "gemma-3-1b"
@@ -70,15 +71,27 @@ object ModelCatalog {
         ModelItem(
             id = ID_QWEN_0_5B,
             name = "Qwen 2.5 0.5B",
-            subtitle = "Alibaba Cloud (Ultra-Lightweight)",
+            subtitle = "Alibaba Cloud (Ultra-Fast LiteRT)",
             params = "0.5B",
-            quant = "Q4_K_M GGUF",
-            sizeBytes = 491_400_000L,
-            fileName = "qwen2.5-0.5b-instruct-q4_k_m.gguf",
-            downloadUrl = "https://huggingface.co/AmareshHebbar/pocketllm-models/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf",
-            description = "Ultra-compact 0.5B parameter model running in under 500 MB RAM. Instant execution with minimal battery drain.",
+            quant = "INT8 Task",
+            sizeBytes = 546_660_344L,
+            fileName = "qwen2.5-0.5b-instruct-q8.task",
+            downloadUrl = "https://huggingface.co/litert-community/Qwen2.5-0.5B-Instruct/resolve/main/Qwen2.5-0.5B-Instruct_multi-prefill-seq_q8_ekv1280.task",
+            description = "Ultra-compact 0.5B parameter MediaPipe/LiteRT model running in ~500 MB RAM. Instant execution with minimal battery drain.",
             category = ModelCategory.GENERAL,
             isRecommended = true
+        ),
+        ModelItem(
+            id = ID_TINYLLAMA_1_1B,
+            name = "TinyLlama 1.1B",
+            subtitle = "LiteRT Community",
+            params = "1.1B",
+            quant = "INT8 Task",
+            sizeBytes = 1_100_000_000L,
+            fileName = "tinyllama-1.1b-chat-q8.task",
+            downloadUrl = "https://huggingface.co/litert-community/TinyLlama-1.1B-Chat-v1.0/resolve/main/TinyLlama-1.1B-Chat-v1.0_multi-prefill-seq_q8_ekv1280.task",
+            description = "Lightweight 1.1B parameter chat model in official MediaPipe LiteRT task format.",
+            category = ModelCategory.GENERAL
         ),
         ModelItem(
             id = ID_LLAMA_3_2_1B,

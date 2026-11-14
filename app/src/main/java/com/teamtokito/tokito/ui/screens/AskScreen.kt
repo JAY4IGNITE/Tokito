@@ -1,12 +1,14 @@
 package com.teamtokito.tokito.ui.screens
 
 import android.content.Context
+import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -18,6 +20,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
@@ -37,13 +40,17 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.FlashlightOn
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.TaskAlt
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -68,7 +75,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import com.teamtokito.tokito.TokitoApp
 import com.teamtokito.tokito.automation.AssistantIntentDispatcher
+import com.teamtokito.tokito.models.ModelCatalog
 import com.teamtokito.tokito.db.CapturedEvent
 import com.teamtokito.tokito.db.entities.ChatHistoryEntity
 import com.teamtokito.tokito.db.entities.Memory
@@ -156,13 +165,21 @@ fun AskScreen(
     dispatcher: AssistantIntentDispatcher,
     ttsEngine: TtsEngine,
     onSaveMessage: (ChatHistoryEntity) -> Unit,
-    onStartVoice: () -> Unit
+    onStartVoice: () -> Unit,
+    onOpenModelManager: () -> Unit = {}
 ) {
     val colors = Tokito.colors
     val context = LocalContext.current
+    val app = context.applicationContext as? TokitoApp
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val haptics = rememberHaptics()
+
+    var activeModelId by remember { mutableStateOf(ModelCatalog.getActiveModelId(context)) }
+    var showModelSwitcherDialog by remember { mutableStateOf(false) }
+    val activeModel = remember(activeModelId) {
+        ModelCatalog.getModelById(activeModelId) ?: ModelCatalog.models.first()
+    }
 
     var messages by remember { mutableStateOf(chatHistory.map { ChatMessage(it.message, it.role == "user") }) }
     // History arrives from Room after first composition; take it once, and never over a
@@ -208,7 +225,7 @@ fun AskScreen(
         thinking = true
         scope.launch {
             try {
-                val response = dispatcher.processQuery(query, events, memories, shouldSpeak = true)
+                val response = dispatcher.processQuery(query, events, memories, shouldSpeak = false)
                 freshIndex = messages.size
                 messages = messages + ChatMessage(response.message, false, response.actionLabel, failed = !response.actionSuccess)
                 onSaveMessage(ChatHistoryEntity(role = "assistant", message = response.message))
@@ -235,9 +252,6 @@ fun AskScreen(
         listState = listState,
         actions = {
             AppMenuButton()
-            if (ttsEngine.isSpeaking) {
-                BarIconButton(icon = Icons.AutoMirrored.Rounded.VolumeOff, contentDescription = "Stop speaking", onClick = { ttsEngine.stop() })
-            }
         },
         bottomBar = {
             Composer(
@@ -252,6 +266,55 @@ fun AskScreen(
             )
         }
     ) {
+        item(key = "model-switcher-header") {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = Space.gutter)
+                    .padding(top = Space.xs, bottom = Space.s),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(colors.surface)
+                        .border(1.dp, colors.separator, RoundedCornerShape(20.dp))
+                        .clickable { showModelSwitcherDialog = true }
+                        .padding(horizontal = 12.dp, vertical = 7.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (activeModel.isRuleBased) Icons.Rounded.Bolt else Icons.Rounded.Memory,
+                            contentDescription = null,
+                            tint = colors.accent,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = activeModel.name,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.textHigh
+                        )
+                        Icon(
+                            imageVector = Icons.Rounded.KeyboardArrowDown,
+                            contentDescription = "Switch model",
+                            tint = colors.textMid,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+
+                Text(
+                    text = if (activeModel.isRuleBased) "Instant (<1ms)" else "On-Device AI",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.textLow
+                )
+            }
+        }
+
         if (idle) {
             item(key = "suggestions") {
                 FlowRow(
@@ -280,7 +343,6 @@ fun AskScreen(
                 animateIn = index >= liveFrom,
                 reveal = index == freshIndex,
                 onRevealed = { if (freshIndex == index) freshIndex = -1 },
-                onSpeak = { ttsEngine.speak(msg.text) },
                 modifier = Modifier.animateItem(placementSpec = Motion.standard())
             )
         }
@@ -296,6 +358,117 @@ fun AskScreen(
                 )
             }
         }
+    }
+
+    if (showModelSwitcherDialog) {
+        AlertDialog(
+            onDismissRequest = { showModelSwitcherDialog = false },
+            title = {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(Icons.Rounded.Memory, contentDescription = null, tint = colors.accent)
+                    Text("Switch AI Model")
+                }
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Select the engine that processes your chat queries:",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.textMid
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    ModelCatalog.models.forEach { model ->
+                        val isCurrent = model.id == activeModelId
+                        val isInstalled = ModelCatalog.isInstalled(context, model.id)
+                        val borderColor = if (isCurrent) colors.accent else colors.fill
+                        val bgColor = if (isCurrent) colors.accent.copy(alpha = 0.12f) else colors.surface
+
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .border(1.dp, borderColor, RoundedCornerShape(12.dp))
+                                .background(bgColor)
+                                .clickable {
+                                    if (isInstalled || model.isRuleBased) {
+                                        scope.launch {
+                                            val path = if (model.isRuleBased) null else ModelCatalog.getModelFile(context, model.id).absolutePath
+                                            app?.extractionEngine?.switchModel(path, model.name)
+                                            ModelCatalog.setActiveModelId(context, model.id)
+                                            activeModelId = model.id
+                                            haptics.confirm()
+                                            Toast.makeText(context, "Active model: ${model.name}", Toast.LENGTH_SHORT).show()
+                                        }
+                                        showModelSwitcherDialog = false
+                                    } else {
+                                        showModelSwitcherDialog = false
+                                        onOpenModelManager()
+                                    }
+                                }
+                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            text = model.name,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = colors.textHigh
+                                        )
+                                        if (isCurrent) {
+                                            Spacer(Modifier.width(6.dp))
+                                            Text(
+                                                text = "Active",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = colors.accent
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        text = if (model.isRuleBased) "Built-in • Instant actions" else "${model.formattedSize} • ${if (isInstalled) "Ready" else "Download required"}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = if (isInstalled || model.isRuleBased) colors.textMid else colors.warning
+                                    )
+                                }
+                                if (isCurrent) {
+                                    Icon(
+                                        Icons.Rounded.CheckCircle,
+                                        contentDescription = "Active",
+                                        tint = colors.accent,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                } else if (!isInstalled && !model.isRuleBased) {
+                                    Text(
+                                        "Download",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = colors.accent
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                LinkButton(
+                    text = "Manage Models",
+                    onClick = {
+                        showModelSwitcherDialog = false
+                        onOpenModelManager()
+                    }
+                )
+            },
+            dismissButton = {
+                LinkButton(
+                    text = "Close",
+                    onClick = { showModelSwitcherDialog = false }
+                )
+            }
+        )
     }
 }
 
@@ -372,7 +545,6 @@ private fun Bubble(
     animateIn: Boolean,
     reveal: Boolean,
     onRevealed: () -> Unit,
-    onSpeak: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = Tokito.colors
@@ -414,16 +586,6 @@ private fun Bubble(
                         color = if (msg.isUser) colors.onAccent else colors.textHigh,
                         style = MaterialTheme.typography.bodyLarge
                     )
-                }
-                // A message action sits under the bubble, not inside it, so the bubble is only words.
-                if (!msg.isUser) {
-                    Row(
-                        modifier = Modifier.padding(start = Space.xs),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = colors.accent, modifier = Modifier.size(16.dp))
-                        LinkButton(text = "Listen", onClick = onSpeak, style = MaterialTheme.typography.labelLarge)
-                    }
                 }
             }
         }

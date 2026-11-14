@@ -429,7 +429,8 @@ class MainActivity : FragmentActivity() {
                                         dispatcher = dispatcher,
                                         ttsEngine = tts,
                                         onSaveMessage = { m -> scope.launch { db.chatHistoryDao().insertMessage(m) } },
-                                        onStartVoice = { startVoiceInput() }
+                                        onStartVoice = { startVoiceInput() },
+                                        onOpenModelManager = { navController.navigate(Routes.MODELS) { launchSingleTop = true } }
                                     )
                                 }
                                 composable(Routes.LIBRARY) {

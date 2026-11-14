@@ -54,7 +54,7 @@ class AssistantIntentDispatcher(
         query: String,
         events: List<CapturedEvent> = emptyList(),
         memories: List<Memory> = emptyList(),
-        shouldSpeak: Boolean = true
+        shouldSpeak: Boolean = false
     ): AssistantResponse = withContext(Dispatchers.IO) {
         val trimmed = query.trim()
         // Strip the wake-word/politeness prefix from the ORIGINAL text so that commands which
@@ -215,6 +215,15 @@ class AssistantIntentDispatcher(
 
         // Questions explicitly about what the user has saved go through the memory lookup;
         // everything else is a normal question and gets a normal answer.
+        val asksAboutAllMemories = Regex("\\b(what (else )?(do you know|is saved|have you saved)|tell me (about me|what you know)|show (my )?memories|list (my )?memories|everything you know|about me)\\b", RegexOption.IGNORE_CASE).containsMatchIn(lower)
+        if (asksAboutAllMemories && memories.isNotEmpty()) {
+            val summary = buildString {
+                append("Here's what I know about you:\n")
+                memories.forEach { append("• ${it.key}: ${it.value}\n") }
+            }.trimEnd()
+            return@withContext reply(summary, label = "Memory")
+        }
+
         val asksAboutMemory = Regex("\\b(my|i have|do i|did i|remember|saved|remind(ed)? me)\\b").containsMatchIn(lower)
         // A fact the user saved ("what's my branch?") is answered from the fact itself: exact and
         // instant. The model only sees notifications in its memory prompt, so it can't know these.
@@ -248,15 +257,17 @@ class AssistantIntentDispatcher(
         }
 
         // The model is still loading, unavailable, or produced nothing. Say that honestly instead
-        // of printing the same feature list for every question.
+        // of printing a confusing error.
         Log.w(tag, "No model answer available for: $lower")
+        val activeModelId = com.teamtokito.tokito.models.ModelCatalog.getActiveModelId(context)
+        val activeModelName = com.teamtokito.tokito.models.ModelCatalog.getModelById(activeModelId)?.name ?: "Rule-Based Regex"
         val fallback = when {
-            engine == null || !engine.isLlmLoaded() ->
-                "My on-device model isn't loaded, so I can only do actions right now. Try \"Open WhatsApp\", \"Remind me in 10 minutes\", or \"What's pending?\"."
+            activeModelId == com.teamtokito.tokito.models.ModelCatalog.ID_RULE_BASED ->
+                "You're currently in **$activeModelName** mode (<1ms fast actions). To chat with an on-device AI model, tap the model switcher at the top of this screen and select an LLM."
             memories.isEmpty() && events.isEmpty() ->
-                "I couldn't answer that one. I don't have anything saved about you yet, so ask me to open an app, set a reminder, or save a fact in Memory."
+                "I couldn't answer that with $activeModelName. I don't have anything saved about you yet, so ask me to open an app, set a reminder, or save a fact in Memory."
             else ->
-                "I couldn't answer that one. Try rephrasing it, or ask about your agenda, a reminder, or opening an app."
+                "I couldn't answer that with $activeModelName. Try rephrasing, or ask about your schedule, reminders, or opening an app."
         }
         reply(fallback, success = false, label = "No answer")
     }
