@@ -219,8 +219,10 @@ class AssistantIntentDispatcher(
         // A fact the user saved ("what's my branch?") is answered from the fact itself: exact and
         // instant. The model only sees notifications in its memory prompt, so it can't know these.
         if (asksAboutMemory) {
-            matchSavedFact(lower, memories)?.let { fact ->
-                return@withContext reply(describeSavedFact(fact), label = "Memory")
+            val matchedFact = app?.semanticMemoryMatcher?.findBestMemory(cleaned, memories)?.first
+                ?: matchSavedFact(lower, memories)
+            if (matchedFact != null) {
+                return@withContext reply(describeSavedFact(matchedFact), label = "Memory")
             }
         }
         if (asksAboutMemory && engine != null) {

@@ -24,6 +24,19 @@ class TokitoApp : Application() {
     var extractionEngine: ExtractionEngine? = null
         private set
 
+    val model2VecEmbedder: com.teamtokito.tokito.security.Model2VecEmbedder? by lazy {
+        runCatching {
+            com.teamtokito.tokito.security.Model2VecEmbedder(
+                assets.open("models/m2v/m2v_vocab.txt"),
+                assets.open("models/m2v/m2v_weights.bin")
+            )
+        }.getOrNull()
+    }
+
+    val semanticMemoryMatcher: com.teamtokito.tokito.automation.SemanticMemoryMatcher? by lazy {
+        model2VecEmbedder?.let { com.teamtokito.tokito.automation.SemanticMemoryMatcher(it) }
+    }
+
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     override fun onCreate() {
