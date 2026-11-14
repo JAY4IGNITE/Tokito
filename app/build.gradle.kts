@@ -96,6 +96,9 @@ android {
         compose = true
         buildConfig = true
     }
+    androidResources {
+        noCompress += listOf("tflite", "bin")
+    }
     testOptions {
         unitTests.isReturnDefaultValues = true
     }
@@ -154,6 +157,9 @@ dependencies {
 
     // MediaPipe LLM Inference.
     implementation("com.google.mediapipe:tasks-genai:0.10.20")
+
+    // On-Device Pre-Inference Firewall & Guardrail
+    implementation("org.tensorflow:tensorflow-lite:2.16.1")
 
     // Unit tests (app/src/test)
     testImplementation("junit:junit:4.13.2")
