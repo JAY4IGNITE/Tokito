@@ -59,17 +59,22 @@ class TokitoApp : Application() {
     override fun onCreate() {
         super.onCreate()
         com.teamtokito.tokito.account.Auth.init(this)
-        appScope.launch {
-            try {
-                val activePath = com.teamtokito.tokito.models.ModelCatalog.getActiveModelPath(this@TokitoApp)
-                val activeId = com.teamtokito.tokito.models.ModelCatalog.getActiveModelId(this@TokitoApp)
-                val activeLabel = com.teamtokito.tokito.models.ModelCatalog.getModelById(activeId)?.name
-                extractionEngine = ExtractionEngine(this@TokitoApp, activePath, activeLabel)
-            } catch (t: Throwable) {
-                // ExtractionEngine already degrades to regex mode internally; this is the last
-                // line of defence so a warm-up failure can never take the process down.
-                Log.e("TokitoApp", "LLM warm-up failed, continuing without LLM: ${t.message}", t)
-                extractionEngine = null
+        try {
+            val activePath = com.teamtokito.tokito.models.ModelCatalog.getActiveModelPath(this@TokitoApp)
+            val activeId = com.teamtokito.tokito.models.ModelCatalog.getActiveModelId(this@TokitoApp)
+            val activeLabel = com.teamtokito.tokito.models.ModelCatalog.getModelById(activeId)?.name
+            extractionEngine = ExtractionEngine(this@TokitoApp, activePath, activeLabel)
+        } catch (t: Throwable) {
+            Log.e("TokitoApp", "ExtractionEngine initialization failed: ${t.message}", t)
+            extractionEngine = null
+        }
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= TRIM_MEMORY_MODERATE) {
+            appScope.launch {
+                extractionEngine?.unloadModel()
             }
         }
     }

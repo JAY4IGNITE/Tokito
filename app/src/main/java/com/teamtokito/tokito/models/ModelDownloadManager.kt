@@ -48,6 +48,15 @@ object ModelDownloadManager {
     @Volatile
     private var currentTmpFile: File? = null
 
+    @Volatile
+    private var activeConnection: HttpURLConnection? = null
+
+    @Volatile
+    private var activeOutStream: FileOutputStream? = null
+
+    @Volatile
+    private var isCancelled: Boolean = false
+
     private fun logI(tag: String, msg: String) { runCatching { Log.i(tag, msg) } }
     private fun logD(tag: String, msg: String) { runCatching { Log.d(tag, msg) } }
     private fun logW(tag: String, msg: String) { runCatching { Log.w(tag, msg) } }
@@ -87,15 +96,29 @@ object ModelDownloadManager {
     }
 
     fun cancelDownload() {
+        logI(TAG, "Cancelling model download...")
+        isCancelled = true
         val job = activeJob
         activeJob = null
-        job?.cancel()
-        currentTmpFile?.let { tmp ->
-            runCatching { tmp.delete() }
-        }
-        currentTmpFile = null
+
+        // Immediately update state to Idle so the UI updates without delay
         _downloadState.value = DownloadState.Idle
-        logI(TAG, "Model download cancelled and cleaned up.")
+
+        // Close stream and socket to immediately unblock any reading thread
+        runCatching { activeOutStream?.close() }
+        activeOutStream = null
+        runCatching { activeConnection?.disconnect() }
+        activeConnection = null
+
+        job?.cancel()
+
+        scope.launch(Dispatchers.IO) {
+            currentTmpFile?.let { tmp ->
+                runCatching { tmp.delete() }
+            }
+            currentTmpFile = null
+            logI(TAG, "Model download cancelled and cleaned up.")
+        }
     }
 
     suspend fun startDownload(
@@ -122,6 +145,7 @@ object ModelDownloadManager {
             return@withContext false
         }
 
+        isCancelled = false
         val destDir = ModelCatalog.getModelDir(context)
         val targetFile = ModelCatalog.getModelFile(context, model.id)
         val tmpFile = File(destDir, "${model.fileName}.tmp")
@@ -139,12 +163,25 @@ object ModelDownloadManager {
             var conn: HttpURLConnection? = null
             var outStream: FileOutputStream? = null
             try {
-                conn = openStreamingConnection(model.downloadUrl, token)
-                val responseCode = conn.responseCode
+                // Connect without token first to avoid fine-grained user token mismatch on public repos
+                conn = openStreamingConnection(model.downloadUrl, null)
+                activeConnection = conn
+                var responseCode = conn.responseCode
+                if ((responseCode == 401 || responseCode == 403) && !token.isNullOrBlank()) {
+                    conn.disconnect()
+                    conn = openStreamingConnection(model.downloadUrl, token)
+                    activeConnection = conn
+                    responseCode = conn.responseCode
+                }
+
+                if (isCancelled) return@launch
+
                 if (responseCode !in 200..299) {
+                    val errorDetail = runCatching { conn.errorStream?.bufferedReader()?.use { it.readText() } }.getOrNull()
+                    logE(TAG, "Download failed for ${model.id}: HTTP $responseCode, detail: $errorDetail")
                     val errorMsg = when (responseCode) {
-                        401, 403 -> "Authentication failed. Please verify your Hugging Face token."
-                        404 -> "Model file not found at repository."
+                        401, 403 -> "Model repository is private or requires authorization (HTTP $responseCode)."
+                        404 -> "Model file not found at repository (HTTP 404)."
                         else -> "Download failed with HTTP error $responseCode"
                     }
                     _downloadState.value = DownloadState.Error(model.id, errorMsg)
@@ -154,14 +191,15 @@ object ModelDownloadManager {
                 val contentLength = conn.contentLengthLong.takeIf { it > 0 } ?: model.sizeBytes
                 val inStream = conn.inputStream
                 outStream = FileOutputStream(tmpFile)
+                activeOutStream = outStream
 
                 val buffer = ByteArray(BUFFER_SIZE)
                 var bytesRead = 0L
                 var lastUpdate = System.currentTimeMillis()
                 val startTime = System.currentTimeMillis()
 
-                var read: Int
-                while (inStream.read(buffer).also { read = it } != -1) {
+                var read = 0
+                while (!isCancelled && inStream.read(buffer).also { read = it } != -1) {
                     outStream.write(buffer, 0, read)
                     bytesRead += read
 
@@ -181,8 +219,14 @@ object ModelDownloadManager {
                     }
                 }
 
+                if (isCancelled) {
+                    logD(TAG, "Download loop terminated due to user cancellation.")
+                    return@launch
+                }
+
                 outStream.flush()
                 outStream.close()
+                activeOutStream = null
                 outStream = null
                 inStream.close()
 
@@ -202,14 +246,29 @@ object ModelDownloadManager {
                 logD(TAG, "Download job cancelled.")
                 runCatching { tmpFile.delete() }
                 currentTmpFile = null
+                _downloadState.value = DownloadState.Idle
             } catch (t: Throwable) {
+                if (isCancelled) {
+                    logD(TAG, "Download aborted by user: ${t.message}")
+                    runCatching { tmpFile.delete() }
+                    currentTmpFile = null
+                    _downloadState.value = DownloadState.Idle
+                    return@launch
+                }
                 logE(TAG, "Download error for ${model.id}: ${t.message}", t)
                 runCatching { tmpFile.delete() }
                 currentTmpFile = null
                 _downloadState.value = DownloadState.Error(model.id, t.message ?: "Download connection error.")
             } finally {
+                activeOutStream = null
+                activeConnection = null
                 runCatching { outStream?.close() }
-                conn?.disconnect()
+                runCatching { conn?.disconnect() }
+                if (isCancelled) {
+                    runCatching { tmpFile.delete() }
+                    currentTmpFile = null
+                    _downloadState.value = DownloadState.Idle
+                }
             }
         }
         activeJob = job

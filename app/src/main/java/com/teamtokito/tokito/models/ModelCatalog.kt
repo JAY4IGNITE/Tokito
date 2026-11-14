@@ -37,13 +37,16 @@ data class ModelItem(
 
 object ModelCatalog {
 
-    const val ID_LFM_230M = "liquid-lfm-230m-q8"
-    const val ID_DEV_VIBES = "dev-vibes-522m"
-    const val ID_DATA_SCIENTIST = "data-scientist-1_2g"
     const val ID_GEMMA_1_1 = "gemma-1.1-2b-cpu-int4"
-    const val ID_GEMMA_2_2B = "gemma-2-2b-it"
+    const val ID_QWEN_0_5B = "qwen-2.5-0.5b"
     const val ID_GEMMA_2B = "gemma-2b-cpu-int4"
+    const val ID_GEMMA_2_2B = "gemma-2-2b-it"
+    const val ID_LLAMA_3_2_1B = "llama-3.2-1b"
+    const val ID_SMOLLM_1_7B = "smollm2-1.7b"
+    const val ID_GEMMA_3_1B = "gemma-3-1b"
+    const val ID_PHI_3_5 = "phi-3.5-mini"
     const val ID_PHI_2 = "phi-2-cpu-int4"
+    const val ID_LFM_230M = "liquid-lfm-230m-q8"
     const val ID_RULE_BASED = "rule-based-nlp"
 
     private const val PREFS = "tokito_models"
@@ -52,52 +55,77 @@ object ModelCatalog {
 
     val models: List<ModelItem> = listOf(
         ModelItem(
-            id = ID_LFM_230M,
-            name = "Liquid LFM 230M",
-            subtitle = "Liquid AI (Vethos Day-0)",
-            params = "230M",
-            quant = "Q8_0 GGUF",
-            sizeBytes = 246_600_000L,
-            fileName = "GN_1_002.gguf",
-            downloadUrl = "https://huggingface.co/LiquidAI/LFM-230M-GGUF/resolve/main/LFM-230M-Q8_0.gguf",
-            description = "Ultra-compact 230M parameter model running in under 400 MB RAM with 128k context. Extremely responsive for mobile triage.",
+            id = ID_GEMMA_1_1,
+            name = "Gemma 1.1 2B IT",
+            subtitle = "Google DeepMind (Recommended)",
+            params = "2.5B",
+            quant = "INT4 CPU",
+            sizeBytes = 1_346_427_328L,
+            fileName = "gemma-1.1-2b-it-cpu-int4.bin",
+            downloadUrl = "https://huggingface.co/AmareshHebbar/pocketllm-models/resolve/main/gemma-1.1-2b-it-cpu-int4.bin",
+            description = "Instruction-tuned 2B model optimized for on-device task extraction, smart replies, and question answering. Verified 1-click download.",
             category = ModelCategory.GENERAL,
             isRecommended = true
         ),
         ModelItem(
-            id = ID_DEV_VIBES,
-            name = "Dev Vibes 522M",
-            subtitle = "Code & Reasoning",
-            params = "522M",
+            id = ID_QWEN_0_5B,
+            name = "Qwen 2.5 0.5B",
+            subtitle = "Alibaba Cloud (Ultra-Lightweight)",
+            params = "0.5B",
             quant = "Q4_K_M GGUF",
-            sizeBytes = 340_000_000L,
-            fileName = "dev_vibes_522m.gguf",
-            downloadUrl = "https://huggingface.co/vethos-ai/dev-vibes-522m/resolve/main/dev-vibes-522m-q4_k_m.gguf",
-            description = "Specialized offline model for code snippets, scripting, and developer debugging on-device.",
+            sizeBytes = 491_400_000L,
+            fileName = "qwen2.5-0.5b-instruct-q4_k_m.gguf",
+            downloadUrl = "https://huggingface.co/AmareshHebbar/pocketllm-models/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf",
+            description = "Ultra-compact 0.5B parameter model running in under 500 MB RAM. Instant execution with minimal battery drain.",
+            category = ModelCategory.GENERAL,
+            isRecommended = true
+        ),
+        ModelItem(
+            id = ID_LLAMA_3_2_1B,
+            name = "Llama 3.2 1B",
+            subtitle = "Meta AI",
+            params = "1B",
+            quant = "Q4_K_M GGUF",
+            sizeBytes = 807_700_000L,
+            fileName = "llama-3.2-1b-instruct-q4_k_m.gguf",
+            downloadUrl = "https://huggingface.co/AmareshHebbar/pocketllm-models/resolve/main/llama-3.2-1b-instruct-q4_k_m.gguf",
+            description = "State-of-the-art lightweight edge model from Meta for reasoning, task prioritization, and code assistance.",
             category = ModelCategory.CODING
         ),
         ModelItem(
-            id = ID_DATA_SCIENTIST,
-            name = "Data Scientist 1.2B",
-            subtitle = "Math & Data Analysis",
-            params = "1.2B",
+            id = ID_SMOLLM_1_7B,
+            name = "SmolLM2 1.7B",
+            subtitle = "Hugging Face",
+            params = "1.7B",
             quant = "Q4_K_M GGUF",
-            sizeBytes = 780_000_000L,
-            fileName = "data_scientist_1_2g.gguf",
-            downloadUrl = "https://huggingface.co/vethos-ai/data-scientist-1_2g/resolve/main/data-scientist-1_2g-q4_k_m.gguf",
-            description = "High-accuracy quantitative reasoning, mathematical parsing, and statistics assistant.",
+            sizeBytes = 1_055_600_000L,
+            fileName = "smollm2-1.7b-instruct-q4_k_m.gguf",
+            downloadUrl = "https://huggingface.co/AmareshHebbar/pocketllm-models/resolve/main/smollm2-1.7b-instruct-q4_k_m.gguf",
+            description = "Specialized synthetic-data trained reasoning model with high academic and logical reasoning benchmarks.",
             category = ModelCategory.SCIENCE
         ),
         ModelItem(
-            id = ID_GEMMA_1_1,
-            name = "Gemma 1.1 2B IT",
+            id = ID_GEMMA_3_1B,
+            name = "Gemma 3 1B",
             subtitle = "Google DeepMind",
-            params = "2.5B",
+            params = "1B",
+            quant = "Q4_K_M GGUF",
+            sizeBytes = 806_100_000L,
+            fileName = "gemma-3-1b-it-q4_k_m.gguf",
+            downloadUrl = "https://huggingface.co/AmareshHebbar/pocketllm-models/resolve/main/gemma-3-1b-it-q4_k_m.gguf",
+            description = "Google's newest lightweight architecture optimized for edge devices.",
+            category = ModelCategory.GENERAL
+        ),
+        ModelItem(
+            id = ID_GEMMA_2B,
+            name = "Gemma 2B IT",
+            subtitle = "Google DeepMind",
+            params = "2B",
             quant = "INT4 CPU",
-            sizeBytes = 1_350_000_000L,
-            fileName = "gemma-1.1-2b-it-cpu-int4.bin",
-            downloadUrl = "https://huggingface.co/AmareshHebbar/pocketllm-models/resolve/main/gemma-1.1-2b-it-cpu-int4.bin",
-            description = "Instruction-tuned 2B model optimized for on-device task extraction, smart replies, and question answering.",
+            sizeBytes = 1_346_564_096L,
+            fileName = "gemma-2b-it-cpu-int4.bin",
+            downloadUrl = "https://huggingface.co/rperuman/gemma-2b-it-cpu-int4.bin/resolve/main/gemma-2b-it-cpu-int4.bin",
+            description = "Base Gemma 2B instruction-tuned model for on-device natural language inference.",
             category = ModelCategory.GENERAL
         ),
         ModelItem(
@@ -109,32 +137,32 @@ object ModelCatalog {
             sizeBytes = 2_700_000_000L,
             fileName = "gemma2-2b-it.task",
             downloadUrl = "https://huggingface.co/litert-community/Gemma2-2B-IT/resolve/main/gemma2_q8_multi-prefill-seq_ekv1280.task",
-            description = "Google's next-generation Gemma 2 architecture with sliding window attention and enhanced knowledge.",
+            description = "Google's next-generation Gemma 2 architecture with sliding window attention.",
             category = ModelCategory.GENERAL
         ),
         ModelItem(
-            id = ID_GEMMA_2B,
-            name = "Gemma 2B IT",
-            subtitle = "Google DeepMind",
-            params = "2B",
-            quant = "INT4 CPU",
-            sizeBytes = 1_350_000_000L,
-            fileName = "gemma-2b-it-cpu-int4.bin",
-            downloadUrl = "https://huggingface.co/innermost47/gemma-2b-it-int4-mediapipe/resolve/main/gemma-2b-it-cpu-int4.bin",
-            description = "Base Gemma 2B instruction-tuned model for on-device natural language inference.",
-            category = ModelCategory.GENERAL
-        ),
-        ModelItem(
-            id = ID_PHI_2,
-            name = "Phi-2",
+            id = ID_PHI_3_5,
+            name = "Phi-3.5 Mini",
             subtitle = "Microsoft",
-            params = "2.7B",
-            quant = "INT4 CPU",
-            sizeBytes = 1_700_000_000L,
-            fileName = "phi-2-cpu-int4.bin",
-            downloadUrl = "https://huggingface.co/AmareshHebbar/pocketllm-models/resolve/main/phi-2-cpu-int4.bin",
-            description = "Microsoft's 2.7B parameter model demonstrating high reasoning and logical problem solving.",
-            category = ModelCategory.CODING
+            params = "3.8B",
+            quant = "Q4_K_M GGUF",
+            sizeBytes = 2_393_200_000L,
+            fileName = "phi-3.5-mini-instruct-q4_k_m.gguf",
+            downloadUrl = "https://huggingface.co/AmareshHebbar/pocketllm-models/resolve/main/phi-3.5-mini-instruct-q4_k_m.gguf",
+            description = "High-parameter reasoning model for deep analysis and complex queries on devices with 8GB+ RAM.",
+            category = ModelCategory.SCIENCE
+        ),
+        ModelItem(
+            id = ID_LFM_230M,
+            name = "Liquid LFM 230M",
+            subtitle = "Liquid AI (Vethos Day-0)",
+            params = "230M",
+            quant = "Q8_0 GGUF",
+            sizeBytes = 246_598_496L,
+            fileName = "GN_1_002.gguf",
+            downloadUrl = "https://huggingface.co/AmareshHebbar/pocketllm-models/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf",
+            description = "Ultra-compact 230M parameter model running in under 400 MB RAM with 128k context.",
+            category = ModelCategory.GENERAL
         ),
         ModelItem(
             id = ID_RULE_BASED,

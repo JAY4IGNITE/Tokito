@@ -5,7 +5,12 @@ import android.util.Log
 import com.google.mediapipe.tasks.genai.llminference.LlmInference
 import com.teamtokito.tokito.db.CapturedEvent
 import java.io.File
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -32,22 +37,68 @@ class ExtractionEngine(
     private var llmInference: LlmInference? = null
     private val mutex = Mutex()
 
+    var activeModelPath: String? = modelPath ?: com.teamtokito.tokito.models.ModelCatalog.getActiveModelPath(context)
+    var activeModelLabel: String? = initialModelLabel ?: com.teamtokito.tokito.models.ModelCatalog.models.find {
+        it.id == com.teamtokito.tokito.models.ModelCatalog.getActiveModelId(context)
+    }?.name
+
     var lastInferenceLatencyMs: Long = 0L
         private set
 
     var lastInferenceMode: String = "Rule-based Regex"
         private set
 
+    private var unloadJob: Job? = null
+    private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+    private val IDLE_UNLOAD_DELAY_MS = 25_000L
+
     init {
-        val resolvedPath = modelPath ?: com.teamtokito.tokito.models.ModelCatalog.getActiveModelPath(context)
-        val activeModel = com.teamtokito.tokito.models.ModelCatalog.models.find {
-            it.id == com.teamtokito.tokito.models.ModelCatalog.getActiveModelId(context)
+        // Zero-RAM initial footprint: Do NOT pre-load the heavy multi-gigabyte LLM on startup!
+        // It will be loaded lazily on-demand when active inference is triggered, and automatically
+        // unloaded after 25 seconds of idle to keep mobile RAM ultra-lean.
+        lastInferenceMode = "Rule-based Regex"
+    }
+
+    /**
+     * Lazily acquires or loads the on-device LLM session only when active inference is needed.
+     * Automatically schedules auto-unload after 25 seconds of idle to free device RAM.
+     */
+    private suspend fun getOrLoadLlm(): LlmInference? = mutex.withLock {
+        unloadJob?.cancel()
+        unloadJob = null
+
+        val path = activeModelPath ?: com.teamtokito.tokito.models.ModelCatalog.getActiveModelPath(context)
+        if (llmInference == null && !path.isNullOrBlank() && File(path).exists()) {
+            Log.d(TAG, "On-Demand: Loading LLM into RAM for active inference from $path")
+            llmInference = loadModel(path)
+            if (llmInference != null) {
+                lastInferenceMode = activeModelLabel ?: "On-Device LLM"
+            }
         }
-        llmInference = loadModel(resolvedPath)
-        lastInferenceMode = if (llmInference != null) {
-            initialModelLabel ?: activeModel?.name ?: "Gemma 2B (On-Device)"
-        } else {
-            "Rule-based Regex"
+        llmInference
+    }
+
+    /**
+     * Schedules unloading the LLM from memory after active usage finishes.
+     */
+    fun scheduleAutoUnload() {
+        unloadJob?.cancel()
+        unloadJob = scope.launch {
+            kotlinx.coroutines.delay(IDLE_UNLOAD_DELAY_MS)
+            unloadModel()
+        }
+    }
+
+    /**
+     * Immediately frees the native LLM model from device RAM.
+     */
+    suspend fun unloadModel() = mutex.withLock {
+        if (llmInference != null) {
+            Log.d(TAG, "On-Demand: Releasing LLM from RAM to conserve device memory.")
+            runCatching { llmInference?.close() }
+            llmInference = null
+            lastInferenceMode = "Rule-based Regex"
+            System.gc()
         }
     }
 
@@ -56,25 +107,15 @@ class ExtractionEngine(
      * Safely releases any existing native LlmInference session from RAM first.
      */
     suspend fun switchModel(newModelPath: String?, modelLabel: String? = null): Boolean = mutex.withLock {
-        // Explicitly close previous native instance to prevent RAM leaks
-        llmInference?.let {
-            runCatching { it.close() }
-        }
+        unloadJob?.cancel()
+        unloadJob = null
+        llmInference?.let { runCatching { it.close() } }
         llmInference = null
-
-        if (newModelPath.isNullOrBlank()) {
-            lastInferenceMode = "Rule-based Regex"
-            return@withLock true
-        }
-
-        val newLlm = loadModel(newModelPath)
-        llmInference = newLlm
-        lastInferenceMode = if (newLlm != null) {
-            modelLabel ?: "On-Device LLM"
-        } else {
-            "Rule-based Regex"
-        }
-        newLlm != null
+        activeModelPath = newModelPath
+        activeModelLabel = modelLabel
+        lastInferenceMode = if (!newModelPath.isNullOrBlank()) (modelLabel ?: "On-Device LLM") else "Rule-based Regex"
+        System.gc()
+        true
     }
 
     /**
@@ -203,54 +244,58 @@ class ExtractionEngine(
      */
     suspend fun extract(text: String): ExtractedData? {
         val startTime = System.currentTimeMillis()
-        val llm = llmInference
+        val llm = getOrLoadLlm()
 
         if (llm != null) {
-            val safeText = clamp(text, MAX_MESSAGE_CHARS).replace('"', '\'')
-            val prompt = """
-                You are a strict data extraction assistant. Your task is to extract commitments, deadlines, or meetings from the user's message.
-                You must output ONLY valid JSON and nothing else. No markdown, no explanations.
-                If the message does NOT contain any task, commitment, meeting, or deadline, you MUST set "what" to "".
+            try {
+                val safeText = clamp(text, MAX_MESSAGE_CHARS).replace('"', '\'')
+                val prompt = """
+                    You are a strict data extraction assistant. Your task is to extract commitments, deadlines, or meetings from the user's message.
+                    You must output ONLY valid JSON and nothing else. No markdown, no explanations.
+                    If the message does NOT contain any task, commitment, meeting, or deadline, you MUST set "what" to "".
 
-                Schema:
-                { "what": "...", "when": "...", "who": "...", "category": "Work|Personal|Academic", "urgency": "High|Medium|Low", "confidence": 0.0-1.0 }
+                    Schema:
+                    { "what": "...", "when": "...", "who": "...", "category": "Work|Personal|Academic", "urgency": "High|Medium|Low", "confidence": 0.0-1.0 }
 
-                Example 1:
-                Message: "Submit the hackathon deck by 10am tomorrow"
-                Output: { "what": "Submit hackathon deck", "when": "tomorrow 10am", "who": "me", "category": "Academic", "urgency": "High", "confidence": 0.95 }
+                    Example 1:
+                    Message: "Submit the hackathon deck by 10am tomorrow"
+                    Output: { "what": "Submit hackathon deck", "when": "tomorrow 10am", "who": "me", "category": "Academic", "urgency": "High", "confidence": 0.95 }
 
-                Example 2 (Code-mixed):
-                Message: "repu class unda? 9 ki?"
-                Output: { "what": "class", "when": "tomorrow 9:00", "who": "unknown", "category": "Academic", "urgency": "Medium", "confidence": 0.8 }
+                    Example 2 (Code-mixed):
+                    Message: "repu class unda? 9 ki?"
+                    Output: { "what": "class", "when": "tomorrow 9:00", "who": "unknown", "category": "Academic", "urgency": "Medium", "confidence": 0.8 }
 
-                Example 3 (Not a task):
-                Message: "hi how are you"
-                Output: { "what": "", "when": "", "who": "", "category": "Personal", "urgency": "Low", "confidence": 0.0 }
+                    Example 3 (Not a task):
+                    Message: "hi how are you"
+                    Output: { "what": "", "when": "", "who": "", "category": "Personal", "urgency": "Low", "confidence": 0.0 }
 
-                Message: "$safeText"
-                Output:
-            """.trimIndent()
+                    Message: "$safeText"
+                    Output:
+                """.trimIndent()
 
-            val rawOutput = runLlm(llm, prompt)
-            if (rawOutput != null) {
-                val latency = System.currentTimeMillis() - startTime
-                lastInferenceLatencyMs = latency
-                lastInferenceMode = "Gemma 2B (On-Device)"
-                Log.d(TAG, "LLM Inference Latency: ${latency}ms")
+                val rawOutput = runLlm(llm, prompt)
+                if (rawOutput != null) {
+                    val latency = System.currentTimeMillis() - startTime
+                    lastInferenceLatencyMs = latency
+                    lastInferenceMode = activeModelLabel ?: "On-Device LLM"
+                    Log.d(TAG, "LLM Inference Latency: ${latency}ms")
 
-                val json = parseJsonObject(rawOutput)
-                if (json != null) {
-                    val confidence = json.optDouble("confidence", 0.0)
-                    return ExtractedData(
-                        what = jsonString(json, "what").take(MAX_FIELD_CHARS),
-                        whenTime = jsonString(json, "when").take(MAX_FIELD_CHARS),
-                        who = jsonString(json, "who").take(MAX_FIELD_CHARS),
-                        category = jsonString(json, "category").ifBlank { "Personal" },
-                        urgency = jsonString(json, "urgency").ifBlank { "Medium" },
-                        confidence = if (confidence.isNaN()) 0.0 else confidence.coerceIn(0.0, 1.0)
-                    )
+                    val json = parseJsonObject(rawOutput)
+                    if (json != null) {
+                        val confidence = json.optDouble("confidence", 0.0)
+                        return ExtractedData(
+                            what = jsonString(json, "what").take(MAX_FIELD_CHARS),
+                            whenTime = jsonString(json, "when").take(MAX_FIELD_CHARS),
+                            who = jsonString(json, "who").take(MAX_FIELD_CHARS),
+                            category = jsonString(json, "category").ifBlank { "Personal" },
+                            urgency = jsonString(json, "urgency").ifBlank { "Medium" },
+                            confidence = if (confidence.isNaN()) 0.0 else confidence.coerceIn(0.0, 1.0)
+                        )
+                    }
+                    Log.w(TAG, "LLM output was not valid JSON, using rule-based fallback: ${rawOutput.take(120)}")
                 }
-                Log.w(TAG, "LLM output was not valid JSON, using rule-based fallback: ${rawOutput.take(120)}")
+            } finally {
+                scheduleAutoUnload()
             }
         }
 
@@ -270,20 +315,24 @@ class ExtractionEngine(
     fun ruleBasedExtract(text: String): ExtractedData? = ruleBased(text)
 
     suspend fun generateSmartReply(event: CapturedEvent): String {
-        val llm = llmInference
+        val llm = getOrLoadLlm()
         if (llm != null) {
-            val prompt = """
-                You are a smart reply assistant. The user received a message containing a task.
-                Draft a short, natural, and polite reply confirming that the user will do the task.
-                Only output the reply text, no quotes or explanation.
+            try {
+                val prompt = """
+                    You are a smart reply assistant. The user received a message containing a task.
+                    Draft a short, natural, and polite reply confirming that the user will do the task.
+                    Only output the reply text, no quotes or explanation.
 
-                Task: ${clamp(event.extractedWhat, MAX_FIELD_CHARS)}
-                Time: ${clamp(event.extractedWhen, 60)}
-                Reply:
-            """.trimIndent()
+                    Task: ${clamp(event.extractedWhat, MAX_FIELD_CHARS)}
+                    Time: ${clamp(event.extractedWhen, 60)}
+                    Reply:
+                """.trimIndent()
 
-            val reply = runLlm(llm, prompt)?.trim()
-            if (!reply.isNullOrBlank()) return reply
+                val reply = runLlm(llm, prompt)?.trim()
+                if (!reply.isNullOrBlank()) return reply
+            } finally {
+                scheduleAutoUnload()
+            }
         }
 
         // Fallback smart reply
@@ -308,80 +357,88 @@ class ExtractionEngine(
         contextEvents: List<CapturedEvent> = emptyList(),
         memoryFacts: List<Pair<String, String>> = emptyList()
     ): String? {
-        val llm = llmInference ?: return null
-        val safeQuery = clamp(query, MAX_QUERY_CHARS)
-        if (safeQuery.isBlank()) return null
+        val llm = getOrLoadLlm() ?: return null
+        try {
+            val safeQuery = clamp(query, MAX_QUERY_CHARS)
+            if (safeQuery.isBlank()) return null
 
-        val facts = memoryFacts.take(MAX_MEMORY_FACTS).joinToString("\n") {
-            "- ${clamp(it.first, 40)}: ${clamp(it.second, 60)}"
-        }
-        val tasks = contextEvents
-            .filter { it.status != "done" }
-            .take(MAX_CHAT_EVENTS)
-            .joinToString("\n") {
-                "- ${clamp(it.extractedWhat, 60).ifBlank { "Task" }} (${clamp(it.extractedWhen, 30).ifBlank { "no time set" }})"
+            val facts = memoryFacts.take(MAX_MEMORY_FACTS).joinToString("\n") {
+                "- ${clamp(it.first, 40)}: ${clamp(it.second, 60)}"
             }
-        val context = buildString {
-            if (facts.isNotBlank()) append("Notes:\n").append(facts)
-            if (tasks.isNotBlank()) append("Tasks:\n").append(tasks)
-        }
+            val tasks = contextEvents
+                .filter { it.status != "done" }
+                .take(MAX_CHAT_EVENTS)
+                .joinToString("\n") {
+                    "- ${clamp(it.extractedWhat, 60).ifBlank { "Task" }} (${clamp(it.extractedWhen, 30).ifBlank { "no time set" }})"
+                }
+            val context = buildString {
+                if (facts.isNotBlank()) append("Notes:\n").append(facts)
+                if (tasks.isNotBlank()) append("Tasks:\n").append(tasks)
+            }
 
-        // This model file refuses general questions when it is addressed as an assistant:
-        // even a correct <start_of_turn> chat prompt with a worked example came back with
-        // "I am unable to provide information related to specific literary works". Plain
-        // completion format sidesteps the persona - the model simply continues the pattern.
-        val prompt = buildString {
-            append("Q: What is the capital of Japan?\n")
-            append("A: Tokyo.\n\n")
-            append("Q: Who wrote Hamlet?\n")
-            append("A: William Shakespeare.\n\n")
-            if (context.isNotBlank()) append(context).append("\n\n")
-            append("Q: ").append(safeQuery).append("\n")
-            append("A:")
-        }
+            // This model file refuses general questions when it is addressed as an assistant:
+            // even a correct <start_of_turn> chat prompt with a worked example came back with
+            // "I am unable to provide information related to specific literary works". Plain
+            // completion format sidesteps the persona - the model simply continues the pattern.
+            val prompt = buildString {
+                append("Q: What is the capital of Japan?\n")
+                append("A: Tokyo.\n\n")
+                append("Q: Who wrote Hamlet?\n")
+                append("A: William Shakespeare.\n\n")
+                if (context.isNotBlank()) append(context).append("\n\n")
+                append("Q: ").append(safeQuery).append("\n")
+                append("A:")
+            }
 
-        val raw = runLlm(llm, prompt) ?: return null
-        val cleaned = raw
-            .substringBefore("\nQ:")
-            .substringBefore("<end_of_turn>")
-            .replace("<eos>", " ")
-            .removePrefix("A:")
-            .trim()
-            .trim('"')
-            .trim()
-        // A correct answer can be one character ("7"), so only blank output counts as no answer.
-        return cleaned.takeIf { it.isNotBlank() }
+            val raw = runLlm(llm, prompt) ?: return null
+            val cleaned = raw
+                .substringBefore("\nQ:")
+                .substringBefore("<end_of_turn>")
+                .replace("<eos>", " ")
+                .removePrefix("A:")
+                .trim()
+                .trim('"')
+                .trim()
+            // A correct answer can be one character ("7"), so only blank output counts as no answer.
+            return cleaned.takeIf { it.isNotBlank() }
+        } finally {
+            scheduleAutoUnload()
+        }
     }
 
     suspend fun generateRagResponse(query: String, contextEvents: List<CapturedEvent>): String {
-        val llm = llmInference
+        val llm = getOrLoadLlm()
         val safeQuery = clamp(query, MAX_QUERY_CHARS)
 
         if (llm != null) {
-            // Only the most recent events fit in the prompt budget; the offline fallback below
-            // still searches the full list.
-            val contextString = contextEvents
-                .filter { it.status != "done" }
-                .take(MAX_CONTEXT_EVENTS)
-                .joinToString("\n") {
-                    "- ${clamp(it.extractedWhat, 60).ifBlank { "Task" }} (Due: ${clamp(it.extractedWhen, 30).ifBlank { "unspecified" }}, Category: ${clamp(it.category, 20).ifBlank { "Personal" }})"
-                }
+            try {
+                // Only the most recent events fit in the prompt budget; the offline fallback below
+                // still searches the full list.
+                val contextString = contextEvents
+                    .filter { it.status != "done" }
+                    .take(MAX_CONTEXT_EVENTS)
+                    .joinToString("\n") {
+                        "- ${clamp(it.extractedWhat, 60).ifBlank { "Task" }} (Due: ${clamp(it.extractedWhen, 30).ifBlank { "unspecified" }}, Category: ${clamp(it.category, 20).ifBlank { "Personal" }})"
+                    }
 
-            val prompt = """
-                You are Tokito, a helpful personal assistant memory bot.
-                Answer the user's question based ONLY on the provided context of their tasks.
-                If the answer is not in the context, say "I don't have that in my memory."
-                Keep it conversational but concise.
+                val prompt = """
+                    You are Tokito, a helpful personal assistant memory bot.
+                    Answer the user's question based ONLY on the provided context of their tasks.
+                    If the answer is not in the context, say "I don't have that in my memory."
+                    Keep it conversational but concise.
 
-                Context (User's Tasks):
-                $contextString
+                    Context (User's Tasks):
+                    $contextString
 
-                Question: $safeQuery
-                Answer:
-            """.trimIndent()
+                    Question: $safeQuery
+                    Answer:
+                """.trimIndent()
 
-            val answer = runLlm(llm, prompt)?.trim()
-            if (!answer.isNullOrBlank()) return answer
+                val answer = runLlm(llm, prompt)?.trim()
+                if (!answer.isNullOrBlank()) return answer
+            } finally {
+                scheduleAutoUnload()
+            }
         }
 
         // Fallback offline keyword matching RAG
