@@ -47,6 +47,9 @@ local.properties
 *.onnx
 *.pt
 *.safetensors
+*.gguf
+!app/src/main/assets/models/**/*.bin
+!app/src/main/assets/models/**/*.tflite
 
 # Signing / Keystores
 *.jks
