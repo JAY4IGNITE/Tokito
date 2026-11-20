@@ -50,14 +50,10 @@ android {
             "\"${localProperties.getProperty("SAFE_BROWSING_API_KEY", "")}\""
         )
 
-        // Firebase (sign-in) and the Tokito backend (encrypted backups). Read from
+        // Backend (encrypted backups) and HF Token. Read from
         // local.properties so no project config is committed; blank means "not set up".
         fun local(key: String, default: String = "") =
             "\"${localProperties.getProperty(key, default)}\""
-        buildConfigField("String", "FIREBASE_API_KEY", local("FIREBASE_API_KEY"))
-        buildConfigField("String", "FIREBASE_APP_ID", local("FIREBASE_APP_ID"))
-        buildConfigField("String", "FIREBASE_PROJECT_ID", local("FIREBASE_PROJECT_ID"))
-        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", local("GOOGLE_WEB_CLIENT_ID"))
         buildConfigField("String", "BACKEND_URL", local("BACKEND_URL"))
         buildConfigField("String", "HF_TOKEN", local("HF_TOKEN"))
     }
@@ -125,13 +121,6 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
 
-    // Accounts: Firebase Authentication (Google + email/password), Google sign-in via Credential Manager
-    implementation(platform("com.google.firebase:firebase-bom:34.19.0"))
-    implementation("com.google.firebase:firebase-auth")
-    implementation("androidx.credentials:credentials:1.6.0")
-    implementation("androidx.credentials:credentials-play-services-auth:1.6.0")
-    implementation("com.google.android.libraries.identity.googleid:googleid:1.2.1")
-
     // Security: hardware-backed encryption (Tink + Android Keystore) and the biometric app lock
     implementation("com.google.crypto.tink:tink-android:1.23.0")
     implementation("androidx.biometric:biometric:1.1.0")
@@ -139,6 +128,12 @@ dependencies {
     // Personal documents: on-device document scanner (edge detection, crop, cleanup) and OCR
     implementation("com.google.android.gms:play-services-mlkit-document-scanner:16.0.0")
     implementation("com.google.mlkit:text-recognition:16.0.1")
+
+    // CameraX for Live Camera Vision Mode
+    val cameraxVersion = "1.4.1"
+    implementation("androidx.camera:camera-camera2:$cameraxVersion")
+    implementation("androidx.camera:camera-lifecycle:$cameraxVersion")
+    implementation("androidx.camera:camera-view:$cameraxVersion")
 
     // Backdrop blur for the three glass surfaces (nav bar, tab bar, voice overlay)
     implementation("dev.chrisbanes.haze:haze:1.7.3")
