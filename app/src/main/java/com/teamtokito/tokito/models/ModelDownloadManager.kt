@@ -275,6 +275,37 @@ object ModelDownloadManager {
         true
     }
 
+    fun downloadBundle(
+        context: Context,
+        modelIds: List<String> = ModelCatalog.SENTRY_BUNDLE_IDS,
+        token: String = BuildConfig.HF_TOKEN,
+        onAllCompleted: () -> Unit = {}
+    ): Job {
+        return scope.launch {
+            for (id in modelIds) {
+                if (isCancelled) break
+                val model = ModelCatalog.getModelById(id) ?: continue
+                if (ModelCatalog.isInstalled(context, id)) continue
+
+                while (isDownloading() && !isCancelled) {
+                    kotlinx.coroutines.delay(200)
+                }
+                if (isCancelled) break
+                val started = startDownload(context, model, token)
+                if (started) {
+                    while (isDownloading() && !isCancelled) {
+                        kotlinx.coroutines.delay(200)
+                    }
+                }
+            }
+            if (!isCancelled && modelIds.all { ModelCatalog.isInstalled(context, it) }) {
+                withContext(Dispatchers.Main) {
+                    onAllCompleted()
+                }
+            }
+        }
+    }
+
     private fun openStreamingConnection(initialUrl: String, token: String?): HttpURLConnection {
         var currentUrl = initialUrl
         var redirects = 0
