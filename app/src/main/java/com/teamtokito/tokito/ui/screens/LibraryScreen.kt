@@ -161,7 +161,7 @@ private val FoundFilters = listOf("All", "New", "Handled")
 
 /** Every notification Tokito found, grouped by day, filterable by whether you've dealt with it. */
 @Composable
-fun FoundScreen(notifications: List<NotificationEntity>, actions: LibraryActions, loading: Boolean = false) {
+fun FoundScreen(notifications: List<NotificationEntity>, actions: LibraryActions, loading: Boolean = false, onBack: (() -> Unit)? = null) {
     var filter by rememberSaveable { mutableIntStateOf(0) }
     val shown = when (filter) {
         1 -> notifications.filter { !it.processed }
@@ -173,7 +173,8 @@ fun FoundScreen(notifications: List<NotificationEntity>, actions: LibraryActions
 
     LargeTitleScaffold(
         title = "What Tokito found",
-        subtitle = { LargeTitleSubtitle(if (newCount == 0) "You've dealt with everything" else "$newCount you haven't dealt with") }
+        subtitle = { LargeTitleSubtitle(if (newCount == 0) "You've dealt with everything" else "$newCount you haven't dealt with") },
+        onBack = onBack
     ) {
         item(key = "filter") {
             SegmentedTabs(
@@ -210,7 +211,7 @@ fun FoundScreen(notifications: List<NotificationEntity>, actions: LibraryActions
 
 /** Everything Tokito knows, grouped by kind. */
 @Composable
-fun KnowsScreen(memories: List<Memory>, categories: List<String>, actions: LibraryActions, loading: Boolean = false) {
+fun KnowsScreen(memories: List<Memory>, categories: List<String>, actions: LibraryActions, loading: Boolean = false, onBack: (() -> Unit)? = null) {
     var kind by rememberSaveable { mutableStateOf<String?>(null) }
     var editing by remember { mutableStateOf<Memory?>(null) }
     var adding by remember { mutableStateOf(false) }
@@ -220,6 +221,7 @@ fun KnowsScreen(memories: List<Memory>, categories: List<String>, actions: Libra
     LargeTitleScaffold(
         title = "What Tokito knows",
         subtitle = { LargeTitleSubtitle(if (memories.isEmpty()) "Nothing yet" else "${memories.size} things about you") },
+        onBack = onBack,
         actions = {
             BarIconButton(icon = Icons.Rounded.Add, contentDescription = "Add something Tokito should know", onClick = { adding = true })
         }

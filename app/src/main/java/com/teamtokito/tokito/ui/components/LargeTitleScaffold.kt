@@ -1,22 +1,34 @@
 package com.teamtokito.tokito.ui.components
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -28,12 +40,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -73,10 +89,16 @@ fun LargeTitleScaffold(
     eyebrow: String? = null,
     subtitle: (@Composable () -> Unit)? = null,
     listState: LazyListState = rememberLazyListState(),
+    onBack: (() -> Unit)? = null,
+    backLabel: String = "Back",
     actions: @Composable RowScope.() -> Unit = {},
     bottomBar: (@Composable () -> Unit)? = null,
     content: LazyListScope.() -> Unit
 ) {
+    if (onBack != null) {
+        BackHandler(onBack = onBack)
+    }
+
     val colors = Tokito.colors
     val density = LocalDensity.current
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
@@ -93,8 +115,7 @@ fun LargeTitleScaffold(
     }
 
     Box(modifier = modifier.fillMaxSize().background(colors.background)) {
-        // Tokito sits behind the content, outside the glass source: it never reaches the bars, and
-        // keeping it out means its motion doesn't make the bars re-blur the page every frame.
+        // Dynamic living cyber sentinel mascot in the background, reactive to scroll progress
         TokitoAmbient(lift = { progress })
         LazyColumn(
             state = listState,
@@ -149,6 +170,13 @@ fun LargeTitleScaffold(
                     .height(NavBarHeight)
                     .padding(horizontal = Space.xs)
             ) {
+                if (onBack != null) {
+                    NavBarBackButton(
+                        onClick = onBack,
+                        label = backLabel,
+                        modifier = Modifier.align(Alignment.CenterStart)
+                    )
+                }
                 Text(
                     title,
                     style = MaterialTheme.typography.titleLarge,
@@ -157,7 +185,7 @@ fun LargeTitleScaffold(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
                         .align(Alignment.Center)
-                        .padding(horizontal = 96.dp)
+                        .padding(horizontal = if (onBack != null) 72.dp else 96.dp)
                         // The large title already announces the screen; this copy is visual only.
                         .clearAndSetSemantics { }
                         .graphicsLayer { alpha = smoothStep(0.75f, 1f, progress) }
@@ -180,6 +208,62 @@ fun LargeTitleScaffold(
                 bottomBar()
             }
         }
+    }
+}
+
+/**
+ * Apple-style navigation bar back button with instant touch-down visual feedback,
+ * tactile haptic tick, and spring physics.
+ */
+@Composable
+fun NavBarBackButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    label: String = "Back"
+) {
+    val colors = Tokito.colors
+    val haptics = rememberHaptics()
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+
+    Row(
+        modifier = modifier
+            .height(NavBarHeight)
+            .pressScale(interaction, pressed = 0.94f)
+            .clip(RoundedCornerShape(20.dp))
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                role = Role.Button
+            ) {
+                haptics.tick()
+                onClick()
+            }
+            .semantics { contentDescription = label }
+            .padding(horizontal = Space.xs),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(32.dp)
+                .clip(CircleShape)
+                .background(colors.fill.copy(alpha = if (pressed) 0.35f else 0.15f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                Icons.AutoMirrored.Rounded.ArrowBack,
+                contentDescription = null,
+                tint = colors.accent,
+                modifier = Modifier.size(18.dp)
+            )
+        }
+        Spacer(Modifier.width(Space.xs))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = colors.accent,
+            fontWeight = FontWeight.SemiBold
+        )
     }
 }
 

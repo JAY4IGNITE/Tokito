@@ -353,7 +353,7 @@ fun SettingsScreen(
                     title = "Language model",
                     subtitle = "Tap to switch or install offline models",
                     icon = Icons.Rounded.Memory,
-                    iconTint = colors.purple,
+                    iconTint = colors.accent,
                     value = activeModelName,
                     chevron = true,
                     onClick = onOpenModels

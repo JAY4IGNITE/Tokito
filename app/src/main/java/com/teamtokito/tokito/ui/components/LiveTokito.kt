@@ -21,18 +21,21 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import com.teamtokito.tokito.ui.theme.Tokito
 import kotlinx.coroutines.isActive
 import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.sin
 
 /*
- * Tokito at rest, alive: the same face as the logo, with a pulse. It floats, breathes, blinks
- * (now and then twice), glances around and holds the look, and smiles every so often.
- *
- * Every motion is a pure function of one process-wide clock, so two screens that show Tokito at
- * the same time (a push transition) show it in the same pose instead of two out-of-step copies.
- * The clock is read only in draw and layer blocks: it costs a redraw per frame, never a
- * recomposition. Under reduced motion the clock stops and Tokito holds still.
+ * Tokito alive:
+ * An intelligent, organic mascot presence endowed with lifelike biological motion:
+ *  - Dynamic curious gaze with micro-saccades (subtle subconscious eye focus movements);
+ *  - Attentive head tilts tracking ocular orientation (cocking the head curiously);
+ *  - Organic asymmetric breathing with squash & stretch volume conservation;
+ *  - Multi-phase blinking rhythms (single, rapid double-blinks, and soft half-winks);
+ *  - Buoyant vertical floating with dual-harmonic drift;
+ *  - Reactive gaze responding to content scrolling (following the user's active viewport).
  */
 
 private val TokitoEpoch = System.nanoTime()
@@ -51,96 +54,146 @@ fun rememberTokitoClock(running: Boolean = true): FloatState {
 
 private fun tokitoNow(): Float = (System.nanoTime() - TokitoEpoch) / 1_000_000_000f
 
-/** Where the eyes rest between glances: centre, then somewhere else, then back. */
+/** Gaze focal targets: inquisitive look-arounds, attentive focus, corner checks. */
 private val Glances = listOf(
-    Offset(0f, 0f), Offset(0.6f, -0.2f), Offset(0f, 0f), Offset(-0.55f, 0.15f),
-    Offset(0.25f, 0.4f), Offset(0f, 0f), Offset(-0.4f, -0.3f), Offset(0.5f, 0.2f)
+    Offset(0f, 0f),           // Center neutral
+    Offset(0.55f, -0.25f),    // Curious upper right
+    Offset(0.05f, -0.1f),     // Attentive center-up
+    Offset(-0.52f, 0.18f),    // Side lower left
+    Offset(0f, 0f),           // Center rest
+    Offset(0.32f, 0.35f),     // Downward glance
+    Offset(-0.42f, -0.28f),   // Inquisitive upper left
+    Offset(0.62f, 0.12f),     // Looking right
+    Offset(0f, -0.2f)         // Looking straight up
 )
 
 private fun hump(p: Float, start: Float, length: Float): Float =
     if (p < start || p > start + length) 0f else sin((p - start) / length * PI.toFloat())
 
-/** How an idle Tokito's eyes look at time [t]. */
-fun idleExpression(t: Float): FaceExpression {
-    // A blink every 4.8s; every third one is a double blink.
-    val blinkCycle = 4.8f
+/**
+ * How an idle Tokito's eyes look at time [t].
+ * Includes micro-saccades, organic blinks, and curious focus.
+ */
+fun idleExpression(t: Float, lift: Float = 0f): FaceExpression {
+    // 1. Organic multi-phase blinking
+    val blinkCycle = 4.2f
     val n = floor(t / blinkCycle).toInt()
     val p = t - n * blinkCycle
-    val closed = max(hump(p, 0f, 0.16f), if (n % 3 == 2) hump(p, 0.28f, 0.16f) else 0f)
+    val isDoubleBlink = (n % 3 == 1)
+    val isHalfBlink = (n % 5 == 3)
+    val blinkProgress = when {
+        isDoubleBlink -> max(hump(p, 0f, 0.14f), hump(p, 0.22f, 0.14f))
+        isHalfBlink -> hump(p, 0f, 0.12f) * 0.55f
+        else -> hump(p, 0f, 0.15f)
+    }
 
-    // Glances are saccades: a quick move (0.28s) to the next point, then a hold.
-    val glanceCycle = 3.4f
+    // 2. Saccadic eye movements with smooth deceleration
+    val glanceCycle = 3.2f
     val g = floor(t / glanceCycle).toInt()
-    val move = smoothStep(0f, 0.28f, t - g * glanceCycle)
+    val move = smoothStep(0f, 0.24f, t - g * glanceCycle)
     val from = Glances[Math.floorMod(g - 1, Glances.size)]
     val to = Glances[Math.floorMod(g, Glances.size)]
 
-    // A smile every 15s, for about a second and a half.
-    val smile = hump(t % 15f, 10f, 1.6f)
+    val targetLookX = from.x + (to.x - from.x) * move
+    val targetLookY = from.y + (to.y - from.y) * move - lift * 0.35f
+
+    // 3. Subconscious micro-saccades (tremor of living ocular muscles)
+    val microX = sin(t * 11.3f) * 0.02f
+    val microY = cos(t * 8.7f) * 0.018f
+
+    // 4. Cheerful smile every 12 seconds with gentle cheek lift
+    val smile = hump(t % 12f, 8.5f, 1.8f)
+
+    // 5. Slight wide-eyed curiosity when looking around
+    val curiosity = (abs(targetLookX) * 0.08f + if (targetLookY < -0.1f) 0.1f else 0f)
 
     return FaceExpression(
-        eyeOpen = 1f - 0.94f * closed,
-        lookX = from.x + (to.x - from.x) * move,
-        lookY = from.y + (to.y - from.y) * move,
-        squint = 0.9f * smile
+        eyeOpen = ((1f + curiosity) - 0.94f * blinkProgress).coerceIn(0.06f, 1.25f),
+        lookX = (targetLookX + microX).coerceIn(-1f, 1f),
+        lookY = (targetLookY + microY).coerceIn(-1f, 1f),
+        squint = 0.92f * smile
     )
 }
 
-/** Vertical float, as a fraction of the face radius. */
-fun idleBob(t: Float): Float = sin(t * TAU / 5.2f) * 0.06f
+/** Vertical organic float with dual harmonics so it never looks repetitive. */
+fun idleBob(t: Float): Float =
+    sin(t * TAU / 4.6f) * 0.052f + sin(t * TAU / 7.8f) * 0.022f
 
-/** Side-to-side drift, as a fraction of the face radius. */
-fun idleSway(t: Float): Float = sin(t * TAU / 11f) * 0.1f
+/** Side-to-side gentle drift. */
+fun idleSway(t: Float): Float =
+    sin(t * TAU / 9.4f) * 0.075f + cos(t * TAU / 14.2f) * 0.035f
 
-/** Tilt in degrees. */
-fun idleTilt(t: Float): Float = sin(t * TAU / 7.4f) * 3f
-
-/** Breathing scale. */
-fun idleBreath(t: Float): Float = 1f + 0.015f * sin(t * TAU / 3.6f)
+/** Attentive head-tilt: tilts inquisitively with gaze direction. */
+fun idleTilt(t: Float, lookX: Float = 0f): Float {
+    val naturalSway = sin(t * TAU / 6.8f) * 2.8f
+    val gazeTilt = lookX * 5.5f
+    return naturalSway + gazeTilt
+}
 
 /**
- * Tokito as a quiet presence behind a screen's content, in the space rows don't fill. Low
- * opacity, no semantics, no touch. [lift] (0..1) raises it a little as the page scrolls, so
- * it moves at its own depth instead of sticking to the glass.
+ * Organic respiration cycle with squash & stretch (volume conservation).
+ * Returns Pair(scaleX, scaleY).
+ */
+fun idleBreathScale(t: Float): Pair<Float, Float> {
+    // Asymmetric breathing: 40% inhale, 60% exhale
+    val breathPhase = (t % 3.8f) / 3.8f
+    val breathIntensity = if (breathPhase < 0.4f) {
+        sin(breathPhase / 0.4f * PI.toFloat() * 0.5f)
+    } else {
+        cos((breathPhase - 0.4f) / 0.6f * PI.toFloat() * 0.5f)
+    }
+    val verticalExpansion = 0.032f * breathIntensity
+    val horizontalContraction = 0.016f * breathIntensity
+    return Pair(1f - horizontalContraction, 1f + verticalExpansion)
+}
+
+/**
+ * Tokito as an ambient, living cyber sentinel behind the content.
+ * Reacts to scroll position ([lift]), breathes naturally, glances curiously,
+ * and maintains continuous life.
  */
 @Composable
 fun TokitoAmbient(modifier: Modifier = Modifier, lift: () -> Float = { 0f }) {
     val colors = Tokito.colors
     val reduce = rememberReducedMotion()
     val clock = rememberTokitoClock(running = !reduce)
-    val opacity = if (colors.isDark) 0.11f else 0.2f
+    val opacity = if (colors.isDark) 0.16f else 0.24f
+
     BoxWithConstraints(modifier.fillMaxSize().clearAndSetSemantics { }) {
-        val diameter = minOf(maxWidth * 0.62f, maxHeight * 0.34f)
+        val diameter = minOf(maxWidth * 0.65f, maxHeight * 0.36f)
+        val l = lift().coerceIn(0f, 1f)
+
         Canvas(
             Modifier
-                .align(BiasAlignment(0f, 0.42f))
+                .align(BiasAlignment(0f, 0.38f))
                 .size(diameter)
                 .graphicsLayer {
                     val t = clock.floatValue
                     val r = size.minDimension / 2f
+                    val (breathX, breathY) = idleBreathScale(t)
+                    val expr = idleExpression(t, l)
+
                     translationX = idleSway(t) * r
-                    translationY = idleBob(t) * r - lift().coerceIn(0f, 1f) * r * 0.3f
-                    rotationZ = idleTilt(t)
-                    val s = idleBreath(t)
-                    scaleX = s
-                    scaleY = s
+                    translationY = idleBob(t) * r - l * r * 0.32f
+                    rotationZ = idleTilt(t, expr.lookX)
+                    scaleX = if (reduce) 1f else breathX
+                    scaleY = if (reduce) 1f else breathY
                     alpha = opacity
-                    // Eyes are drawn over the body: composite first, then fade, so they stay dark.
                     compositingStrategy = CompositingStrategy.Offscreen
                 }
         ) {
             val r = size.minDimension / 2f
             val c = Offset(size.width / 2f, size.height / 2f)
+            val expr = idleExpression(clock.floatValue, l)
             drawTokitoBody(c, r, colors)
-            drawTokitoEyes(c, r, idleExpression(clock.floatValue), colors.onAccent)
+            drawTokitoEyes(c, r, expr, colors.onAccent)
         }
     }
 }
 
 /**
- * A full-strength living face for hero spots (sign-in). Idle life runs underneath; the caller can
- * take over the gaze ([look], null = idle), close the eyes ([eyesShut], e.g. while a password is
- * typed) or make it smile ([happy]). Overrides blend in on springs, never jump.
+ * A full-strength living face for hero spots (sign-in, unlock, voice).
+ * Idle life runs underneath; overrides blend in on springs.
  */
 @Composable
 fun LiveTokitoFace(
@@ -162,8 +215,14 @@ fun LiveTokitoFace(
         modifier.graphicsLayer {
             val t = clock.floatValue
             val r = size.minDimension / 2f
-            translationY = idleBob(t) * r * 0.7f
-            rotationZ = idleTilt(t) * 0.6f
+            val (breathX, breathY) = idleBreathScale(t)
+            val baseExpr = idleExpression(t)
+            val currentLookX = baseExpr.lookX + (lookX - baseExpr.lookX) * lookWeight
+
+            translationY = idleBob(t) * r * 0.75f
+            rotationZ = idleTilt(t, currentLookX) * 0.7f
+            scaleX = if (reduce) 1f else breathX
+            scaleY = if (reduce) 1f else breathY
         }
     ) {
         val r = size.minDimension / 2f * 0.94f

@@ -57,15 +57,15 @@ import com.teamtokito.tokito.ui.theme.Tokito
  *  - `InsetGroup { ... }` inside a plain Column.
  */
 object Inset {
-    /** Group corner. Rows inside are full-bleed within it, so they need no radius of their own. */
-    val corner = 20.dp
-    /** Minimum row height: Android's 48dp touch target, not iOS's 44. */
+    /** Grouped lists 16px radius standard. */
+    val corner = 16.dp
+    /** Standard iOS row height with comfortable touch target. */
     val rowMinHeight = 48.dp
-    /** Decorative icon well. Not a touch target on its own; the whole row is. */
+    /** Standard Apple Settings icon well (29dp). */
     val iconWell = 29.dp
     /** Separator start when a row has no icon: where the text starts. */
     val textInset = 16.dp
-    /** Separator start past an icon well: 16 + 29 + 12. */
+    /** Separator start past an icon well: 16 + 29 + 12 = 57dp. */
     val iconInset = 57.dp
 }
 
@@ -332,16 +332,26 @@ fun InsetRow(
     }
 }
 
-/** A rounded square holding a tinted glyph. Decoration inside a labelled row. */
+/** Apple Settings style icon well: solid vibrant container with a crisp white glyph. */
 @Composable
-fun IconWell(icon: ImageVector, tint: Color, size: Dp = Inset.iconWell) {
+fun IconWell(
+    icon: ImageVector,
+    tint: Color,
+    size: Dp = Inset.iconWell,
+    filled: Boolean = true
+) {
     Box(
         modifier = Modifier
             .size(size)
             .clip(RoundedCornerShape(size * 0.24f))
-            .background(tint.copy(alpha = if (Tokito.colors.isDark) 0.22f else 0.14f)),
+            .background(if (filled) tint else tint.copy(alpha = if (Tokito.colors.isDark) 0.22f else 0.14f)),
         contentAlignment = Alignment.Center
     ) {
-        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(size * 0.62f))
+        Icon(
+            icon,
+            contentDescription = null,
+            tint = if (filled) Color.White else tint,
+            modifier = Modifier.size(size * 0.62f)
+        )
     }
 }

@@ -1,10 +1,22 @@
 package com.teamtokito.tokito.ui.screens
 
 import android.content.Context
+import android.content.Intent
+import android.os.Bundle
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.background
@@ -23,12 +35,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -43,6 +58,7 @@ import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.FlashlightOn
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Memory
@@ -51,10 +67,14 @@ import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.TaskAlt
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -68,6 +88,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
@@ -90,13 +111,11 @@ import com.teamtokito.tokito.ui.components.Inset
 import com.teamtokito.tokito.ui.components.InsetRow
 import com.teamtokito.tokito.ui.components.LargeTitleScaffold
 import com.teamtokito.tokito.ui.components.LargeTitleSubtitle
-import com.teamtokito.tokito.ui.components.LatticeLoader
-import com.teamtokito.tokito.ui.components.LatticePatterns
-import com.teamtokito.tokito.ui.components.LatticeStatus
 import com.teamtokito.tokito.ui.components.LinkButton
 import com.teamtokito.tokito.ui.components.LocalBottomChrome
 import com.teamtokito.tokito.ui.components.Motion
 import com.teamtokito.tokito.ui.components.Space
+import com.teamtokito.tokito.ui.components.TokitoTextField
 import com.teamtokito.tokito.ui.components.WordRevealText
 import com.teamtokito.tokito.ui.components.insetSection
 import com.teamtokito.tokito.ui.components.pressScale
@@ -105,6 +124,9 @@ import com.teamtokito.tokito.ui.components.rememberReducedMotion
 import com.teamtokito.tokito.ui.theme.Tokito
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 data class ChatMessage(val text: String, val isUser: Boolean, val actionLabel: String? = null, val failed: Boolean = false)
 
@@ -155,7 +177,7 @@ private val Capabilities = listOf(
  * reply reads in word by word as it arrives. If it arrives within 300ms nothing else is shown;
  * only a slower reply earns a "thinking" indicator, so on-device speed is visible, not hidden.
  */
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun AskScreen(
     events: List<CapturedEvent>,
@@ -166,6 +188,7 @@ fun AskScreen(
     ttsEngine: TtsEngine,
     onSaveMessage: (ChatHistoryEntity) -> Unit,
     onStartVoice: () -> Unit,
+    onClearChatHistory: () -> Unit = {},
     onOpenModelManager: () -> Unit = {}
 ) {
     val colors = Tokito.colors
@@ -177,18 +200,17 @@ fun AskScreen(
 
     var activeModelId by remember { mutableStateOf(ModelCatalog.getActiveModelId(context)) }
     var showModelSwitcherDialog by remember { mutableStateOf(false) }
+    var showChatHistorySheet by remember { mutableStateOf(false) }
     val activeModel = remember(activeModelId) {
         ModelCatalog.getModelById(activeModelId) ?: ModelCatalog.models.first()
     }
 
     var messages by remember { mutableStateOf(chatHistory.map { ChatMessage(it.message, it.role == "user") }) }
-    // History arrives from Room after first composition; take it once, and never over a
-    // conversation the user has already started here.
-    var hydrated by remember { mutableStateOf(chatHistory.isNotEmpty()) }
     LaunchedEffect(chatHistory) {
-        if (!hydrated && chatHistory.isNotEmpty() && messages.isEmpty()) {
+        if (chatHistory.isNotEmpty() && messages.isEmpty()) {
             messages = chatHistory.map { ChatMessage(it.message, it.role == "user") }
-            hydrated = true
+        } else if (chatHistory.isEmpty()) {
+            messages = emptyList()
         }
     }
 
@@ -196,9 +218,98 @@ fun AskScreen(
     var thinking by remember { mutableStateOf(false) }
     var showThinking by remember { mutableStateOf(false) }
     var freshIndex by remember { mutableIntStateOf(-1) }
-    // Messages from this index on were sent in this session and may animate in; earlier ones are
-    // history and are simply there.
     var liveFrom by remember { mutableIntStateOf(Int.MAX_VALUE) }
+
+    // --- On-Device Speech-to-Text Dictation Engine ---
+    var isListening by remember { mutableStateOf(false) }
+    var speechRecognizer by remember { mutableStateOf<SpeechRecognizer?>(null) }
+
+    fun stopDictation() {
+        try {
+            speechRecognizer?.stopListening()
+            speechRecognizer?.destroy()
+        } catch (_: Exception) {}
+        speechRecognizer = null
+        isListening = false
+    }
+
+    fun startDictation() {
+        if (isListening) {
+            stopDictation()
+            return
+        }
+        try {
+            if (!SpeechRecognizer.isRecognitionAvailable(context)) {
+                Toast.makeText(context, "Speech recognition is not available on this phone.", Toast.LENGTH_SHORT).show()
+                return
+            }
+            val recognizer = SpeechRecognizer.createSpeechRecognizer(context)
+            speechRecognizer = recognizer
+            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault())
+            }
+            recognizer.setRecognitionListener(object : RecognitionListener {
+                override fun onReadyForSpeech(params: Bundle?) {
+                    isListening = true
+                    haptics.tick()
+                }
+                override fun onBeginningOfSpeech() {}
+                override fun onRmsChanged(rmsdB: Float) {}
+                override fun onBufferReceived(buffer: ByteArray?) {}
+                override fun onEndOfSpeech() {
+                    isListening = false
+                }
+                override fun onError(error: Int) {
+                    isListening = false
+                    runCatching { recognizer.destroy() }
+                    speechRecognizer = null
+                }
+                override fun onResults(results: Bundle?) {
+                    val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                    val text = matches?.firstOrNull()?.trim()
+                    if (!text.isNullOrEmpty()) {
+                        input = if (input.isBlank()) text else "$input $text"
+                        haptics.confirm()
+                    }
+                    isListening = false
+                    runCatching { recognizer.destroy() }
+                    speechRecognizer = null
+                }
+                override fun onPartialResults(partialResults: Bundle?) {
+                    val matches = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                    val partial = matches?.firstOrNull()?.trim()
+                    if (!partial.isNullOrEmpty()) {
+                        input = partial
+                    }
+                }
+                override fun onEvent(eventType: Int, params: Bundle?) {}
+            })
+            recognizer.startListening(intent)
+        } catch (e: Exception) {
+            isListening = false
+            speechRecognizer = null
+            Toast.makeText(context, "Dictation unavailable: ${e.message}", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    val audioPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { isGranted ->
+        if (isGranted) {
+            startDictation()
+        } else {
+            Toast.makeText(context, "Microphone permission is required for dictation.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            stopDictation()
+        }
+    }
 
     // Only a reply slower than 300ms gets an indicator; a fast one simply appears.
     LaunchedEffect(thinking) {
@@ -218,7 +329,6 @@ fun AskScreen(
         val query = text.trim()
         if (query.isEmpty() || thinking) return
         input = ""
-        hydrated = true
         liveFrom = minOf(liveFrom, messages.size)
         messages = messages + ChatMessage(query, isUser = true)
         onSaveMessage(ChatHistoryEntity(role = "user", message = query))
@@ -251,6 +361,12 @@ fun AskScreen(
         subtitle = { LargeTitleSubtitle("Runs on this phone. Nothing leaves it.") },
         listState = listState,
         actions = {
+            BarIconButton(
+                icon = Icons.Rounded.History,
+                contentDescription = "Chat History",
+                tint = colors.textHigh,
+                onClick = { showChatHistorySheet = true }
+            )
             AppMenuButton()
         },
         bottomBar = {
@@ -258,11 +374,19 @@ fun AskScreen(
                 value = input,
                 onValueChange = { input = it },
                 canSend = input.isNotBlank() && !thinking,
+                isListening = isListening,
                 onSend = {
                     haptics.press()
                     send(input)
                 },
-                onMic = onStartVoice
+                onMic = {
+                    val perm = android.Manifest.permission.RECORD_AUDIO
+                    if (androidx.core.content.ContextCompat.checkSelfPermission(context, perm) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                        if (isListening) stopDictation() else startDictation()
+                    } else {
+                        audioPermissionLauncher.launch(perm)
+                    }
+                }
             )
         }
     ) {
@@ -275,13 +399,17 @@ fun AskScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
+                val chipInteraction = remember { MutableInteractionSource() }
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(colors.surface)
-                        .border(1.dp, colors.separator, RoundedCornerShape(20.dp))
-                        .clickable { showModelSwitcherDialog = true }
-                        .padding(horizontal = 12.dp, vertical = 7.dp)
+                        .pressScale(chipInteraction, 0.95f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(colors.fill)
+                        .clickable(interactionSource = chipInteraction, indication = null) {
+                            haptics.tick()
+                            showModelSwitcherDialog = true
+                        }
+                        .padding(horizontal = 10.dp, vertical = 6.dp)
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -309,8 +437,8 @@ fun AskScreen(
 
                 Text(
                     text = if (activeModel.isRuleBased) "Instant (<1ms)" else "On-Device AI",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = colors.textLow
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.textMid
                 )
             }
         }
@@ -349,13 +477,7 @@ fun AskScreen(
 
         if (showThinking) {
             item(key = "thinking") {
-                LatticeLoader(
-                    status = LatticeStatus.WORKING,
-                    label = "Thinking",
-                    pattern = LatticePatterns.Orbit,
-                    color = colors.accent,
-                    modifier = Modifier.padding(horizontal = Space.gutter + Space.xs, vertical = Space.m)
-                )
+                AppleTypingIndicator()
             }
         }
     }
@@ -470,6 +592,21 @@ fun AskScreen(
             }
         )
     }
+
+    if (showChatHistorySheet) {
+        ChatHistorySheet(
+            history = chatHistory,
+            onDismiss = { showChatHistorySheet = false },
+            onClear = {
+                messages = emptyList()
+                onClearChatHistory()
+                haptics.confirm()
+            },
+            onSelectMessage = { selectedText ->
+                input = selectedText
+            }
+        )
+    }
 }
 
 /**
@@ -481,6 +618,7 @@ private fun Composer(
     value: String,
     onValueChange: (String) -> Unit,
     canSend: Boolean,
+    isListening: Boolean,
     onSend: () -> Unit,
     onMic: () -> Unit
 ) {
@@ -510,12 +648,46 @@ private fun Composer(
             keyboardActions = KeyboardActions(onSend = { if (canSend) onSend() }),
             decorationBox = { inner ->
                 Box {
-                    if (value.isEmpty()) Text("Ask Tokito", style = MaterialTheme.typography.bodyLarge, color = colors.textMid)
+                    if (value.isEmpty()) Text(if (isListening) "Listening…" else "Ask Tokito", style = MaterialTheme.typography.bodyLarge, color = if (isListening) colors.accent else colors.textMid)
                     inner()
                 }
             }
         )
-        BarIconButton(icon = Icons.Rounded.Mic, contentDescription = "Talk to Tokito", onClick = onMic, tint = colors.textMid)
+        val micTransition = rememberInfiniteTransition(label = "micPulse")
+        val micScale by if (isListening) {
+            micTransition.animateFloat(
+                initialValue = 0.92f,
+                targetValue = 1.18f,
+                animationSpec = infiniteRepeatable(tween(550), RepeatMode.Reverse),
+                label = "micScale"
+            )
+        } else {
+            remember { mutableStateOf(1f) }
+        }
+        val micBg by animateColorAsState(if (isListening) colors.accent.copy(alpha = 0.16f) else androidx.compose.ui.graphics.Color.Transparent, Motion.standard(), label = "micBg")
+        val micTint by animateColorAsState(if (isListening) colors.accent else colors.textMid, Motion.standard(), label = "micTint")
+
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(micBg)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onMic
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Mic,
+                contentDescription = if (isListening) "Listening... tap to stop" else "Speak to text",
+                tint = micTint,
+                modifier = Modifier
+                    .size(22.dp)
+                    .graphicsLayer(scaleX = micScale, scaleY = micScale)
+            )
+        }
         val interaction = remember { MutableInteractionSource() }
         Box(
             modifier = Modifier
@@ -532,6 +704,148 @@ private fun Composer(
                 Icon(Icons.Rounded.ArrowUpward, contentDescription = null, tint = sendGlyph, modifier = Modifier.size(20.dp))
             }
         }
+    }
+}
+
+/**
+ * Apple-style Chat History Sheet for browsing and managing past conversations.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ChatHistorySheet(
+    history: List<ChatHistoryEntity>,
+    onDismiss: () -> Unit,
+    onClear: () -> Unit,
+    onSelectMessage: (String) -> Unit
+) {
+    val colors = Tokito.colors
+    var searchQuery by remember { mutableStateOf("") }
+    var confirmClearDialog by remember { mutableStateOf(false) }
+
+    val filtered = remember(history, searchQuery) {
+        if (searchQuery.isBlank()) history
+        else history.filter { it.message.contains(searchQuery, ignoreCase = true) }
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = colors.background
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(bottom = Space.l)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = Space.gutter, vertical = Space.s),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column {
+                    Text("Chat History", style = MaterialTheme.typography.headlineMedium, color = colors.textHigh)
+                    Text("${history.size} saved messages", style = MaterialTheme.typography.bodySmall, color = colors.textMid)
+                }
+                if (history.isNotEmpty()) {
+                    LinkButton(
+                        text = "Clear All",
+                        color = colors.danger,
+                        onClick = { confirmClearDialog = true }
+                    )
+                }
+            }
+
+            if (history.isNotEmpty()) {
+                Box(modifier = Modifier.padding(horizontal = Space.gutter, vertical = Space.xs)) {
+                    TokitoTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        placeholder = "Search past conversations…"
+                    )
+                }
+            }
+
+            if (filtered.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 48.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        if (searchQuery.isBlank()) "No conversation history yet." else "No messages match \"$searchQuery\"",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.textMid
+                    )
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 450.dp)
+                        .padding(horizontal = Space.gutter)
+                ) {
+                    items(filtered, key = { it.id }) { item ->
+                        val isUser = item.role == "user"
+                        val timeStr = remember(item.timestamp) {
+                            SimpleDateFormat("d MMM, h:mm a", Locale.getDefault()).format(Date(item.timestamp))
+                        }
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 6.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(colors.surface)
+                                .clickable {
+                                    onSelectMessage(item.message)
+                                    onDismiss()
+                                }
+                                .padding(12.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = if (isUser) "You" else "Tokito",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (isUser) colors.accent else colors.textMid
+                                )
+                                Text(text = timeStr, style = MaterialTheme.typography.labelSmall, color = colors.textLow)
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            Text(text = item.message, style = MaterialTheme.typography.bodyMedium, color = colors.textHigh)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (confirmClearDialog) {
+        AlertDialog(
+            onDismissRequest = { confirmClearDialog = false },
+            title = { Text("Clear Chat History?") },
+            text = { Text("This will permanently delete all stored conversation records from your phone's database.") },
+            confirmButton = {
+                LinkButton(
+                    text = "Clear History",
+                    color = colors.danger,
+                    onClick = {
+                        confirmClearDialog = false
+                        onClear()
+                        onDismiss()
+                    }
+                )
+            },
+            dismissButton = {
+                LinkButton(text = "Cancel", onClick = { confirmClearDialog = false })
+            }
+        )
     }
 }
 
@@ -588,6 +902,54 @@ private fun Bubble(
                     )
                 }
             }
+        }
+    }
+}
+
+/**
+ * Calm Apple Messages style typing indicator:
+ * Three subtle pulsing dots in a quiet system surface bubble.
+ */
+@Composable
+private fun AppleTypingIndicator(modifier: Modifier = Modifier) {
+    val colors = Tokito.colors
+    val transition = rememberInfiniteTransition(label = "dotsTransition")
+    val dot1 by transition.animateFloat(
+        initialValue = 0.25f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(550, 0), RepeatMode.Reverse),
+        label = "dot1"
+    )
+    val dot2 by transition.animateFloat(
+        initialValue = 0.25f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(550, 180), RepeatMode.Reverse),
+        label = "dot2"
+    )
+    val dot3 by transition.animateFloat(
+        initialValue = 0.25f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(550, 360), RepeatMode.Reverse),
+        label = "dot3"
+    )
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = Space.gutter, vertical = Space.xs),
+        contentAlignment = Alignment.CenterStart
+    ) {
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(18.dp, 18.dp, 18.dp, 6.dp))
+                .background(colors.surface)
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Box(Modifier.size(7.dp).clip(CircleShape).background(colors.textMid.copy(alpha = dot1)))
+            Box(Modifier.size(7.dp).clip(CircleShape).background(colors.textMid.copy(alpha = dot2)))
+            Box(Modifier.size(7.dp).clip(CircleShape).background(colors.textMid.copy(alpha = dot3)))
         }
     }
 }

@@ -7,6 +7,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -108,6 +109,7 @@ fun ModelManagerScreen(onBack: () -> Unit) {
         subtitle = {
             LargeTitleSubtitle("Select or download offline language models to run on your device.")
         },
+        onBack = onBack,
         actions = {
             LinkButton(text = "Done", onClick = onBack)
         }
@@ -330,14 +332,22 @@ private fun ModelCard(
                 }
 
                 if (isActive) {
-                    Box(
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                         modifier = Modifier
                             .clip(RoundedCornerShape(6.dp))
                             .background(colors.accentFill)
                             .padding(horizontal = 8.dp, vertical = 4.dp)
                     ) {
+                        Icon(
+                            imageVector = Icons.Rounded.CheckCircle,
+                            contentDescription = null,
+                            tint = colors.onAccent,
+                            modifier = Modifier.size(12.dp)
+                        )
                         Text(
-                            "ACTIVE",
+                            "Active",
                             style = MaterialTheme.typography.labelSmall,
                             color = colors.onAccent
                         )
@@ -350,7 +360,7 @@ private fun ModelCard(
                             .padding(horizontal = 8.dp, vertical = 4.dp)
                     ) {
                         Text(
-                            "RECOMMENDED",
+                            "Recommended",
                             style = MaterialTheme.typography.labelSmall,
                             color = colors.accent
                         )
@@ -361,15 +371,19 @@ private fun ModelCard(
             Spacer(Modifier.height(Space.xs))
 
             // Specs badges & Category
-            Row(
+            FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 SpecChip(model.category.displayName)
                 if (!model.isRuleBased) {
                     SpecChip("${model.params} params")
                     SpecChip(model.quant)
                     SpecChip(model.formattedSize)
+                } else if (model.id == ModelCatalog.ID_LAYA) {
+                    SpecChip("< 5ms Latency")
+                    SpecChip("Non-Autoregressive")
+                    SpecChip("Conformal Gating")
                 } else {
                     SpecChip("0 MB RAM")
                     SpecChip("Zero Battery")
@@ -442,7 +456,11 @@ private fun ModelCard(
                             )
                             Spacer(Modifier.width(6.dp))
                             Text(
-                                if (model.isRuleBased) "Active (0 MB RAM)" else "Active in RAM",
+                                when {
+                                    model.id == ModelCatalog.ID_LAYA -> "Active (Instant <5ms)"
+                                    model.isRuleBased -> "Active (0 MB RAM)"
+                                    else -> "Active in RAM"
+                                },
                                 style = MaterialTheme.typography.labelMedium,
                                 color = colors.accent
                             )

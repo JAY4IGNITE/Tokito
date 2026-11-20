@@ -151,17 +151,32 @@ fun TokitoSplash(full: Boolean, onReadyForContent: () -> Unit, onFinished: () ->
         contentAlignment = Alignment.Center
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            TokitoFace(
-                expression = FaceExpression(eyeOpen = eyeOpen.value, lookX = lookX.value, squint = squint.value),
-                colors = colors,
-                modifier = Modifier
-                    .size(128.dp)
-                    .graphicsLayer {
-                        scaleX = faceScale.value
-                        scaleY = faceScale.value
-                        alpha = faceAlpha.value
-                    }
-            )
+            Box(contentAlignment = Alignment.Center) {
+                // Fluid accent gradient glow (#F7C948 > #F0B31C > #B9860A on ink)
+                Box(
+                    modifier = Modifier
+                        .size(200.dp)
+                        .graphicsLayer { alpha = faceAlpha.value }
+                        .background(
+                            brush = androidx.compose.ui.graphics.Brush.radialGradient(
+                                0f to com.teamtokito.tokito.ui.theme.GradientStart.copy(alpha = 0.28f),
+                                0.55f to com.teamtokito.tokito.ui.theme.GradientMid.copy(alpha = 0.12f),
+                                1f to androidx.compose.ui.graphics.Color.Transparent
+                            )
+                        )
+                )
+                TokitoFace(
+                    expression = FaceExpression(eyeOpen = eyeOpen.value, lookX = lookX.value, squint = squint.value),
+                    colors = colors,
+                    modifier = Modifier
+                        .size(128.dp)
+                        .graphicsLayer {
+                            scaleX = faceScale.value
+                            scaleY = faceScale.value
+                            alpha = faceAlpha.value
+                        }
+                )
+            }
             Spacer(Modifier.height(28.dp))
             // Each letter rises out of a soft blur in turn: the name is read as it arrives.
             Row(

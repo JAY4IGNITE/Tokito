@@ -44,12 +44,14 @@ data class FaceExpression(
 
 private val SKEW = tan(Math.toRadians(-8.0)).toFloat()
 
-/** The shaded yellow body, as a circle or as any outline (the voice screen wobbles it). */
+/** The shaded yellow body, as a circle or as any outline (the voice screen wobbles it).
+ * Fluid accent gradient: #F7C948 > #F0B31C > #B9860A on ink.
+ */
 fun DrawScope.drawTokitoBody(center: Offset, radius: Float, colors: TokitoColors, outline: Path? = null) {
     val brush = Brush.radialGradient(
-        0f to lerp(colors.accentFill, colors.specular, 0.35f),
-        0.55f to colors.accentFill,
-        1f to colors.accentDeep,
+        0f to com.teamtokito.tokito.ui.theme.GradientStart, // #F7C948
+        0.55f to com.teamtokito.tokito.ui.theme.GradientMid, // #F0B31C
+        1f to com.teamtokito.tokito.ui.theme.GradientEnd,   // #B9860A
         center = Offset(center.x - radius * 0.28f, center.y - radius * 0.4f),
         radius = radius * 1.64f
     )

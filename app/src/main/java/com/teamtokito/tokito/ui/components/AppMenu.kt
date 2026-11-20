@@ -40,18 +40,16 @@ import com.teamtokito.tokito.ui.theme.Tokito
 
 /** What the menu can do; provided once by MainActivity and read by every tab's menu button. */
 class AppMenuActions(
-    val accountLabel: String?,
     val onPersonalDetails: () -> Unit,
     val onBackup: () -> Unit,
-    val onSettings: () -> Unit,
-    val onSignOut: (() -> Unit)?
+    val onSettings: () -> Unit
 )
 
 val LocalAppMenu = staticCompositionLocalOf<AppMenuActions?> { null }
 
 /**
  * The menu in the top-right of each tab: a round "more" button that opens a short list of
- * everything that isn't a tab (Personal details, Backup, Settings, Sign out), anchored to the
+ * everything that isn't a tab (Personal details, Backup, Settings), anchored to the
  * button it came from.
  */
 @Composable
@@ -59,12 +57,14 @@ fun AppMenuButton() {
     val actions = LocalAppMenu.current ?: return
     val colors = Tokito.colors
     val haptics = rememberHaptics()
+    val interaction = remember { MutableInteractionSource() }
     var open by remember { mutableStateOf(false) }
     Box {
         Box(
             modifier = Modifier
                 .size(48.dp)
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.Button) {
+                .pressScale(interaction, pressed = 0.92f)
+                .clickable(interactionSource = interaction, indication = null, role = Role.Button) {
                     haptics.tick()
                     open = true
                 }
@@ -85,20 +85,9 @@ fun AppMenuButton() {
             containerColor = colors.surface,
             modifier = Modifier.widthIn(min = 220.dp)
         ) {
-            if (actions.accountLabel != null) {
-                Column(Modifier.padding(horizontal = Space.l, vertical = Space.s)) {
-                    Text("Signed in as", style = MaterialTheme.typography.labelMedium, color = colors.textMid)
-                    Text(actions.accountLabel, style = MaterialTheme.typography.bodyMedium, color = colors.textHigh, maxLines = 1)
-                }
-                HorizontalDivider(color = colors.separator, thickness = 0.5.dp)
-            }
             MenuItem("Personal details", Icons.Rounded.Badge, colors.accent) { open = false; actions.onPersonalDetails() }
             MenuItem("Backup", Icons.Rounded.CloudUpload, colors.accent) { open = false; actions.onBackup() }
             MenuItem("Settings", Icons.Rounded.Settings, colors.accent) { open = false; actions.onSettings() }
-            actions.onSignOut?.let { signOut ->
-                HorizontalDivider(color = colors.separator, thickness = 0.5.dp)
-                MenuItem("Sign out", Icons.AutoMirrored.Rounded.Logout, colors.danger, labelColor = colors.danger) { open = false; signOut() }
-            }
         }
     }
 }

@@ -18,7 +18,7 @@ import com.teamtokito.tokito.ui.theme.Tokito
  * "See all" on Today.
  */
 @Composable
-fun HistoryScreen(history: List<AutomationHistory>, loading: Boolean = false) {
+fun HistoryScreen(history: List<AutomationHistory>, loading: Boolean = false, onBack: (() -> Unit)? = null) {
     val colors = Tokito.colors
     val failed = history.count { outcomeOf(it.result) == Outcome.Failed }
     val byDay = remember(history) { history.groupBy { dayBucket(it.executedAt) } }
@@ -33,7 +33,8 @@ fun HistoryScreen(history: List<AutomationHistory>, loading: Boolean = false) {
                     else -> "${history.size} actions · $failed didn't go through"
                 }
             )
-        }
+        },
+        onBack = onBack
     ) {
         if (loading) {
             skeletonSection("history-loading", rows = 4)

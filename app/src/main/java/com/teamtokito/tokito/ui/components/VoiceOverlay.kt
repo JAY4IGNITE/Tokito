@@ -17,6 +17,8 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
@@ -38,6 +40,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -59,6 +62,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -201,16 +205,27 @@ fun VoiceOverlay(
                 transitionSpec = { fadeIn(Motion.fade(160)) togetherWith fadeOut(Motion.fade(120)) },
                 label = "voiceState"
             ) { s ->
-                Text(
-                    when (s) {
-                        VoiceAssistantState.LISTENING -> "Listening"
-                        VoiceAssistantState.THINKING -> "Working on it"
-                        VoiceAssistantState.SPEAKING -> "Speaking"
-                        else -> "Tokito"
-                    },
-                    style = MaterialTheme.typography.labelLarge,
-                    color = colors.glassTextMid
-                )
+                val voiceName = com.teamtokito.tokito.services.VoiceManager.getActiveVoice(LocalContext.current).name
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Text(
+                        when (s) {
+                            VoiceAssistantState.LISTENING -> "Listening"
+                            VoiceAssistantState.THINKING -> "Working on it"
+                            VoiceAssistantState.SPEAKING -> "Speaking"
+                            else -> "Tokito"
+                        },
+                        style = MaterialTheme.typography.labelLarge,
+                        color = colors.glassTextMid
+                    )
+                    Text(
+                        " · Voice: $voiceName",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = colors.glassTextMid.copy(alpha = 0.7f)
+                    )
+                }
             }
 
             // Words: what you said, then what Tokito answered.
@@ -225,14 +240,39 @@ fun VoiceOverlay(
                 Spacer(Modifier.height(Space.xxxl))
                 when {
                     state == VoiceAssistantState.LISTENING && transcript.isBlank() -> {
-                        Text("Try saying", style = MaterialTheme.typography.bodyMedium, color = colors.glassTextMid)
-                        Spacer(Modifier.height(Space.s))
-                        RotatingText(
-                            items = VoiceExamples,
-                            style = MaterialTheme.typography.headlineSmall,
-                            color = colors.textHigh,
-                            textAlign = TextAlign.Center
+                        Text(
+                            "Try saying",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.glassTextMid
                         )
+                        Spacer(Modifier.height(Space.m))
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(Space.s),
+                            modifier = Modifier.padding(horizontal = Space.l)
+                        ) {
+                            VoiceExamples.forEach { example ->
+                                Box(
+                                    modifier = Modifier
+                                        .background(
+                                            color = colors.fill,
+                                            shape = RoundedCornerShape(14.dp)
+                                        )
+                                        .border(
+                                            width = 0.5.dp,
+                                            color = colors.separator,
+                                            shape = RoundedCornerShape(14.dp)
+                                        )
+                                        .padding(horizontal = Space.m, vertical = Space.s)
+                                ) {
+                                    Text(
+                                        text = example,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = colors.textHigh
+                                    )
+                                }
+                            }
+                        }
                     }
                     transcript.isNotBlank() -> {
                         Transcript(text = transcript, final = state != VoiceAssistantState.LISTENING)
@@ -409,6 +449,20 @@ private fun VoiceForm(
             ),
             topLeft = Offset(size.width / 2f - sw, floorY - sw * 0.16f),
             size = Size(sw * 2f, sw * 0.32f)
+        )
+
+        // ---- fluid accent: voice glow (#F7C948 > #F0B31C > #B9860A on ink)
+        val glowRadius = base * (1.6f + 0.5f * voice)
+        drawCircle(
+            brush = Brush.radialGradient(
+                0f to com.teamtokito.tokito.ui.theme.GradientStart.copy(alpha = 0.25f * (0.5f + 0.5f * voice)),
+                0.55f to com.teamtokito.tokito.ui.theme.GradientMid.copy(alpha = 0.14f * (0.5f + 0.5f * voice)),
+                1f to Color.Transparent,
+                center = c,
+                radius = glowRadius
+            ),
+            radius = glowRadius,
+            center = c
         )
 
         // ---- listening rings: they leave the body and fade; the voice makes them stronger

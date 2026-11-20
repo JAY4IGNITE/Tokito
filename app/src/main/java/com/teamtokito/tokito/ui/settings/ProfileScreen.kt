@@ -1,6 +1,7 @@
 package com.teamtokito.tokito.ui.settings
 
 import android.app.Activity
+import android.app.DatePickerDialog
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
@@ -9,9 +10,11 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -26,18 +29,24 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
+import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Badge
+import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.CreditCard
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.DocumentScanner
 import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Password
+import androidx.compose.material.icons.rounded.Payment
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.Pin
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -79,6 +88,7 @@ import com.teamtokito.tokito.documents.IdParser
 import com.teamtokito.tokito.documents.Identity
 import com.teamtokito.tokito.documents.IdentityStore
 import com.teamtokito.tokito.documents.IntakeResult
+import com.teamtokito.tokito.documents.VaultPasswordEntry
 import com.teamtokito.tokito.security.AppLock
 import com.teamtokito.tokito.security.SecureScreen
 import com.teamtokito.tokito.security.findActivity
@@ -89,8 +99,6 @@ import com.teamtokito.tokito.ui.components.InsetGroup
 import com.teamtokito.tokito.ui.components.InsetRow
 import com.teamtokito.tokito.ui.components.LargeTitleScaffold
 import com.teamtokito.tokito.ui.components.LargeTitleSubtitle
-import com.teamtokito.tokito.ui.components.LatticeLoader
-import com.teamtokito.tokito.ui.components.LatticeStatus
 import com.teamtokito.tokito.ui.components.LinkButton
 import com.teamtokito.tokito.ui.components.PrimaryButton
 import com.teamtokito.tokito.ui.components.Space
@@ -101,6 +109,7 @@ import com.teamtokito.tokito.ui.screens.ChoiceCapsule
 import com.teamtokito.tokito.ui.theme.Tokito
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
@@ -109,6 +118,8 @@ fun DocumentKind.icon(): ImageVector = when (this) {
     DocumentKind.PAN -> Icons.Rounded.CreditCard
     DocumentKind.RATION -> Icons.AutoMirrored.Rounded.ReceiptLong
     DocumentKind.BIRTH -> Icons.Rounded.Badge
+    DocumentKind.BANK_PASSBOOK -> Icons.Rounded.AccountBalance
+    DocumentKind.ATM_CARD -> Icons.Rounded.Payment
     DocumentKind.OTHER -> Icons.Rounded.Description
 }
 
@@ -127,7 +138,7 @@ fun DocumentKind.icon(): ImageVector = when (this) {
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ProfileScreen(onOpenDocument: (Long) -> Unit = {}) {
+fun ProfileScreen(onOpenDocument: (Long) -> Unit = {}, onBack: (() -> Unit)? = null) {
     SecureScreen()
     val context = LocalContext.current
     val colors = Tokito.colors
@@ -150,14 +161,17 @@ fun ProfileScreen(onOpenDocument: (Long) -> Unit = {}) {
     LaunchedEffect(Unit) { if (!unlocked) unlock() }
 
     if (!unlocked) {
-        LockedPlaceholder(onUnlock = { scope.launch { unlock() } })
+        if (onBack != null) {
+            androidx.activity.compose.BackHandler(onBack = onBack)
+        }
+        LockedPlaceholder(onUnlock = { scope.launch { unlock() } }, onBack = onBack)
         return
     }
-    PersonalDetailsContent(noScreenLock = noScreenLock, onOpenDocument = onOpenDocument)
+    PersonalDetailsContent(noScreenLock = noScreenLock, onOpenDocument = onOpenDocument, onBack = onBack)
 }
 
 @Composable
-private fun LockedPlaceholder(onUnlock: () -> Unit) {
+private fun LockedPlaceholder(onUnlock: () -> Unit, onBack: (() -> Unit)? = null) {
     val colors = Tokito.colors
     Column(
         modifier = Modifier.fillMaxSize().padding(horizontal = Space.xxl),
@@ -171,12 +185,16 @@ private fun LockedPlaceholder(onUnlock: () -> Unit) {
         Text("Your ID documents stay encrypted until you unlock.", style = MaterialTheme.typography.bodyMedium, color = colors.textMid, textAlign = TextAlign.Center)
         Spacer(Modifier.height(Space.xl))
         PrimaryButton(text = "Unlock", onClick = onUnlock, fill = false)
+        if (onBack != null) {
+            Spacer(Modifier.height(Space.s))
+            LinkButton(text = "Back", color = colors.textMid, onClick = onBack)
+        }
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PersonalDetailsContent(noScreenLock: Boolean, onOpenDocument: (Long) -> Unit) {
+private fun PersonalDetailsContent(noScreenLock: Boolean, onOpenDocument: (Long) -> Unit, onBack: (() -> Unit)? = null) {
     val context = LocalContext.current
     val colors = Tokito.colors
     val scope = rememberCoroutineScope()
@@ -203,11 +221,30 @@ private fun PersonalDetailsContent(noScreenLock: Boolean, onOpenDocument: (Long)
 
     // ---- identity + documents
     val identity by IdentityStore.identity.collectAsState()
+    val passwords = remember(identity.appPasswordsJson) { identity.getPasswords() }
     val documentsOrNull by db.personalDocumentDao().observeAll().collectAsState(initial = null)
     val documents = documentsOrNull.orEmpty()
     var revealAadhaar by remember { mutableStateOf(false) }
     var revealPan by remember { mutableStateOf(false) }
+    var revealAccount by remember { mutableStateOf(false) }
+    var revealCard by remember { mutableStateOf(false) }
+    var revealAtmPin by remember { mutableStateOf(false) }
+    var revealMobilePin by remember { mutableStateOf(false) }
+    var addPasswordSheet by remember { mutableStateOf(false) }
     var editingIdentity by remember { mutableStateOf(false) }
+
+    fun pickDobDate() {
+        val parts = dob.split("/")
+        var y = 2000; var m = 0; var d = 1
+        if (parts.size == 3) {
+            parts[0].toIntOrNull()?.let { d = it.coerceIn(1, 31) }
+            parts[1].toIntOrNull()?.let { m = (it - 1).coerceIn(0, 11) }
+            parts[2].toIntOrNull()?.let { y = it }
+        }
+        DatePickerDialog(context, { _, year, month, dayOfMonth ->
+            dob = String.format(Locale.US, "%02d/%02d/%04d", dayOfMonth, month + 1, year)
+        }, y, m, d).show()
+    }
 
     // ---- adding a document
     var addSheet by remember { mutableStateOf(false) }
@@ -272,6 +309,7 @@ private fun PersonalDetailsContent(noScreenLock: Boolean, onOpenDocument: (Long)
     LargeTitleScaffold(
         title = "Personal details",
         subtitle = { LargeTitleSubtitle("Encrypted on this phone. Used to fill forms for you.") },
+        onBack = onBack,
         actions = {
             BarIconButton(icon = Icons.Rounded.Add, contentDescription = "Add a document", onClick = { addSheet = true })
             if (dirty) {
@@ -342,6 +380,100 @@ private fun PersonalDetailsContent(noScreenLock: Boolean, onOpenDocument: (Long)
             }
         }
 
+        insetSection(
+            key = "bank",
+            header = "Bank account",
+            footer = "Stored encrypted in hardware vault. Used for autofill and account queries."
+        ) {
+            row("bank_name", Inset.iconInset) {
+                InsetRow(
+                    title = "Bank",
+                    icon = Icons.Rounded.AccountBalance,
+                    iconTint = colors.accent,
+                    value = identity.bankName.ifBlank { "Not added" }
+                )
+            }
+            row("account_num", Inset.iconInset) {
+                InsetRow(
+                    title = "Account number",
+                    icon = Icons.Rounded.Badge,
+                    iconTint = colors.info,
+                    value = identity.accountNumber.ifBlank { "Not added" }.let { if (revealAccount) it else IdParser.maskAccount(it) },
+                    onClick = if (identity.accountNumber.isNotBlank()) ({ revealAccount = !revealAccount }) else null
+                )
+            }
+            row("ifsc", Inset.iconInset) {
+                InsetRow(
+                    title = "IFSC code",
+                    icon = Icons.Rounded.Description,
+                    iconTint = colors.success,
+                    value = identity.ifscCode.ifBlank { "Not added" }
+                )
+            }
+        }
+
+        insetSection(
+            key = "cards",
+            header = "ATM & Cards",
+            footer = "Tap card number or PIN to show. Sealed in hardware keystore."
+        ) {
+            row("card_num", Inset.iconInset) {
+                InsetRow(
+                    title = "Card number",
+                    icon = Icons.Rounded.Payment,
+                    iconTint = colors.accent,
+                    value = identity.cardNumber.ifBlank { "Not added" }.let { if (revealCard) it else IdParser.maskCard(it) },
+                    onClick = if (identity.cardNumber.isNotBlank()) ({ revealCard = !revealCard }) else null
+                )
+            }
+            row("expiry", Inset.iconInset) {
+                InsetRow(
+                    title = "Valid thru",
+                    icon = Icons.Rounded.CalendarToday,
+                    iconTint = colors.textMid,
+                    value = identity.cardExpiry.ifBlank { "Not added" }
+                )
+            }
+            row("atm_pin", Inset.iconInset) {
+                InsetRow(
+                    title = "ATM PIN",
+                    icon = Icons.Rounded.Pin,
+                    iconTint = colors.warning,
+                    value = identity.atmPin.ifBlank { "Not added" }.let { if (revealAtmPin || it.isBlank()) it else "••••" },
+                    onClick = if (identity.atmPin.isNotBlank()) ({ revealAtmPin = !revealAtmPin }) else null
+                )
+            }
+        }
+
+        insetSection(
+            key = "passwords",
+            header = "Stored passwords & PINs",
+            footer = "Zero-knowledge on-device vault. Locked by biometrics and hardware keys."
+        ) {
+            row("mobile_pin", Inset.iconInset) {
+                InsetRow(
+                    title = "Mobile lock PIN",
+                    icon = Icons.Rounded.Lock,
+                    iconTint = colors.accent,
+                    value = identity.mobilePin.ifBlank { "Not added" }.let { if (revealMobilePin || it.isBlank()) it else "••••" },
+                    onClick = if (identity.mobilePin.isNotBlank()) ({ revealMobilePin = !revealMobilePin }) else null
+                )
+            }
+            if (passwords.isNotEmpty()) {
+                rows(passwords, key = { it.id }, separatorInset = Inset.iconInset) { pwd ->
+                    PasswordRow(pwd)
+                }
+            }
+            row("add_pwd") {
+                InsetRow(
+                    title = "Add account password",
+                    icon = Icons.Rounded.Add,
+                    iconTint = colors.accent,
+                    onClick = { addPasswordSheet = true }
+                )
+            }
+        }
+
         if (documentsOrNull == null) skeletonSection("docs-loading", rows = 2)
         else insetSection(key = "docs", header = "Documents", footer = "Stored encrypted. Only viewable after unlocking.") {
             if (documents.isEmpty()) {
@@ -368,7 +500,20 @@ private fun PersonalDetailsContent(noScreenLock: Boolean, onOpenDocument: (Long)
             row("phone") { FieldRow("Phone", phone, { phone = it }, "Number", KeyboardType.Phone) }
         }
         insetSection(key = "more", header = "More") {
-            row("dob") { FieldRow("Birthday", dob, { dob = it }, "DD/MM/YYYY", KeyboardType.Number) }
+            row("dob") {
+                DateFieldRow(
+                    label = "Birthday",
+                    value = dob,
+                    onValueChange = { newVal ->
+                        dob = if (newVal.length < dob.length && dob.endsWith("/") && newVal == dob.dropLast(1)) {
+                            newVal.dropLast(1)
+                        } else {
+                            IdParser.formatDob(newVal)
+                        }
+                    },
+                    onCalendarClick = { pickDobDate() }
+                )
+            }
             row("address") { FieldRow("Address", address, { address = it }, "Street, city, postcode", singleLine = false, capitalize = true) }
         }
         insetSection(
@@ -425,7 +570,20 @@ private fun PersonalDetailsContent(noScreenLock: Boolean, onOpenDocument: (Long)
             onDismissRequest = {},
             containerColor = colors.surface,
             confirmButton = {},
-            text = { LatticeLoader(status = LatticeStatus.WORKING, label = label, color = colors.accent, fontSize = 16) }
+            text = {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Space.m),
+                    modifier = Modifier.padding(vertical = Space.s)
+                ) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(24.dp),
+                        strokeWidth = 2.5.dp,
+                        color = colors.accent
+                    )
+                    Text(label, style = MaterialTheme.typography.bodyLarge, color = colors.textHigh)
+                }
+            }
         )
     }
 
@@ -472,6 +630,21 @@ private fun PersonalDetailsContent(noScreenLock: Boolean, onOpenDocument: (Long)
                     haptics.confirm()
                     draft = null
                     Toast.makeText(context, "Saved and encrypted", Toast.LENGTH_SHORT).show()
+                }
+            }
+        )
+    }
+
+    if (addPasswordSheet) {
+        AddPasswordSheet(
+            onDismiss = { addPasswordSheet = false },
+            onSave = { newEntry ->
+                scope.launch {
+                    val updated = identity.withPasswords(identity.getPasswords() + newEntry)
+                    IdentityStore.save(context, updated)
+                    haptics.confirm()
+                    addPasswordSheet = false
+                    Toast.makeText(context, "Password saved to hardware vault", Toast.LENGTH_SHORT).show()
                 }
             }
         )
@@ -526,6 +699,20 @@ private fun DocumentRow(doc: PersonalDocument, onClick: () -> Unit) {
     )
 }
 
+@Composable
+private fun PasswordRow(pwd: VaultPasswordEntry) {
+    val colors = Tokito.colors
+    var showPwd by remember { mutableStateOf(false) }
+    InsetRow(
+        title = pwd.service.ifBlank { "Account" },
+        subtitle = pwd.username.ifBlank { "User" },
+        icon = Icons.Rounded.Password,
+        iconTint = colors.info,
+        value = if (showPwd) pwd.secret else "••••••••",
+        onClick = { showPwd = !showPwd }
+    )
+}
+
 /** Shows what was read, for the user to correct before anything is saved. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -546,6 +733,10 @@ private fun ReviewSheet(
     var aadhaar by remember { mutableStateOf(f.aadhaarNumber) }
     var pan by remember { mutableStateOf(f.panNumber) }
     var ration by remember { mutableStateOf(f.rationCardNumber) }
+    var bankName by remember { mutableStateOf(f.bankName) }
+    var accountNumber by remember { mutableStateOf(f.accountNumber) }
+    var ifscCode by remember { mutableStateOf(f.ifscCode) }
+    var cardNumber by remember { mutableStateOf(f.cardNumber) }
     var useForAutofill by remember { mutableStateOf(true) }
     val aadhaarOk = aadhaar.isBlank() || IdParser.isValidAadhaar(aadhaar)
     val panOk = pan.isBlank() || pan.trim().uppercase().matches(Regex("[A-Z]{5}[0-9]{4}[A-Z]"))
@@ -590,9 +781,9 @@ private fun ReviewSheet(
                 Spacer(Modifier.height(Space.s))
                 TokitoTextField(title, { title = it }, "Title", label = "Title")
                 TokitoTextField(name, { name = it }, "Full name", label = "Name")
-                TokitoTextField(dob, { dob = it }, "DD/MM/YYYY", label = "Date of birth", keyboardType = KeyboardType.Number)
-                if (kind != DocumentKind.PAN && kind != DocumentKind.RATION || gender.isNotBlank()) TokitoTextField(gender, { gender = it }, "Gender", label = "Gender")
-                TokitoTextField(father, { father = it }, "Father's name", label = "Father's name")
+                TokitoTextField(dob, { newVal -> dob = if (newVal.length < dob.length && dob.endsWith("/") && newVal == dob.dropLast(1)) newVal.dropLast(1) else IdParser.formatDob(newVal) }, "DD/MM/YYYY", label = "Date of birth", keyboardType = KeyboardType.Number)
+                if (kind != DocumentKind.PAN && kind != DocumentKind.RATION && kind != DocumentKind.BANK_PASSBOOK && kind != DocumentKind.ATM_CARD || gender.isNotBlank()) TokitoTextField(gender, { gender = it }, "Gender", label = "Gender")
+                if (kind != DocumentKind.BANK_PASSBOOK && kind != DocumentKind.ATM_CARD || father.isNotBlank()) TokitoTextField(father, { father = it }, "Father's name", label = "Father's name")
                 if (kind == DocumentKind.AADHAAR || kind == DocumentKind.RATION || address.isNotBlank()) {
                     TokitoTextField(address, { address = it }, "Address", label = "Address", singleLine = false)
                 }
@@ -604,6 +795,18 @@ private fun ReviewSheet(
                 }
                 if (kind == DocumentKind.RATION || ration.isNotBlank()) {
                     TokitoTextField(ration, { ration = it.uppercase() }, "Card number", label = "Ration card number")
+                }
+                if (kind == DocumentKind.BANK_PASSBOOK || bankName.isNotBlank()) {
+                    TokitoTextField(bankName, { bankName = it }, "Bank name", label = "Bank name")
+                }
+                if (kind == DocumentKind.BANK_PASSBOOK || accountNumber.isNotBlank()) {
+                    TokitoTextField(accountNumber, { accountNumber = it }, "Account number", label = "Account number", keyboardType = KeyboardType.Number)
+                }
+                if (kind == DocumentKind.BANK_PASSBOOK || ifscCode.isNotBlank()) {
+                    TokitoTextField(ifscCode, { ifscCode = it.uppercase() }, "SBIN0001234", label = "IFSC code")
+                }
+                if (kind == DocumentKind.ATM_CARD || cardNumber.isNotBlank()) {
+                    TokitoTextField(cardNumber, { cardNumber = it }, "0000 0000 0000 0000", label = "Card number", keyboardType = KeyboardType.Number)
                 }
             }
             InsetGroup(footer = "Adds anything missing to your details, so autofill can use it. Nothing you already have is overwritten.") {
@@ -631,7 +834,11 @@ private fun ReviewSheet(
                             address = address.trim(),
                             aadhaarNumber = if (aadhaar.isBlank()) "" else IdParser.formatAadhaar(aadhaar),
                             panNumber = pan.trim().uppercase(),
-                            rationCardNumber = ration.trim()
+                            rationCardNumber = ration.trim(),
+                            bankName = bankName.trim(),
+                            accountNumber = accountNumber.trim(),
+                            ifscCode = ifscCode.trim().uppercase(),
+                            cardNumber = cardNumber.trim()
                         ),
                         title.trim(),
                         useForAutofill
@@ -660,19 +867,83 @@ private fun IdentityEditor(initial: Identity, onDismiss: () -> Unit, onSave: (Id
                 .padding(horizontal = Space.gutter).padding(bottom = Space.xl),
             verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(Space.s)
         ) {
-            Text("ID details", style = MaterialTheme.typography.headlineMedium, color = colors.textHigh)
+            Text("Vault Details", style = MaterialTheme.typography.headlineMedium, color = colors.textHigh)
+            Text("Personal IDs", style = MaterialTheme.typography.titleMedium, color = colors.accent)
             TokitoTextField(i.fullName, { i = i.copy(fullName = it) }, "As printed on your ID", label = "Name on ID")
-            TokitoTextField(i.dateOfBirth, { i = i.copy(dateOfBirth = it) }, "DD/MM/YYYY", label = "Date of birth", keyboardType = KeyboardType.Number)
+            TokitoTextField(i.dateOfBirth, { newVal -> i = i.copy(dateOfBirth = if (newVal.length < i.dateOfBirth.length && i.dateOfBirth.endsWith("/") && newVal == i.dateOfBirth.dropLast(1)) newVal.dropLast(1) else IdParser.formatDob(newVal)) }, "DD/MM/YYYY", label = "Date of birth", keyboardType = KeyboardType.Number)
             TokitoTextField(i.gender, { i = i.copy(gender = it) }, "Gender", label = "Gender")
             TokitoTextField(i.fatherName, { i = i.copy(fatherName = it) }, "Father's name", label = "Father's name")
             TokitoTextField(i.address, { i = i.copy(address = it) }, "Address", label = "Address", singleLine = false)
             TokitoTextField(i.aadhaarNumber, { i = i.copy(aadhaarNumber = it) }, "0000 0000 0000", label = if (aadhaarOk) "Aadhaar number" else "Aadhaar number: this doesn't look right", keyboardType = KeyboardType.Number)
             TokitoTextField(i.panNumber, { i = i.copy(panNumber = it.uppercase()) }, "ABCDE1234F", label = if (panOk) "PAN" else "PAN: 5 letters, 4 digits, 1 letter")
             TokitoTextField(i.rationCardNumber, { i = i.copy(rationCardNumber = it.uppercase()) }, "Card number", label = "Ration card number")
+
             Spacer(Modifier.height(Space.s))
-            PrimaryButton(text = "Save", enabled = aadhaarOk && panOk, onClick = {
+            Text("Bank & Cards", style = MaterialTheme.typography.titleMedium, color = colors.accent)
+            TokitoTextField(i.bankName, { i = i.copy(bankName = it) }, "Bank name", label = "Bank Name")
+            TokitoTextField(i.accountNumber, { i = i.copy(accountNumber = it) }, "Account number", label = "Bank Account No.", keyboardType = KeyboardType.Number)
+            TokitoTextField(i.ifscCode, { i = i.copy(ifscCode = it.uppercase()) }, "IFSC code", label = "IFSC Code")
+            TokitoTextField(i.cardNumber, { i = i.copy(cardNumber = it) }, "Card number", label = "ATM / Debit Card No.", keyboardType = KeyboardType.Number)
+            TokitoTextField(i.cardExpiry, { i = i.copy(cardExpiry = it) }, "MM/YY", label = "Card Expiry (MM/YY)")
+            TokitoTextField(i.atmPin, { i = i.copy(atmPin = it) }, "ATM PIN", label = "ATM PIN", keyboardType = KeyboardType.NumberPassword)
+
+            Spacer(Modifier.height(Space.s))
+            Text("Device Lock", style = MaterialTheme.typography.titleMedium, color = colors.accent)
+            TokitoTextField(i.mobilePin, { i = i.copy(mobilePin = it) }, "Mobile lock PIN", label = "Mobile Lock PIN", keyboardType = KeyboardType.NumberPassword)
+
+            Spacer(Modifier.height(Space.m))
+            PrimaryButton(text = "Save to Vault", enabled = aadhaarOk && panOk, onClick = {
                 onSave(i.copy(aadhaarNumber = if (i.aadhaarNumber.isBlank()) "" else IdParser.formatAadhaar(i.aadhaarNumber)))
             })
+        }
+    }
+}
+
+/** Add an account password to the hardware vault. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AddPasswordSheet(
+    onDismiss: () -> Unit,
+    onSave: (VaultPasswordEntry) -> Unit
+) {
+    val colors = Tokito.colors
+    var service by remember { mutableStateOf("") }
+    var username by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var note by remember { mutableStateOf("") }
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = colors.background
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+                .padding(horizontal = Space.gutter)
+                .padding(bottom = Space.xl),
+            verticalArrangement = Arrangement.spacedBy(Space.s)
+        ) {
+            Text("Add Password", style = MaterialTheme.typography.headlineMedium, color = colors.textHigh)
+            Text(
+                "Stored in Android Keystore with AES-256-GCM. Sealed with your biometric key.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.textMid
+            )
+            Spacer(Modifier.height(Space.xs))
+            TokitoTextField(service, { service = it }, "e.g. Google, GitHub, Amazon", label = "Service / App")
+            TokitoTextField(username, { username = it }, "Username or email", label = "Username / Email")
+            TokitoTextField(password, { password = it }, "Password", label = "Password", keyboardType = KeyboardType.Password)
+            TokitoTextField(note, { note = it }, "Optional note or recovery PIN", label = "Note", singleLine = false)
+            Spacer(Modifier.height(Space.s))
+            PrimaryButton(
+                text = "Save Password",
+                enabled = service.isNotBlank() && password.isNotBlank(),
+                onClick = {
+                    onSave(VaultPasswordEntry(service = service.trim(), username = username.trim(), secret = password, note = note.trim()))
+                }
+            )
         }
     }
 }
@@ -716,6 +987,51 @@ private fun FieldRow(
                     inner()
                 }
             }
+        )
+    }
+}
+
+/** Birthday field with auto-slashing and calendar picker button. */
+@Composable
+private fun DateFieldRow(
+    label: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+    onCalendarClick: () -> Unit
+) {
+    val colors = Tokito.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = Inset.rowMinHeight)
+            .padding(start = Inset.textInset, end = Space.s, top = Space.xs, bottom = Space.xs),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, style = MaterialTheme.typography.bodyLarge, color = colors.textHigh, modifier = Modifier.width(96.dp))
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            singleLine = true,
+            maxLines = 1,
+            textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.textHigh),
+            cursorBrush = SolidColor(colors.accent),
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Number,
+                imeAction = ImeAction.Next
+            ),
+            modifier = Modifier.weight(1f).semantics { contentDescription = label },
+            decorationBox = { inner ->
+                Box {
+                    if (value.isEmpty()) Text("DD/MM/YYYY", style = MaterialTheme.typography.bodyLarge, color = colors.textLow)
+                    inner()
+                }
+            }
+        )
+        BarIconButton(
+            icon = Icons.Rounded.CalendarToday,
+            contentDescription = "Pick date from calendar",
+            tint = colors.accent,
+            onClick = onCalendarClick
         )
     }
 }

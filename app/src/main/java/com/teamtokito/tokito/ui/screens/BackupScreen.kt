@@ -1,10 +1,13 @@
 package com.teamtokito.tokito.ui.screens
 
 import android.text.format.Formatter
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.CloudUpload
@@ -13,6 +16,7 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -23,10 +27,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
 import com.teamtokito.tokito.account.Backend
 import com.teamtokito.tokito.account.BackendException
 import com.teamtokito.tokito.account.BackupMeta
@@ -38,8 +44,6 @@ import com.teamtokito.tokito.ui.components.Inset
 import com.teamtokito.tokito.ui.components.InsetRow
 import com.teamtokito.tokito.ui.components.LargeTitleScaffold
 import com.teamtokito.tokito.ui.components.LargeTitleSubtitle
-import com.teamtokito.tokito.ui.components.LatticeLoader
-import com.teamtokito.tokito.ui.components.LatticeStatus
 import com.teamtokito.tokito.ui.components.LinkButton
 import com.teamtokito.tokito.ui.components.PrimaryButton
 import com.teamtokito.tokito.ui.components.Space
@@ -67,7 +71,7 @@ private fun stageLabel(stage: BackupManager.Stage, progress: Float): String = wh
  * the password; the footer says so plainly, including that a forgotten password cannot be reset.
  */
 @Composable
-fun BackupScreen() {
+fun BackupScreen(onBack: (() -> Unit)? = null) {
     SecureScreen()
     val context = LocalContext.current
     val colors = Tokito.colors
@@ -110,7 +114,8 @@ fun BackupScreen() {
 
     LargeTitleScaffold(
         title = "Backup",
-        subtitle = { LargeTitleSubtitle("End-to-end encrypted") }
+        subtitle = { LargeTitleSubtitle("End-to-end encrypted") },
+        onBack = onBack
     ) {
         insetSection(
             key = "last",
@@ -146,7 +151,18 @@ fun BackupScreen() {
                 Column(Modifier.padding(Space.m)) {
                     val w = working
                     if (w != null) {
-                        LatticeLoader(status = LatticeStatus.WORKING, label = w, color = colors.accent, fontSize = 15)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(Space.m),
+                            modifier = Modifier.padding(vertical = Space.s)
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(20.dp),
+                                strokeWidth = 2.dp,
+                                color = colors.accent
+                            )
+                            Text(w, style = MaterialTheme.typography.bodyMedium, color = colors.textHigh)
+                        }
                     } else {
                         PrimaryButton(
                             text = "Back up now",
@@ -426,7 +442,21 @@ fun RestoreDialog(onDismiss: () -> Unit, onRestore: (String, (String) -> Unit) -
                 TokitoTextField(pw, { pw = it; error = null }, "Backup password", keyboardType = KeyboardType.Password, visualTransformation = PasswordVisualTransformation())
                 if (busy) {
                     Spacer(Modifier.height(Space.s))
-                    LatticeLoader(status = LatticeStatus.WORKING, label = "Restoring", color = colors.accent, fontSize = 14)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(Space.s)
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp,
+                            color = colors.accent
+                        )
+                        Text(
+                            "Restoring…",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.textMid
+                        )
+                    }
                 }
                 error?.let {
                     Spacer(Modifier.height(Space.s))

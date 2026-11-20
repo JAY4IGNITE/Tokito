@@ -16,7 +16,6 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,7 +27,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -37,6 +35,7 @@ import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Event
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -194,7 +193,7 @@ fun CommitmentRow(
             }
             if (urgent) {
                 Spacer(Modifier.width(Space.s))
-                StatusPill(text = "Urgent", tint = colors.urgency("high"))
+                UrgentBadge()
             }
         }
 
@@ -204,14 +203,16 @@ fun CommitmentRow(
             exit = shrinkVertically(Motion.standard()) + fadeOut(Motion.fade(140))
         ) {
             Column(modifier = Modifier.padding(start = CommitmentTextInset, end = Inset.textInset, bottom = Space.m)) {
+                // Stable non-conflicting action row without nested horizontal scroll
                 Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(Space.s)
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(Space.xs)
                 ) {
                     SecondaryButton(
                         text = if (drafting) "Drafting…" else "Reply",
                         icon = Icons.AutoMirrored.Rounded.Reply,
                         enabled = !drafting,
+                        modifier = Modifier.weight(1f),
                         onClick = {
                             drafting = true
                             scope.launch {
@@ -226,8 +227,18 @@ fun CommitmentRow(
                             }
                         }
                     )
-                    SecondaryButton(text = "Calendar", icon = Icons.Rounded.Event, onClick = { addToCalendar(context, event) })
-                    SecondaryButton(text = "Remind", icon = Icons.Rounded.Alarm, onClick = { launchReminder(context, event) })
+                    SecondaryButton(
+                        text = "Calendar",
+                        icon = Icons.Rounded.Event,
+                        modifier = Modifier.weight(1f),
+                        onClick = { addToCalendar(context, event) }
+                    )
+                    SecondaryButton(
+                        text = "Remind",
+                        icon = Icons.Rounded.Alarm,
+                        modifier = Modifier.weight(1f),
+                        onClick = { launchReminder(context, event) }
+                    )
                 }
                 val draft = reply
                 if (drafting || draft != null) {
@@ -240,7 +251,22 @@ fun CommitmentRow(
                             .padding(Space.m)
                     ) {
                         if (drafting) {
-                            LatticeLoader(status = LatticeStatus.WORKING, label = "Drafting a reply", color = colors.accent, fontSize = 13)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(Space.s),
+                                modifier = Modifier.padding(vertical = Space.xs)
+                            ) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp,
+                                    color = colors.accent
+                                )
+                                Text(
+                                    "Drafting smart reply…",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.textMid
+                                )
+                            }
                         } else if (draft != null) {
                             Text("Suggested reply", style = MaterialTheme.typography.labelMedium, color = colors.textMid)
                             Spacer(Modifier.height(Space.xs))

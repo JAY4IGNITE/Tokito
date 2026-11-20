@@ -47,10 +47,9 @@ import dev.chrisbanes.haze.hazeSource
  */
 
 enum class GlassDepth(val blur: Dp) {
-    /** Bars: nav bar, tab bar. */
+    /** Tab bar, sheets, voice overlay: blur 24dp standard. */
     Regular(24.dp),
-    /** Full-screen overlay: heavier, so what is behind reads as context, not content. */
-    Thick(32.dp)
+    Thick(24.dp)
 }
 
 /** Where the specular edge is drawn. A full-width bar only has a bottom edge that meets content. */

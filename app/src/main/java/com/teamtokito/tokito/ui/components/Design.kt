@@ -86,8 +86,8 @@ object Space {
     val xl = 20.dp
     val xxl = 24.dp
     val xxxl = 32.dp
-    /** Side margin of every screen. */
-    val gutter = 20.dp
+    /** Side margin of every screen: 16px standard. */
+    val gutter = 16.dp
 }
 
 /** Quiet empty state: glyph, one line of title, one line of guidance. No motion. */
@@ -115,7 +115,9 @@ fun EmptyState(
 
 // ---------------------------------------------------------------- Buttons
 
-/** Capsule button. Dims and shrinks on touch-down, so the press is felt before the release. */
+/**
+ * Modern Fluid Flat button: 50px tall with 14px radius.
+ */
 @Composable
 private fun CapsuleButton(
     text: String,
@@ -126,7 +128,8 @@ private fun CapsuleButton(
     enabled: Boolean,
     icon: ImageVector?,
     fill: Boolean,
-    large: Boolean
+    large: Boolean,
+    shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(14.dp)
 ) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
@@ -138,14 +141,12 @@ private fun CapsuleButton(
     Row(
         modifier = modifier
             .then(if (fill) Modifier.fillMaxWidth() else Modifier)
-            .heightIn(min = if (large) 50.dp else 48.dp)
+            .height(50.dp)
             .pressScale(interaction, pressed = 0.97f)
             .clickable(interactionSource = interaction, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(vertical = if (large) 0.dp else 6.dp)
-            .clip(CircleShape)
+            .clip(shape)
             .background(container.copy(alpha = container.alpha * alpha))
-            .padding(horizontal = if (large) Space.xl else Space.l)
-            .heightIn(min = if (large) 50.dp else 36.dp),
+            .padding(horizontal = Space.l),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -155,14 +156,15 @@ private fun CapsuleButton(
         }
         Text(
             text,
-            style = if (large) MaterialTheme.typography.titleLarge else MaterialTheme.typography.labelLarge,
+            style = MaterialTheme.typography.labelLarge,
             color = contentColor.copy(alpha = alpha),
+            fontWeight = FontWeight.SemiBold,
             maxLines = 1
         )
     }
 }
 
-/** The one filled accent action on a screen. */
+/** Primary button: Yellow fill #F0B31C, ink label #050508. */
 @Composable
 fun PrimaryButton(
     text: String,
@@ -171,9 +173,9 @@ fun PrimaryButton(
     enabled: Boolean = true,
     icon: ImageVector? = null,
     fill: Boolean = true
-) = CapsuleButton(text, onClick, Tokito.colors.accentFill, Tokito.colors.onAccent, modifier, enabled, icon, fill, large = fill)
+) = CapsuleButton(text, onClick, Tokito.colors.accentFill, Tokito.colors.onAccent, modifier, enabled, icon, fill, large = true)
 
-/** Tinted, not filled: accent label on a quiet fill. */
+/** Secondary button: Yellow tint, gold text. */
 @Composable
 fun SecondaryButton(
     text: String,
@@ -182,8 +184,9 @@ fun SecondaryButton(
     enabled: Boolean = true,
     icon: ImageVector? = null,
     fill: Boolean = false
-) = CapsuleButton(text, onClick, Tokito.colors.fill, Tokito.colors.accent, modifier, enabled, icon, fill, large = fill)
+) = CapsuleButton(text, onClick, Tokito.colors.accentTint, Tokito.colors.accentText, modifier, enabled, icon, fill, large = true)
 
+/** Danger button: Red tint, red text. */
 @Composable
 fun DangerButton(
     text: String,
@@ -192,16 +195,21 @@ fun DangerButton(
     enabled: Boolean = true,
     icon: ImageVector? = null,
     fill: Boolean = false
-) = CapsuleButton(text, onClick, Tokito.colors.danger.copy(alpha = 0.14f), Tokito.colors.danger, modifier, enabled, icon, fill, large = fill)
+) = CapsuleButton(
+    text, onClick,
+    Tokito.colors.danger.copy(alpha = if (Tokito.colors.isDark) 0.18f else 0.12f),
+    Tokito.colors.danger,
+    modifier, enabled, icon, fill, large = true
+)
 
-/** Plain accent text, for "See all", "Save", "Allow". Keeps a 48dp touch target. */
+/** Plain accent link: Gold text only (#8A6200 light / #F0B31C dark). */
 @Composable
 fun LinkButton(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    color: Color = Tokito.colors.accent,
+    color: Color = Tokito.colors.accentText,
     style: TextStyle = MaterialTheme.typography.bodyLarge
 ) {
     val interaction = remember { MutableInteractionSource() }
@@ -218,6 +226,28 @@ fun LinkButton(
             style = style,
             color = if (!enabled) Tokito.colors.textLow else color.copy(alpha = if (pressed) 0.5f else 1f),
             maxLines = 1
+        )
+    }
+}
+
+/** Urgent badge: Yellow fill #F0B31C, ink label #050508. */
+@Composable
+fun UrgentBadge(
+    text: String = "Urgent",
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .clip(CircleShape)
+            .background(Tokito.colors.accentFill)
+            .padding(horizontal = Space.s, vertical = 2.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            color = Tokito.colors.onAccent,
+            fontWeight = FontWeight.SemiBold
         )
     }
 }

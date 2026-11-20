@@ -67,6 +67,8 @@ Thumbs.db
 .agents/
 .claude/
 .superpowers/
+docs/superpowers/
+superpowers/
 brain/
 skills-lock.json
 

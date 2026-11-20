@@ -7,117 +7,156 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 
 /*
- * Tokito colour tokens, one set per appearance.
+ * Tokito Modern Fluid Flat Design System:
+ * Native iOS feel with flat surfaces, hairline separators, generous whitespace, no heavy shadows.
  *
- * The structure follows Apple's grouped-content model: a grouped background, a surface for the
- * groups that sit on it, and a raised fill for controls inside those groups. The values come from
- * the iQOO hackathon palette (the same one as the pitch deck): brand yellow #F0B31C on black
- * #050508, warm paper neutrals in light mode. Yellow is the single accent; semantic hues carry
- * state only: success, warning, danger, info.
+ * Brand Palette (Yellow is the ONLY accent; no blue or purple accents):
+ *  - Yellow #F0B31C: primary fills, active tab (dark), mascot, urgent badge, progress, toggles
+ *  - Deep gold #B9860A: active tab (light), icons, large accents
+ *  - Dark gold #8A6200: small accent text and links on light backgrounds
+ *  - Ink #050508: dark background, and the label colour on every yellow fill (never white on yellow)
+ *  - Yellow tint: #FCF1D0 (light) / #2A2208 (dark), for chips and badges
  *
- * Every text token clears 4.5:1 against both `background` and `surface` in its appearance, except
- * `textLow`, which is reserved for placeholders, disabled glyphs and chevrons.
+ * Neutrals:
+ *  - Light: background #F6F4EE, card #FFFFFF, raised #FBFAF6, separator #E6E3DA, text #0B0B0F, secondary #5C5C66, tertiary #8A8A93
+ *  - Dark: background #050508, card #0F0F14, raised #17171E, separator #1F1F27, text #F5F5F7, secondary #A0A0AB, tertiary #6B6B76
  *
- * Screens read these through `Tokito.colors`; no screen references a top-level Color value.
+ * Status (used only for status, always with an icon or label):
+ *  - Success #34C759 / #30D158
+ *  - Warning #FF7A1A / #FF9F0A (red-orange, so it never reads as brand yellow)
+ *  - Danger #FF3B30 / #FF453A
+ *  - Info #007AFF / #0A84FF
+ *
+ * Ratio: about 85% neutrals, 10% yellow, 5% status.
  */
+
+// Brand Constants
+val BrandYellow = Color(0xFFF0B31C)
+val DeepGold = Color(0xFFB9860A)
+val DarkGold = Color(0xFF8A6200)
+val Ink = Color(0xFF050508)
+val YellowTintLight = Color(0xFFFCF1D0)
+val YellowTintDark = Color(0xFF2A2208)
+
+// Fluid Accent Gradient (#F7C948 > #F0B31C > #B9860A on ink)
+val GradientStart = Color(0xFFF7C948)
+val GradientMid = Color(0xFFF0B31C)
+val GradientEnd = Color(0xFFB9860A)
+
 @Immutable
 data class TokitoColors(
     val isDark: Boolean,
-    /** Page behind grouped content. */
+    /** Page background: Light #F6F4EE, Dark #050508 Ink. */
     val background: Color,
-    /** Groups, rows, bubbles: anything that sits on [background]. */
+    /** Cards and groups: Light #FFFFFF, Dark #0F0F14. */
     val surface: Color,
-    /** Inputs, chips and wells inside a [surface]. */
+    /** Inputs, chips and raised surfaces: Light #FBFAF6, Dark #17171E. */
     val surfaceRaised: Color,
     /** Pressed-row highlight and quiet control fills. */
     val fill: Color,
-    /** Thin rules between rows. */
+    /** 0.5px hairline separators: Light #E6E3DA, Dark #1F1F27. */
     val separator: Color,
+    /** High-emphasis text: Light #0B0B0F, Dark #F5F5F7. */
     val textHigh: Color,
+    /** Mid-emphasis / secondary text: Light #5C5C66, Dark #A0A0AB. */
     val textMid: Color,
+    /** Low-emphasis / tertiary text: Light #8A8A93, Dark #6B6B76. */
     val textLow: Color,
-    /** The one accent: selection, links, the primary action. */
+    /** Active tab and icons: Deep gold #B9860A in light, Yellow #F0B31C in dark. */
     val accent: Color,
-    /** Accent as a filled background behind [onAccent]. */
+    /** Primary fills: Yellow #F0B31C. */
     val accentFill: Color,
-    /** Deeper accent: the far side of a gradient, the pressed shade of a filled control. */
+    /** Pressed shade / large accent: Dark gold #8A6200 in light, Deep gold #B9860A in dark. */
     val accentDeep: Color,
+    /** Accent text & links: Dark gold #8A6200 on light, Yellow #F0B31C on dark. */
+    val accentText: Color,
+    /** Label on yellow fill: ALWAYS Ink #050508 (never white on yellow). */
     val onAccent: Color,
-    /** 12-16% accent, for selected capsules. */
+    /** Yellow tint for chips, badges, secondary button: #FCF1D0 light, #2A2208 dark. */
+    val accentTint: Color,
+    /** Yellow tint wash for selections. */
     val accentWash: Color,
+    /** Status Success: #34C759 light / #30D158 dark. */
     val success: Color,
+    /** Status Warning: #FF7A1A light / #FF9F0A dark (red-orange). */
     val warning: Color,
+    /** Status Danger: #FF3B30 light / #FF453A dark. */
     val danger: Color,
+    /** Status Info: #007AFF light / #0A84FF dark (used only for status). */
     val info: Color,
+    /** Compatibility alias pointing to Deep Gold / Yellow (no purple accents). */
     val purple: Color,
-    /** Tint laid over blurred content on a glass surface. */
+    /** Frosted material tint: 72% surface. */
     val glassTint: Color,
-    /** The same surface when glass is not available: fully opaque. */
+    /** Opaque fallback when blur is unavailable. */
     val glassFallback: Color,
-    /** Secondary text on glass. Darker than [textMid] so it holds 4.5:1 over any backdrop. */
+    /** Secondary text on glass with high contrast. */
     val glassTextMid: Color,
-    /** The light-catching top edge of a glass surface. */
+    /** Specular 0.5px hairline highlight. */
     val specular: Color,
+    /** Flat style: transparent shadow. */
     val shadow: Color,
     val scrim: Color
 )
 
 val LightTokitoColors = TokitoColors(
     isDark = false,
-    background = Color(0xFFF2F2EC),   // iQOO paper-deep
-    surface = Color(0xFFFAFAF7),      // iQOO paper
-    surfaceRaised = Color(0xFFECEAE3),
-    fill = Color(0x1F78756B),
-    separator = Color(0xFFDDD9CC),    // iQOO line, one step darker so it reads on paper
-    textHigh = Color(0xFF000000),     // iQOO ink
-    textMid = Color(0xFF5A5A5A),      // iQOO ink-mute
-    textLow = Color(0xFF8C8A83),
-    // Yellow text is unreadable on paper (1.8:1), so text uses the site's deep yellow-brown;
-    // filled controls use the true brand yellow with black on top.
-    accent = Color(0xFF8A6205),       // iQOO iqoo-text
-    accentFill = Color(0xFFF0B31C),   // iQOO yellow
-    accentDeep = Color(0xFFC8920A),   // iQOO iqoo-deep
-    onAccent = Color(0xFF000000),
-    accentWash = Color(0x2EF0B31C),
-    success = Color(0xFF1E7B34),
-    warning = Color(0xFFA34A00),
-    danger = Color(0xFFC8102E),       // iQOO alert red
-    info = Color(0xFF00699B),
-    purple = Color(0xFF7C4DDA),       // iQOO HYD
-    glassTint = Color(0xD9FAFAF7),
-    glassFallback = Color(0xFFFAFAF7),
-    glassTextMid = Color(0xFF4A4A48),
-    specular = Color(0xFFFFFFFF),
-    shadow = Color(0x33000000),
-    scrim = Color(0x66000000)
+    background = Color(0xFFF6F4EE),
+    surface = Color(0xFFFFFFFF),
+    surfaceRaised = Color(0xFFFBFAF6),
+    fill = Color(0x140B0B0F), // ~8% neutral wash
+    separator = Color(0xFFE6E3DA),
+    textHigh = Color(0xFF0B0B0F),
+    textMid = Color(0xFF5C5C66),
+    textLow = Color(0xFF8A8A93),
+    accent = DeepGold, // Active tab light, icons, large accents (#B9860A)
+    accentFill = BrandYellow, // Primary fill (#F0B31C)
+    accentDeep = DarkGold, // Pressed shade (#8A6200)
+    accentText = DarkGold, // Small accent text and links on light (#8A6200)
+    onAccent = Ink, // Ink #050508 on every yellow fill (never white on yellow)
+    accentTint = YellowTintLight, // #FCF1D0
+    accentWash = YellowTintLight,
+    success = Color(0xFF34C759),
+    warning = Color(0xFFFF7A1A), // Red-orange so it never reads as brand yellow
+    danger = Color(0xFFFF3B30),
+    info = Color(0xFF007AFF),
+    purple = DeepGold, // Aligned to brand gold
+    glassTint = Color(0xB8FFFFFF), // 72% white surface
+    glassFallback = Color(0xFFFFFFFF),
+    glassTextMid = Color(0xFF5C5C66),
+    specular = Color(0x66E6E3DA),
+    shadow = Color(0x00000000), // Flat, no heavy shadows
+    scrim = Color(0x4D050508)
 )
 
 val DarkTokitoColors = TokitoColors(
     isDark = true,
-    background = Color(0xFF050508),   // iQOO dark background
-    surface = Color(0xFF1A1A1A),      // iQOO ink-soft
-    surfaceRaised = Color(0xFF262626),
-    fill = Color(0x2EFFFFFF),
-    separator = Color(0xFF2E2E2E),
-    textHigh = Color(0xFFFFFFFF),
-    textMid = Color(0xFFB3B3B3),      // white at 70%, as on the site's dark sections
-    textLow = Color(0xFF7A7A7A),
-    accent = Color(0xFFF0B31C),       // iQOO yellow
-    accentFill = Color(0xFFF0B31C),
-    accentDeep = Color(0xFFC8920A),
-    onAccent = Color(0xFF000000),
-    accentWash = Color(0x2EF0B31C),
+    background = Ink, // #050508 Ink
+    surface = Color(0xFF0F0F14), // #0F0F14 card
+    surfaceRaised = Color(0xFF17171E), // #17171E raised
+    fill = Color(0x1FF5F5F7), // ~12% neutral wash
+    separator = Color(0xFF1F1F27), // #1F1F27 separator
+    textHigh = Color(0xFFF5F5F7), // #F5F5F7 text
+    textMid = Color(0xFFA0A0AB), // #A0A0AB secondary
+    textLow = Color(0xFF6B6B76), // #6B6B76 tertiary
+    accent = BrandYellow, // Active tab dark, mascot, urgent badge, progress, toggles (#F0B31C)
+    accentFill = BrandYellow, // Primary fill (#F0B31C)
+    accentDeep = DeepGold, // Pressed shade (#B9860A)
+    accentText = BrandYellow, // Accent text and links on dark
+    onAccent = Ink, // Ink #050508 on every yellow fill (never white on yellow)
+    accentTint = YellowTintDark, // #2A2208
+    accentWash = YellowTintDark,
     success = Color(0xFF30D158),
-    warning = Color(0xFFFF8A3D),      // orange, kept clear of the yellow accent
-    danger = Color(0xFFFF5A6E),
-    info = Color(0xFF64D2FF),
-    purple = Color(0xFFA987F0),
-    glassTint = Color(0xC71A1A1A),
-    glassFallback = Color(0xFF1A1A1A),
-    glassTextMid = Color(0xFFC9C9C9),
-    specular = Color(0xFFFFFFFF),
-    shadow = Color(0x80000000),
-    scrim = Color(0x99000000)
+    warning = Color(0xFFFF9F0A), // Red-orange dark
+    danger = Color(0xFFFF453A),
+    info = Color(0xFF0A84FF),
+    purple = BrandYellow, // Aligned to brand yellow
+    glassTint = Color(0xB80F0F14), // 72% dark surface
+    glassFallback = Color(0xFF0F0F14),
+    glassTextMid = Color(0xFFA0A0AB),
+    specular = Color(0x26F5F5F7),
+    shadow = Color(0x00000000), // Flat, no heavy shadows
+    scrim = Color(0x80050508)
 )
 
 val LocalTokitoColors = staticCompositionLocalOf { DarkTokitoColors }
@@ -128,17 +167,17 @@ object Tokito {
         @Composable @ReadOnlyComposable get() = LocalTokitoColors.current
 }
 
-/** Semantic helpers so every screen maps data to colour the same way. */
+/** Semantic helpers so every screen maps data to colour the same way without purple or blue accents. */
 fun TokitoColors.category(category: String?): Color = when (category?.lowercase()) {
     "work", "office", "project" -> accent
-    "academic", "college", "branch", "study" -> purple
+    "academic", "college", "branch", "study" -> accentText
     "personal", "person", "family" -> success
     "finance", "payment", "bill" -> warning
-    else -> info
+    else -> textMid
 }
 
 fun TokitoColors.urgency(urgency: String?): Color = when (urgency?.lowercase()) {
-    "high" -> danger
+    "high" -> accentFill // Brand Yellow #F0B31C for urgent badge
     "medium" -> warning
     else -> success
 }

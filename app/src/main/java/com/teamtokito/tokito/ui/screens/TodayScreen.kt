@@ -22,6 +22,8 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import com.teamtokito.tokito.db.CapturedEvent
 import com.teamtokito.tokito.db.entities.AutomationHistory
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import com.teamtokito.tokito.ui.components.AppMenuButton
 import com.teamtokito.tokito.ui.components.CommitmentRow
 import com.teamtokito.tokito.ui.components.CommitmentTextInset
@@ -30,9 +32,10 @@ import com.teamtokito.tokito.ui.components.HeaderStyle
 import com.teamtokito.tokito.ui.components.Inset
 import com.teamtokito.tokito.ui.components.InsetRow
 import com.teamtokito.tokito.ui.components.LargeTitleScaffold
-import com.teamtokito.tokito.ui.components.RollingNumber
+import com.teamtokito.tokito.ui.components.Space
 import com.teamtokito.tokito.ui.components.SwipeAction
 import com.teamtokito.tokito.ui.components.SwipeActionBox
+import com.teamtokito.tokito.ui.components.UrgentBadge
 import com.teamtokito.tokito.ui.components.insetSection
 import com.teamtokito.tokito.ui.components.skeletonSection
 import com.teamtokito.tokito.ui.theme.Tokito
@@ -110,18 +113,17 @@ private fun TodayCounts(total: Int, urgent: Int) {
         Text("You're all caught up", style = style, color = colors.textMid)
         return
     }
-    // Numbers roll when they change, so a new capture or a completion is seen happening.
-    val spoken = if (urgent > 0) "$total need you, $urgent urgent" else "$total need you"
     Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.clearAndSetSemantics { contentDescription = spoken }
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        RollingNumber(total, style, colors.textMid)
-        Text(" need you", style = style, color = colors.textMid)
+        Text(
+            text = "$total need you",
+            style = style,
+            color = colors.textMid
+        )
         if (urgent > 0) {
-            Text(" · ", style = style, color = colors.textMid)
-            RollingNumber(urgent, style, colors.danger)
-            Text(" urgent", style = style, color = colors.danger)
+            Spacer(Modifier.width(Space.s))
+            UrgentBadge(text = "$urgent urgent")
         }
     }
 }

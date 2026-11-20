@@ -55,7 +55,7 @@ import java.io.File
  * behind the same unlock as Personal details.
  */
 @Composable
-fun DocumentViewerScreen(documentId: Long, onDeleted: () -> Unit) {
+fun DocumentViewerScreen(documentId: Long, onDeleted: () -> Unit, onBack: (() -> Unit)? = null) {
     SecureScreen()
     val context = LocalContext.current
     val colors = Tokito.colors
@@ -69,10 +69,10 @@ fun DocumentViewerScreen(documentId: Long, onDeleted: () -> Unit) {
 
     LaunchedEffect(documentId) {
         if (!AppLock.sensitiveUnlocked()) {
-            onDeleted() // bounced back: the list screen asks for the unlock
+            (onBack ?: onDeleted).invoke() // bounced back: the list screen asks for the unlock
             return@LaunchedEffect
         }
-        val d = AppDatabase.getDatabase(context).personalDocumentDao().getById(documentId) ?: run { onDeleted(); return@LaunchedEffect }
+        val d = AppDatabase.getDatabase(context).personalDocumentDao().getById(documentId) ?: run { (onBack ?: onDeleted).invoke(); return@LaunchedEffect }
         doc = d
         fields = runCatching { DocumentIntake.readFields(context, d) }.getOrDefault(ExtractedFields())
         pages = withContext(Dispatchers.IO) {
@@ -89,6 +89,7 @@ fun DocumentViewerScreen(documentId: Long, onDeleted: () -> Unit) {
     LargeTitleScaffold(
         title = d.title,
         subtitle = { LargeTitleSubtitle("Encrypted on this phone") },
+        onBack = onBack ?: onDeleted,
         actions = { BarIconButton(icon = Icons.Rounded.Delete, contentDescription = "Delete document", tint = colors.danger, onClick = { confirmDelete = true }) }
     ) {
         pages.forEachIndexed { i, page ->

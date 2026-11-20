@@ -12,22 +12,20 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.unit.dp
 
 /**
- * Material components (dialogs, text fields, the LinkGuard screen) read the colour scheme, so it
- * is derived from the same tokens. surfaceTint matches the surface: Material otherwise mixes the
- * accent into every elevated container.
+ * Material 3 color scheme projection of Tokito Modern Fluid Flat Design System.
  */
 private fun TokitoColors.toScheme(): ColorScheme {
     val base = if (isDark) darkColorScheme() else lightColorScheme()
     return base.copy(
         primary = accentFill,
-        onPrimary = onAccent,
+        onPrimary = onAccent, // Ink #050508 on Yellow #F0B31C
         primaryContainer = accentWash,
-        onPrimaryContainer = accent,
+        onPrimaryContainer = onAccent,
         secondary = accent,
         onSecondary = onAccent,
         secondaryContainer = fill,
         onSecondaryContainer = textHigh,
-        tertiary = info,
+        tertiary = accentText,
         background = background,
         onBackground = textHigh,
         surface = surface,
@@ -48,14 +46,23 @@ private fun TokitoColors.toScheme(): ColorScheme {
     )
 }
 
-/** Corner scale. Nested corners are derived with concentricRadius(), never picked by eye. */
+/**
+ * Corner scale:
+ *  - Buttons: 14dp radius
+ *  - Grouped lists: 16dp radius
+ *  - Cards: 20dp radius
+ */
 val TokitoShapes = Shapes(
     extraSmall = RoundedCornerShape(8.dp),
-    small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(16.dp),
-    large = RoundedCornerShape(20.dp),
-    extraLarge = RoundedCornerShape(28.dp)
+    small = RoundedCornerShape(10.dp),
+    medium = RoundedCornerShape(14.dp), // Buttons 50px tall with 14px radius
+    large = RoundedCornerShape(16.dp),  // Grouped lists 16px radius
+    extraLarge = RoundedCornerShape(20.dp) // Cards 20px radius
 )
+
+val CardShape = RoundedCornerShape(20.dp)
+val GroupedListShape = RoundedCornerShape(16.dp)
+val ButtonShape = RoundedCornerShape(14.dp)
 
 @Composable
 fun TokitoTheme(
