@@ -46,15 +46,45 @@ object ModelCatalog {
     const val ID_SMOLLM_1_7B = "smollm2-1.7b"
     const val ID_GEMMA_3_1B = "gemma-3-1b"
     const val ID_PHI_3_5 = "phi-3.5-mini"
-    const val ID_PHI_2 = "phi-2-cpu-int4"
     const val ID_LFM_230M = "liquid-lfm-230m-q8"
+    const val ID_LAYA = "laya-decision-engine"
     const val ID_RULE_BASED = "rule-based-nlp"
+    const val ID_MIRAGE_VLM = "cactus-mirage-vlm"
+    const val ID_WHISTLE_STT = "cactus-whistle-stt"
+
+    val SENTRY_BUNDLE_IDS: List<String> = listOf(ID_WHISTLE_STT, ID_MIRAGE_VLM)
 
     private const val PREFS = "tokito_models"
     private const val KEY_ACTIVE = "active_model_id"
     private const val LEGACY_PATH = "/data/local/tmp/gemma.bin"
 
     val models: List<ModelItem> = listOf(
+        ModelItem(
+            id = ID_WHISTLE_STT,
+            name = "Whistle STT",
+            subtitle = "Cactus Compute (Ultra-Compact Voice)",
+            params = "16.9M",
+            quant = "2-bit Cact",
+            sizeBytes = 16_900_000L,
+            fileName = "whistle.cact",
+            downloadUrl = "https://huggingface.co/Cactus-Compute/whistle/resolve/main/whistle.cact",
+            description = "Sub-17MB on-device speech-to-text model. Fast streaming transcription with scam keyword biasing and zero cloud telemetry.",
+            category = ModelCategory.SECURITY,
+            isRecommended = true
+        ),
+        ModelItem(
+            id = ID_MIRAGE_VLM,
+            name = "Mirage VLM",
+            subtitle = "Cactus Compute (Ultra-Compact Vision)",
+            params = "51.3M",
+            quant = "2-bit Cact",
+            sizeBytes = 22_000_000L,
+            fileName = "mirage.cact",
+            downloadUrl = "https://huggingface.co/Cactus-Compute/mirage/resolve/main/mirage.cact",
+            description = "Sub-25MB on-device Vision-Language Model. Single-pass OCR, document segmentation, spatial relations, and fake legal warrant detection in ~75ms.",
+            category = ModelCategory.SECURITY,
+            isRecommended = true
+        ),
         ModelItem(
             id = ID_GEMMA_1_1,
             name = "Gemma 1.1 2B IT",
@@ -98,10 +128,10 @@ object ModelCatalog {
             name = "Llama 3.2 1B",
             subtitle = "Meta AI",
             params = "1B",
-            quant = "Q4_K_M GGUF",
+            quant = "INT8 Task",
             sizeBytes = 807_700_000L,
-            fileName = "llama-3.2-1b-instruct-q4_k_m.gguf",
-            downloadUrl = "https://huggingface.co/AmareshHebbar/pocketllm-models/resolve/main/llama-3.2-1b-instruct-q4_k_m.gguf",
+            fileName = "llama-3.2-1b-instruct.task",
+            downloadUrl = "https://huggingface.co/litert-community/Llama-3.2-1B-Instruct/resolve/main/Llama-3.2-1B-Instruct_multi-prefill-seq_q8_ekv1280.task",
             description = "State-of-the-art lightweight edge model from Meta for reasoning, task prioritization, and code assistance.",
             category = ModelCategory.CODING
         ),
@@ -110,10 +140,10 @@ object ModelCatalog {
             name = "SmolLM2 1.7B",
             subtitle = "Hugging Face",
             params = "1.7B",
-            quant = "Q4_K_M GGUF",
+            quant = "INT8 Task",
             sizeBytes = 1_055_600_000L,
-            fileName = "smollm2-1.7b-instruct-q4_k_m.gguf",
-            downloadUrl = "https://huggingface.co/AmareshHebbar/pocketllm-models/resolve/main/smollm2-1.7b-instruct-q4_k_m.gguf",
+            fileName = "smollm2-1.7b-instruct.task",
+            downloadUrl = "https://huggingface.co/litert-community/SmolLM2-1.7B-Instruct/resolve/main/SmolLM2-1.7B-Instruct_multi-prefill-seq_q8_ekv1280.task",
             description = "Specialized synthetic-data trained reasoning model with high academic and logical reasoning benchmarks.",
             category = ModelCategory.SCIENCE
         ),
@@ -122,10 +152,10 @@ object ModelCatalog {
             name = "Gemma 3 1B",
             subtitle = "Google DeepMind",
             params = "1B",
-            quant = "Q4_K_M GGUF",
+            quant = "INT8 Task",
             sizeBytes = 806_100_000L,
-            fileName = "gemma-3-1b-it-q4_k_m.gguf",
-            downloadUrl = "https://huggingface.co/AmareshHebbar/pocketllm-models/resolve/main/gemma-3-1b-it-q4_k_m.gguf",
+            fileName = "gemma-3-1b-it.task",
+            downloadUrl = "https://huggingface.co/litert-community/gemma-3-1b-it/resolve/main/gemma-3-1b-it_multi-prefill-seq_q8_ekv1280.task",
             description = "Google's newest lightweight architecture optimized for edge devices.",
             category = ModelCategory.GENERAL
         ),
@@ -158,24 +188,38 @@ object ModelCatalog {
             name = "Phi-3.5 Mini",
             subtitle = "Microsoft",
             params = "3.8B",
-            quant = "Q4_K_M GGUF",
+            quant = "INT8 Task",
             sizeBytes = 2_393_200_000L,
-            fileName = "phi-3.5-mini-instruct-q4_k_m.gguf",
-            downloadUrl = "https://huggingface.co/AmareshHebbar/pocketllm-models/resolve/main/phi-3.5-mini-instruct-q4_k_m.gguf",
+            fileName = "phi-3.5-mini-instruct.task",
+            downloadUrl = "https://huggingface.co/litert-community/Phi-3.5-mini-instruct/resolve/main/Phi-3.5-mini-instruct_multi-prefill-seq_q8_ekv1280.task",
             description = "High-parameter reasoning model for deep analysis and complex queries on devices with 8GB+ RAM.",
             category = ModelCategory.SCIENCE
         ),
         ModelItem(
             id = ID_LFM_230M,
             name = "Liquid LFM 230M",
-            subtitle = "Liquid AI (Vethos Day-0)",
+            subtitle = "Liquid AI (Ultra-Compact)",
             params = "230M",
-            quant = "Q8_0 GGUF",
+            quant = "INT8 Task",
             sizeBytes = 246_598_496L,
-            fileName = "GN_1_002.gguf",
-            downloadUrl = "https://huggingface.co/AmareshHebbar/pocketllm-models/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf",
+            fileName = "liquid-lfm-230m.task",
+            downloadUrl = "https://huggingface.co/AmareshHebbar/pocketllm-models/resolve/main/liquid-lfm-230m.task",
             description = "Ultra-compact 230M parameter model running in under 400 MB RAM with 128k context.",
             category = ModelCategory.GENERAL
+        ),
+        ModelItem(
+            id = ID_LAYA,
+            name = "LAYA Decision Engine",
+            subtitle = "Tokito Non-Autoregressive (<5ms)",
+            params = "Embed",
+            quant = "INT8",
+            sizeBytes = 0L,
+            fileName = "",
+            downloadUrl = "",
+            description = "Offline non-autoregressive decision model running in sub-5ms. Provides calibrated intent classification, urgency gating, and conformal prediction sets with zero hallucination.",
+            category = ModelCategory.BUILT_IN,
+            isRecommended = true,
+            isRuleBased = true
         ),
         ModelItem(
             id = ID_RULE_BASED,
@@ -194,6 +238,12 @@ object ModelCatalog {
 
     fun getModelById(id: String): ModelItem? = models.find { it.id == id }
 
+    fun getSentryBundleTotalSizeBytes(): Long =
+        models.filter { it.id in SENTRY_BUNDLE_IDS }.sumOf { it.sizeBytes }
+
+    fun isSentryBundleInstalled(context: Context): Boolean =
+        SENTRY_BUNDLE_IDS.all { isInstalled(context, it) }
+
     fun getModelDir(context: Context): File =
         File(context.filesDir, "models").apply { mkdirs() }
 
@@ -207,9 +257,11 @@ object ModelCatalog {
         resolveModelFile(getModelDir(context), id)
 
     fun isInstalled(context: Context, id: String): Boolean {
-        if (id == ID_RULE_BASED) return true
+        if (id == ID_RULE_BASED || id == ID_LAYA) return true
         val localFile = getModelFile(context, id)
-        if (localFile.exists() && localFile.length() > 50_000_000L) return true
+        val expectedSize = getModelById(id)?.sizeBytes ?: 50_000_000L
+        val minThreshold = if (expectedSize > 0L) (expectedSize * 0.7).toLong() else 10_000_000L
+        if (localFile.exists() && localFile.length() >= minThreshold) return true
         // Legacy fallback: check if gemma was pushed via adb
         if (id == ID_GEMMA_1_1 || id == ID_GEMMA_2B) {
             val legacy = File(LEGACY_PATH)
@@ -242,7 +294,7 @@ object ModelCatalog {
 
     fun getActiveModelPath(context: Context): String? {
         val activeId = getActiveModelId(context)
-        if (activeId == ID_RULE_BASED) return null
+        if (activeId == ID_RULE_BASED || activeId == ID_LAYA) return null
         val localFile = getModelFile(context, activeId)
         if (localFile.exists() && localFile.length() > 50_000_000L) {
             return localFile.absolutePath
