@@ -1,12 +1,14 @@
 package com.teamtokito.tokito.automation
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.util.Log
 import com.teamtokito.tokito.TokitoApp
 import com.teamtokito.tokito.db.CapturedEvent
 import com.teamtokito.tokito.db.entities.Memory
+import com.teamtokito.tokito.security.findActivity
 import com.teamtokito.tokito.services.TtsEngine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -20,7 +22,9 @@ data class AssistantResponse(
     val spokenText: String = message,
     val actionType: ActionCategory = ActionCategory.CONVERSATION,
     val actionSuccess: Boolean = true,
-    val actionLabel: String? = null
+    val actionLabel: String? = null,
+    val routedModelName: String? = null,
+    val routedModelBadge: String? = null
 )
 
 enum class ActionCategory {
@@ -54,7 +58,8 @@ class AssistantIntentDispatcher(
         query: String,
         events: List<CapturedEvent> = emptyList(),
         memories: List<Memory> = emptyList(),
-        shouldSpeak: Boolean = false
+        shouldSpeak: Boolean = false,
+        capturedFrame: Bitmap? = null
     ): AssistantResponse = withContext(Dispatchers.IO) {
         val trimmed = query.trim()
         // Strip the wake-word/politeness prefix from the ORIGINAL text so that commands which
@@ -63,12 +68,18 @@ class AssistantIntentDispatcher(
         val lower = cleaned.lowercase()
         Log.d(tag, "Processing query: '$trimmed' (cleaned: '$lower')")
 
+        val app = context.applicationContext as? TokitoApp
+        val engine = app?.extractionEngine
+        val routing = com.teamtokito.tokito.models.SmartModelRouter.autoRouteAndSwitch(context, engine, cleaned)
+
         fun reply(
             message: String,
             spoken: String = message,
             type: ActionCategory = ActionCategory.CONVERSATION,
             success: Boolean = true,
-            label: String? = null
+            label: String? = null,
+            modelName: String? = routing.targetModel.name,
+            modelBadge: String? = routing.useCase.badge
         ): AssistantResponse {
             if (shouldSpeak) ttsEngine.speak(spoken)
             return AssistantResponse(
@@ -76,12 +87,25 @@ class AssistantIntentDispatcher(
                 spokenText = spoken,
                 actionType = type,
                 actionSuccess = success,
-                actionLabel = label
+                actionLabel = label,
+                routedModelName = modelName,
+                routedModelBadge = modelBadge
             )
         }
 
         if (lower.isBlank()) {
             return@withContext reply("I didn't catch that. Try \"Open WhatsApp\" or \"What's pending today?\"", success = false, label = "Assistant")
+        }
+
+        // Vision / Document inspection intent handling
+        if (routing.useCase == com.teamtokito.tokito.models.ModelUseCase.VISION_OCR && capturedFrame == null) {
+            val isMirage = com.teamtokito.tokito.cactus.CactusEngine.isMirageAvailable(context)
+            val msg = if (isMirage) {
+                "Mirage VLM is active (Cactus 2-bit ~22MB). I can inspect documents, Aadhaar cards, and legal notices offline with zero cloud telemetry. Enable Live Camera or scan in Vault to inspect."
+            } else {
+                "Document & Vision processing detected. To analyze documents offline with Mirage VLM, install it in AI Model Manager."
+            }
+            return@withContext reply(msg, label = "Vision Intelligence")
         }
 
         // 1. Identity & Introduction
@@ -137,6 +161,80 @@ class AssistantIntentDispatcher(
                 "Why did the developer go broke? Because they used up all their cache! 💰"
             )
             return@withContext reply(jokes.random(), label = "Humor")
+        }
+
+        // 6.5. WhatsApp Message Automation with LAYA Decision Engine
+        val isWhatsAppMsg = Regex("(?i)(?:send (?:a )?whatsapp (?:message )?to|whatsapp|message on whatsapp to)\\s+(.+?)(?:\\s+(?:saying|that|with message|with text|:)\\s*(.*)|$)").find(cleaned)
+        if (isWhatsAppMsg != null) {
+            val recipient = isWhatsAppMsg.groupValues[1].trim()
+            val messageText = isWhatsAppMsg.groupValues[2].trim().ifBlank { "Hi" }
+            val ok = DeviceAutomator.automateWhatsAppSend(context, recipient, messageText)
+            return@withContext reply(
+                message = "Sending WhatsApp message to $recipient: \"$messageText\"",
+                spoken = "Sending message to $recipient on WhatsApp.",
+                type = ActionCategory.APP_LAUNCH,
+                success = ok,
+                label = "WhatsApp Automation"
+            )
+        }
+
+        // 6.6. Scroll Screen Automation
+        if (Regex("(?i)\\bscroll (down|up|forward|back)\\b").containsMatchIn(lower)) {
+            val forward = !lower.contains("up") && !lower.contains("back")
+            val scrolled = DeviceAutomator.scroll(forward)
+            return@withContext reply(
+                message = if (scrolled) "Scrolled ${if (forward) "down" else "up"}." else "No scrollable content found.",
+                type = ActionCategory.DEVICE_CONTROL,
+                success = scrolled,
+                label = "Scroll Automation"
+            )
+        }
+
+        // 6.7. Tap / Click On-Screen Automation
+        val clickMatch = Regex("(?i)^(?:click|tap)(?: on)?\\s+(.+)$").find(lower)
+        if (clickMatch != null) {
+            val target = clickMatch.groupValues[1].trim()
+            val clicked = DeviceAutomator.clickByText(target)
+            return@withContext reply(
+                message = if (clicked) "Tapped on \"$target\"." else "Couldn't find \"$target\" on screen.",
+                type = ActionCategory.DEVICE_CONTROL,
+                success = clicked,
+                label = "Tap Automation"
+            )
+        }
+
+        // 6.8. System Navigation (Back / Home)
+        if (lower == "go back" || lower == "press back" || lower == "back") {
+            val ok = DeviceAutomator.pressBack()
+            return@withContext reply(
+                message = if (ok) "Navigated back." else "Back navigation not available.",
+                type = ActionCategory.DEVICE_CONTROL,
+                success = ok,
+                label = "Back Action"
+            )
+        }
+        if (lower == "go home" || lower == "press home") {
+            val ok = DeviceAutomator.pressHome()
+            return@withContext reply(
+                message = if (ok) "Navigated to home screen." else "Home navigation not available.",
+                type = ActionCategory.DEVICE_CONTROL,
+                success = ok,
+                label = "Home Action"
+            )
+        }
+
+        // 6.9. Screen Unlock Automation
+        if (lower.contains("unlock screen") || lower.contains("unlock phone") || lower == "unlock") {
+            val act = context.findActivity()
+            if (act != null) {
+                KeyguardUnlocker.unlock(act)
+                return@withContext reply(
+                    message = "Dismissing screen keyguard.",
+                    type = ActionCategory.DEVICE_CONTROL,
+                    success = true,
+                    label = "Unlock Screen"
+                )
+            }
         }
 
         // 7. App Launching Intent: "open whatsapp", "launch youtube", "open camera", "open ..."
@@ -209,10 +307,38 @@ class AssistantIntentDispatcher(
             return@withContext reply(message, type = ActionCategory.TASK_SCHEDULE, label = "Schedule")
         }
 
-        // 12. Anything else: answer it with the on-device model.
-        val app = context.applicationContext as? TokitoApp
-        val engine = app?.extractionEngine
+        // 11.5. Live Camera Vision Processing
+        if (capturedFrame != null) {
+            val visualText = com.teamtokito.tokito.vision.VisualContextExtractor.extractVisualText(capturedFrame)
+            Log.d(tag, "Captured visual frame text: '$visualText'")
+            val isVisionQuery = routing.useCase == com.teamtokito.tokito.models.ModelUseCase.VISION_OCR ||
+                lower.contains("see") || lower.contains("look") || lower.contains("read") ||
+                lower.contains("this") || lower.contains("camera") || lower.contains("what is") ||
+                lower.contains("expire") || lower.contains("total") || lower.contains("price")
 
+            if (visualText.isNotBlank() || isVisionQuery) {
+                val hasLlm = engine != null
+                val visionAnswer = if (hasLlm && visualText.isNotBlank()) {
+                    val prompt = "You are looking at an image or document through the camera. Extracted visible text: \"$visualText\". User question: \"$cleaned\". Provide a direct, natural, spoken answer."
+                    val llmResp = engine.generateChatResponse(prompt)
+                    if (!llmResp.isNullOrBlank()) llmResp else com.teamtokito.tokito.vision.VisualContextExtractor.synthesizeVisualResponse(cleaned, visualText, hasLlm = true)
+                } else {
+                    com.teamtokito.tokito.vision.VisualContextExtractor.synthesizeVisualResponse(cleaned, visualText, hasLlm = false)
+                }
+
+                return@withContext reply(
+                    message = visionAnswer,
+                    spoken = visionAnswer,
+                    type = ActionCategory.CONVERSATION,
+                    success = true,
+                    label = "Live Vision",
+                    modelName = "Mirage VLM",
+                    modelBadge = "Mirage VLM · Live Vision"
+                )
+            }
+        }
+
+        // 12. Anything else: answer it with the on-device model.
         // Questions explicitly about what the user has saved go through the memory lookup;
         // everything else is a normal question and gets a normal answer.
         val asksAboutAllMemories = Regex("\\b(what (else )?(do you know|is saved|have you saved)|tell me (about me|what you know)|show (my )?memories|list (my )?memories|everything you know|about me)\\b", RegexOption.IGNORE_CASE).containsMatchIn(lower)
