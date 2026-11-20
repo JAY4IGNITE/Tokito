@@ -3,11 +3,13 @@ package com.teamtokito.tokito
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
 import android.util.Log
+import android.widget.Toast
 import androidx.fragment.app.FragmentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -175,18 +177,38 @@ class MainActivity : FragmentActivity() {
                 var rmsLevel by remember { mutableFloatStateOf(0f) }
                 var voiceResponse by remember { mutableStateOf<AssistantResponse?>(null) }
 
+                // Live Camera Vision state
+                var isCameraActive by remember { mutableStateOf(false) }
+                var cameraFrameProvider by remember { mutableStateOf<(() -> Bitmap?)?>(null) }
+                var activeTurnFrame by remember { mutableStateOf<Bitmap?>(null) }
+
                 val stt = remember {
                     SpeechToTextManager(
                         context = context,
-                        onPartialResult = { partial -> transcript = partial },
+                        onPartialResult = { partial ->
+                            transcript = partial
+                            if (isCameraActive && activeTurnFrame == null && partial.isNotBlank()) {
+                                activeTurnFrame = cameraFrameProvider?.invoke()
+                            }
+                        },
                         onFinalResult = { finalQuery ->
                             transcript = finalQuery
                             voiceState = VoiceAssistantState.THINKING
                             val gen = ++queryGen
                             queryJob?.cancel()
+
+                            val frameToProcess = activeTurnFrame ?: if (isCameraActive) cameraFrameProvider?.invoke() else null
+                            activeTurnFrame = null
+
                             queryJob = scope.launch {
                                 val response = try {
-                                    dispatcher.processQuery(finalQuery, latestEvents.value, latestMemories.value, shouldSpeak = true)
+                                    dispatcher.processQuery(
+                                        query = finalQuery,
+                                        events = latestEvents.value,
+                                        memories = latestMemories.value,
+                                        shouldSpeak = true,
+                                        capturedFrame = frameToProcess
+                                    )
                                 } catch (t: kotlinx.coroutines.CancellationException) {
                                     throw t
                                 } catch (t: Throwable) {
@@ -196,6 +218,8 @@ class MainActivity : FragmentActivity() {
                                         actionSuccess = false,
                                         actionLabel = "Error"
                                     )
+                                } finally {
+                                    frameToProcess?.recycle()
                                 }
                                 if (gen != queryGen) {
                                     tts.stop()
@@ -256,6 +280,30 @@ class MainActivity : FragmentActivity() {
                     }
                 }
 
+                val cameraPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+                    if (granted) {
+                        isCameraActive = true
+                    } else {
+                        isCameraActive = false
+                        Toast.makeText(context, "Camera permission needed for live visual intelligence", Toast.LENGTH_SHORT).show()
+                    }
+                }
+
+                fun toggleCamera() {
+                    if (!isCameraActive) {
+                        val hasPerm = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+                        if (hasPerm) {
+                            isCameraActive = true
+                        } else {
+                            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                        }
+                    } else {
+                        isCameraActive = false
+                        activeTurnFrame?.recycle()
+                        activeTurnFrame = null
+                    }
+                }
+
                 fun startVoiceInput() {
                     queryGen++
                     queryJob?.cancel()
@@ -271,6 +319,8 @@ class MainActivity : FragmentActivity() {
                     stt.stopListening()
                     tts.stop()
                     voiceState = VoiceAssistantState.IDLE
+                    activeTurnFrame?.recycle()
+                    activeTurnFrame = null
                 }
 
                 // ----- Data from Room
@@ -520,11 +570,17 @@ class MainActivity : FragmentActivity() {
                             rmsLevel = rmsLevel,
                             assistantResponse = voiceResponse,
                             onMicClick = { startVoiceInput() },
-                            onDismiss = { cancelVoice() },
+                            onDismiss = {
+                                cancelVoice()
+                                isCameraActive = false
+                            },
                             onStopSpeech = {
                                 tts.stop()
                                 voiceState = VoiceAssistantState.RESULT
                             },
+                            isCameraActive = isCameraActive,
+                            onToggleCamera = { toggleCamera() },
+                            onFrameProviderReady = { provider -> cameraFrameProvider = provider },
                             lastWordAt = { tts.lastWordAt }
                         )
 
