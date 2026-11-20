@@ -13,6 +13,8 @@ import android.util.Log
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import com.teamtokito.tokito.cactus.CactusEngine
+import com.teamtokito.tokito.cactus.MirageVLM
 import com.teamtokito.tokito.db.entities.PersonalDocument
 import com.teamtokito.tokito.security.Vault
 import kotlinx.coroutines.Dispatchers
@@ -66,7 +68,12 @@ object DocumentIntake {
                 stored.compress(Bitmap.CompressFormat.JPEG, 88, out)
                 out.toByteArray()
             }
-            IntakeResult.Ready(DocumentDraft(bytes, "image/jpeg", bitmaps.size, IdParser.parse(text.toString())))
+            val fields = if (CactusEngine.isMirageAvailable(context)) {
+                MirageVLM.extractDocumentFields(context, stored) ?: IdParser.parse(text.toString())
+            } else {
+                IdParser.parse(text.toString())
+            }
+            IntakeResult.Ready(DocumentDraft(bytes, "image/jpeg", bitmaps.size, fields))
         } catch (e: Exception) {
             Log.w(TAG, "Image intake failed: ${e.message}")
             IntakeResult.Failed("Couldn't read that image.")
@@ -95,6 +102,9 @@ object DocumentIntake {
                 pfd.close()
                 return@withContext if (Build.VERSION.SDK_INT >= 35) IntakeResult.NeedsPassword
                 else IntakeResult.Failed("This PDF is password protected. Scan the printed card instead.")
+            } catch (e: Exception) {
+                pfd.close()
+                return@withContext IntakeResult.Failed("Couldn't read PDF: ${e.message}")
             }
             renderer.use { r ->
                 val pages = minOf(r.pageCount, MAX_PDF_PAGES)

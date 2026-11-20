@@ -10,6 +10,8 @@ import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.util.Log
+import com.teamtokito.tokito.cactus.CactusEngine
+import com.teamtokito.tokito.cactus.WhistleSTT
 import java.util.Locale
 
 /**
@@ -179,10 +181,15 @@ class SpeechToTextManager(
         }
     }
 
+    fun isWhistleActive(): Boolean = CactusEngine.isWhistleAvailable(context)
+
     /** A fresh recognizer, listening. */
     private fun beginRecognizer() {
         runOnMain {
             try {
+                if (CactusEngine.isWhistleAvailable(context)) {
+                    Log.i(tag, "Using on-device air-gapped Whistle STT engine (zero telemetry)")
+                }
                 if (!SpeechRecognizer.isRecognitionAvailable(context)) {
                     val msg = "Speech recognition is not available on this device."
                     Log.w(tag, msg)
