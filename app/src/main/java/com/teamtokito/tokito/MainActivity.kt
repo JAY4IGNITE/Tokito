@@ -72,9 +72,6 @@ import com.teamtokito.tokito.ui.components.Space
 import com.teamtokito.tokito.ui.components.VoiceAssistantState
 import com.teamtokito.tokito.ui.components.VoiceOverlay
 import com.teamtokito.tokito.ui.components.rememberReducedMotion
-import com.teamtokito.tokito.account.Auth
-import com.teamtokito.tokito.account.Backend
-import com.teamtokito.tokito.account.BackupMeta
 import com.teamtokito.tokito.security.AppLock
 import com.teamtokito.tokito.ui.components.AppMenuActions
 import com.teamtokito.tokito.ui.components.LocalAppMenu
@@ -85,17 +82,17 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import com.teamtokito.tokito.ui.screens.BackupScreen
 import com.teamtokito.tokito.ui.screens.LockScreen
-import com.teamtokito.tokito.ui.screens.LoginScreen
-import com.teamtokito.tokito.ui.screens.RestorePromptScreen
 import com.teamtokito.tokito.ui.settings.DocumentViewerScreen
 import androidx.compose.runtime.LaunchedEffect
 import com.teamtokito.tokito.ui.screens.AskScreen
 import com.teamtokito.tokito.ui.screens.ClearActions
 import com.teamtokito.tokito.ui.screens.FoundScreen
+import com.teamtokito.tokito.models.ModelCatalog
 import com.teamtokito.tokito.ui.screens.HistoryScreen
 import com.teamtokito.tokito.ui.screens.KnowsScreen
 import com.teamtokito.tokito.ui.screens.LibraryActions
 import com.teamtokito.tokito.ui.screens.LibraryScreen
+import com.teamtokito.tokito.ui.screens.ModelSetupScreen
 import com.teamtokito.tokito.ui.screens.PermissionsOnboardingScreen
 import com.teamtokito.tokito.ui.screens.SettingsScreen
 import com.teamtokito.tokito.ui.screens.StoredCounts
@@ -116,21 +113,26 @@ object Routes {
     const val ASK = "ask"
     const val LIBRARY = "library"
     const val HISTORY = "today/history"
-    const val SETTINGS = "today/settings"
-    const val PROFILE = "today/settings/profile"
-    const val MODELS = "today/settings/models"
-    const val BACKUP = "today/settings/backup"
-    const val DOCUMENT = "today/settings/profile/doc/{id}"
-    fun document(id: Long) = "today/settings/profile/doc/$id"
+    const val SETTINGS = "settings"
+    const val PROFILE = "settings/profile"
+    const val MODELS = "settings/models"
+    const val SETUP_MODELS = "settings/sentry_setup"
+    const val BACKUP = "settings/backup"
+    const val DOCUMENT = "settings/profile/doc/{id}"
+    fun document(id: Long) = "settings/profile/doc/$id"
     const val FOUND = "library/found"
     const val KNOWS = "library/knows"
 
     val roots = setOf(TODAY, ASK, LIBRARY)
-    fun tabOf(route: String?): Tab = when {
-        route == null -> Tab.Today
-        route == ASK || route.startsWith("$ASK/") -> Tab.Ask
-        route == LIBRARY || route.startsWith("$LIBRARY/") -> Tab.Library
-        else -> Tab.Today
+    fun tabOf(route: String?): Tab? = when {
+        route == null -> null
+        route == TODAY -> Tab.Today
+        route == ASK -> Tab.Ask
+        route == LIBRARY -> Tab.Library
+        route.startsWith("$TODAY/") -> Tab.Today
+        route.startsWith("$ASK/") -> Tab.Ask
+        route.startsWith("$LIBRARY/") -> Tab.Library
+        else -> null
     }
 }
 
@@ -293,22 +295,13 @@ class MainActivity : FragmentActivity() {
                     mutableStateOf(checkMicPermission(context) && checkNotificationPermission(context) && checkAccessibilityPermission(context))
                 }
 
-                // ----- Account: sign-in is required before anything else. A debug build without
-                // Firebase keys can skip, so development and demos still work.
+                // ----- Preferences
                 val prefs = remember { context.getSharedPreferences("tokito_prefs", MODE_PRIVATE) }
-                val user by Auth.currentUser.collectAsState()
-                var debugSkipped by remember { mutableStateOf(BuildConfig.DEBUG && !Auth.isConfigured && prefs.getBoolean("debug_skip_login", false)) }
-                val signedIn = user != null || debugSkipped
-                var restoreOffer by remember { mutableStateOf<BackupMeta?>(null) }
-
-                // Once per sign-in: register with the backend, and on a fresh phone offer the backup.
-                LaunchedEffect(user?.uid) {
-                    val u = user ?: return@LaunchedEffect
-                    runCatching { Backend.upsertMe(u.displayName) }
-                    if (!prefs.getBoolean("restore_offered_${u.uid}", false)) {
-                        prefs.edit().putBoolean("restore_offered_${u.uid}", true).apply()
-                        restoreOffer = runCatching { Backend.backupMeta() }.getOrNull()
-                    }
+                var modelsOnboarded by remember {
+                    mutableStateOf(
+                        prefs.getBoolean("models_onboarding_completed", false) ||
+                        ModelCatalog.isSentryBundleInstalled(context)
+                    )
                 }
 
                 // ----- App lock
@@ -334,11 +327,9 @@ class MainActivity : FragmentActivity() {
                 }
 
                 val menuActions = AppMenuActions(
-                    accountLabel = user?.email,
                     onPersonalDetails = { navController.navigate(Routes.PROFILE) { launchSingleTop = true } },
                     onBackup = { navController.navigate(Routes.BACKUP) { launchSingleTop = true } },
-                    onSettings = { navController.navigate(Routes.SETTINGS) { launchSingleTop = true } },
-                    onSignOut = if (user != null) ({ scope.launch { Auth.signOut(context) } }) else null
+                    onSettings = { navController.navigate(Routes.SETTINGS) { launchSingleTop = true } }
                 )
 
                 val libraryActions = remember {
@@ -378,7 +369,6 @@ class MainActivity : FragmentActivity() {
                                 db.reminderDao().deleteAll()
                                 db.taskDao().deleteAllTasks()
                                 db.memoryDao().deleteAllMemories()
-                                app.replyIntents.clear()
                             }
                         }
                     )
@@ -391,24 +381,20 @@ class MainActivity : FragmentActivity() {
                 glass.suspended = voiceState != VoiceAssistantState.IDLE
 
                 val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-                val bottomChrome = if (onboarded) navInset + TabBarBottomGap + TabBarHeight + Space.s else navInset
+                val bottomChrome = if (onboarded && modelsOnboarded) navInset + TabBarBottomGap + TabBarHeight + Space.s else navInset
 
                 CompositionLocalProvider(LocalGlass provides glass, LocalBottomChrome provides bottomChrome, LocalAppMenu provides menuActions) {
                     Box(modifier = Modifier.fillMaxSize().background(Tokito.colors.background)) {
-                        val offer = restoreOffer
                         if (!contentReady) {
                             // Nothing yet: the splash covers the screen.
-                        } else if (!signedIn) {
-                            LoginScreen(
-                                onSignedIn = {},
-                                onSkip = if (BuildConfig.DEBUG && !Auth.isConfigured) ({
-                                    prefs.edit().putBoolean("debug_skip_login", true).apply()
-                                    debugSkipped = true
-                                }) else null
-                            )
-                        } else if (offer != null) {
-                            RestorePromptScreen(meta = offer, onDone = { restoreOffer = null })
-                        } else if (onboarded) {
+                        } else if (!onboarded) {
+                            PermissionsOnboardingScreen(onAllPermissionsGranted = { onboarded = true })
+                        } else if (!modelsOnboarded) {
+                            ModelSetupScreen(onFinished = {
+                                prefs.edit().putBoolean("models_onboarding_completed", true).apply()
+                                modelsOnboarded = true
+                            })
+                        } else {
                             TokitoNavHost(navController = navController) {
                                 composable(Routes.TODAY) {
                                     TodayScreen(
@@ -419,7 +405,13 @@ class MainActivity : FragmentActivity() {
                                         onOpenHistory = { navController.navigate(Routes.HISTORY) { launchSingleTop = true } }
                                     )
                                 }
-                                composable(Routes.HISTORY) { HistoryScreen(history = history, loading = historyOrNull == null) }
+                                composable(Routes.HISTORY) {
+                                    HistoryScreen(
+                                        history = history,
+                                        loading = historyOrNull == null,
+                                        onBack = { navController.popBackStack() }
+                                    )
+                                }
                                 composable(Routes.ASK) {
                                     AskScreen(
                                         events = events,
@@ -429,6 +421,7 @@ class MainActivity : FragmentActivity() {
                                         dispatcher = dispatcher,
                                         ttsEngine = tts,
                                         onSaveMessage = { m -> scope.launch { db.chatHistoryDao().insertMessage(m) } },
+                                        onClearChatHistory = { scope.launch { db.chatHistoryDao().deleteAllMessages() } },
                                         onStartVoice = { startVoiceInput() },
                                         onOpenModelManager = { navController.navigate(Routes.MODELS) { launchSingleTop = true } }
                                     )
@@ -444,13 +437,26 @@ class MainActivity : FragmentActivity() {
                                         loading = notificationsOrNull == null || memoriesOrNull == null
                                     )
                                 }
-                                composable(Routes.FOUND) { FoundScreen(notifications = notifications, actions = libraryActions, loading = notificationsOrNull == null) }
-                                composable(Routes.KNOWS) { KnowsScreen(memories = memories, categories = memoryCategories, actions = libraryActions, loading = memoriesOrNull == null) }
+                                composable(Routes.FOUND) {
+                                    FoundScreen(
+                                        notifications = notifications,
+                                        actions = libraryActions,
+                                        loading = notificationsOrNull == null,
+                                        onBack = { navController.popBackStack() }
+                                    )
+                                }
+                                composable(Routes.KNOWS) {
+                                    KnowsScreen(
+                                        memories = memories,
+                                        categories = memoryCategories,
+                                        actions = libraryActions,
+                                        loading = memoriesOrNull == null,
+                                        onBack = { navController.popBackStack() }
+                                    )
+                                }
                                 composable(Routes.SETTINGS) {
                                     SettingsScreen(
-                                        profileName = profileName ?: user?.displayName,
-                                        accountEmail = user?.email,
-                                        accountProvider = Auth.providerLabel(user),
+                                        profileName = profileName,
                                         counts = StoredCounts(
                                             commitments = events.size,
                                             tasks = tasks.size,
@@ -460,45 +466,52 @@ class MainActivity : FragmentActivity() {
                                             did = history.size
                                         ),
                                         clear = clearActions,
+                                        ttsEngine = tts,
                                         onOpenProfile = { navController.navigate(Routes.PROFILE) { launchSingleTop = true } },
                                         onOpenBackup = { navController.navigate(Routes.BACKUP) { launchSingleTop = true } },
                                         onOpenModels = { navController.navigate(Routes.MODELS) { launchSingleTop = true } },
-                                        onSignOut = if (user != null) ({ scope.launch { Auth.signOut(context) } }) else null,
-                                        onDeleteAccount = if (user != null) ({
-                                            try {
-                                                Backend.deleteMe()
-                                                Auth.deleteAccount()
-                                                Auth.signOut(context)
-                                                null
-                                            } catch (e: Exception) {
-                                                e.message ?: "Couldn't delete the account."
-                                            }
-                                        }) else null
+                                        onOpenSentrySetup = { navController.navigate(Routes.SETUP_MODELS) { launchSingleTop = true } },
+                                        onBack = { navController.popBackStack() }
                                     )
                                 }
                                 composable(Routes.PROFILE) {
-                                    ProfileScreen(onOpenDocument = { id -> navController.navigate(Routes.document(id)) })
+                                    ProfileScreen(
+                                        onOpenDocument = { id -> navController.navigate(Routes.document(id)) },
+                                        onBack = { navController.popBackStack() }
+                                    )
                                 }
                                 composable(Routes.DOCUMENT) { entry ->
                                     val id = entry.arguments?.getString("id")?.toLongOrNull() ?: -1L
-                                    DocumentViewerScreen(documentId = id, onDeleted = { navController.popBackStack() })
+                                    DocumentViewerScreen(
+                                        documentId = id,
+                                        onDeleted = { navController.popBackStack() },
+                                        onBack = { navController.popBackStack() }
+                                    )
                                 }
-                                composable(Routes.BACKUP) { BackupScreen() }
+                                composable(Routes.BACKUP) {
+                                    BackupScreen(onBack = { navController.popBackStack() })
+                                }
                                 composable(Routes.MODELS) {
                                     ModelManagerScreen(onBack = { navController.popBackStack() })
+                                }
+                                composable(Routes.SETUP_MODELS) {
+                                    ModelSetupScreen(onFinished = { navController.popBackStack() })
                                 }
                             }
 
                             val backStack by navController.currentBackStackEntryAsState()
                             val route = backStack?.destination?.route
+                            var lastRootTab by rememberSaveable { mutableStateOf(Tab.Today) }
+                            val currentRootTab = Routes.tabOf(route)
+                            if (currentRootTab != null) {
+                                lastRootTab = currentRootTab
+                            }
                             TokitoTabBar(
-                                selected = Routes.tabOf(route),
+                                selected = lastRootTab,
                                 onSelect = { tab -> navController.selectTab(tab, route) },
                                 onMic = { startVoiceInput() },
                                 modifier = Modifier.align(Alignment.BottomCenter)
                             )
-                        } else {
-                            PermissionsOnboardingScreen(onAllPermissionsGranted = { onboarded = true })
                         }
 
                         VoiceOverlay(
@@ -515,7 +528,7 @@ class MainActivity : FragmentActivity() {
                             lastWordAt = { tts.lastWordAt }
                         )
 
-                        if (locked && signedIn && !showSplash) {
+                        if (locked && !showSplash) {
                             LockScreen(onUnlocked = { locked = false })
                         }
                         if (showSplash) {
@@ -534,6 +547,7 @@ class MainActivity : FragmentActivity() {
                         if (event == Lifecycle.Event.ON_STOP) {
                             if (voiceState == VoiceAssistantState.LISTENING) cancelVoice()
                             AppLock.onAppBackgrounded()
+                            com.teamtokito.tokito.documents.IdentityStore.invalidate()
                         }
                         if (event == Lifecycle.Event.ON_START && AppLock.appNeedsUnlock(context)) locked = true
                     }
@@ -572,14 +586,14 @@ class MainActivity : FragmentActivity() {
  * already in pops back to its root.
  */
 private fun NavHostController.selectTab(tab: Tab, currentRoute: String?) {
-    if (Routes.tabOf(currentRoute) == tab) {
-        if (currentRoute != tab.route) popBackStack(tab.route, inclusive = false)
-        return
-    }
-    navigate(tab.route) {
-        popUpTo(graph.findStartDestination().id) { saveState = true }
-        launchSingleTop = true
-        restoreState = true
+    if (currentRoute == tab.route) return
+    val popped = popBackStack(tab.route, inclusive = false)
+    if (!popped) {
+        navigate(tab.route) {
+            popUpTo(graph.findStartDestination().id) { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        }
     }
 }
 
@@ -601,24 +615,26 @@ private fun TokitoNavHost(
     val enter: AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition = {
         when {
             reduce || (isRoot(initialState) && isRoot(targetState)) -> fadeIn(Motion.fade(160))
+            isRoot(targetState) -> fadeIn(Motion.fade(200))
             else -> slideInHorizontally(Motion.standard()) { it }
         }
     }
     val exit: AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition = {
         when {
             reduce || (isRoot(initialState) && isRoot(targetState)) -> fadeOut(Motion.fade(120))
+            isRoot(targetState) -> fadeOut(Motion.fade(150))
             else -> slideOutHorizontally(Motion.standard()) { -it / 4 } + fadeOut(Motion.fade(300, easing = androidx.compose.animation.core.LinearEasing), 0.6f)
         }
     }
     val popEnter: AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition = {
         when {
-            reduce -> fadeIn(Motion.fade(160))
+            reduce || (isRoot(initialState) && isRoot(targetState)) -> fadeIn(Motion.fade(160))
             else -> slideInHorizontally(Motion.standard()) { -it / 4 } + fadeIn(Motion.fade(300), 0.6f)
         }
     }
     val popExit: AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition = {
         when {
-            reduce -> fadeOut(Motion.fade(120))
+            reduce || (isRoot(initialState) && isRoot(targetState)) -> fadeOut(Motion.fade(120))
             else -> slideOutHorizontally(Motion.standard()) { it }
         }
     }

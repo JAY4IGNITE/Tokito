@@ -9,40 +9,61 @@ import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Badge
-import androidx.compose.material.icons.rounded.CloudUpload
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.Timer
-import androidx.compose.runtime.rememberCoroutineScope
-import com.teamtokito.tokito.backup.BackupManager
-import com.teamtokito.tokito.security.AppLock
-import kotlinx.coroutines.launch
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.GppGood
-import androidx.compose.material.icons.rounded.OpenInBrowser
-import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.OpenInBrowser
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.RecordVoiceOver
+import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.foundation.layout.size
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityCompat
@@ -50,16 +71,23 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.teamtokito.tokito.backup.BackupManager
+import com.teamtokito.tokito.security.AppLock
 import com.teamtokito.tokito.security.BrowserRouter
 import com.teamtokito.tokito.security.SafeBrowsingClient
+import com.teamtokito.tokito.services.TtsEngine
+import com.teamtokito.tokito.services.VoiceManager
+import com.teamtokito.tokito.services.VoiceModel
 import com.teamtokito.tokito.ui.components.Avatar
 import com.teamtokito.tokito.ui.components.Inset
 import com.teamtokito.tokito.ui.components.InsetRow
 import com.teamtokito.tokito.ui.components.LargeTitleScaffold
 import com.teamtokito.tokito.ui.components.LinkButton
+import com.teamtokito.tokito.ui.components.Space
 import com.teamtokito.tokito.ui.components.insetSection
 import com.teamtokito.tokito.ui.components.rememberHaptics
 import com.teamtokito.tokito.ui.theme.Tokito
+import kotlinx.coroutines.launch
 
 /** How much of each kind of thing is stored, and how to clear it. */
 class StoredCounts(
@@ -89,15 +117,14 @@ private const val DeveloperTaps = 7
 @Composable
 fun SettingsScreen(
     profileName: String?,
-    accountEmail: String?,
-    accountProvider: String,
     counts: StoredCounts,
     clear: ClearActions,
+    ttsEngine: TtsEngine? = null,
     onOpenProfile: () -> Unit,
     onOpenBackup: () -> Unit,
     onOpenModels: () -> Unit,
-    onSignOut: (() -> Unit)?,
-    onDeleteAccount: (suspend () -> String?)?
+    onOpenSentrySetup: () -> Unit = onOpenModels,
+    onBack: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val colors = Tokito.colors
@@ -108,9 +135,8 @@ fun SettingsScreen(
     var confirm by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
     var appLock by remember { mutableStateOf(AppLock.isEnabled(context)) }
     var lockAfter by remember { mutableStateOf(AppLock.lockAfterMs(context)) }
-    var confirmSignOut by remember { mutableStateOf(false) }
-    var confirmDeleteAccount by remember { mutableStateOf(false) }
-    var deleteError by remember { mutableStateOf<String?>(null) }
+    var showVoiceSheet by remember { mutableStateOf(false) }
+    var activeVoice by remember { mutableStateOf(VoiceManager.getActiveVoice(context)) }
     val scope = rememberCoroutineScope()
 
     // Permission state is re-read whenever the screen resumes (e.g. back from system Settings).
@@ -160,13 +186,16 @@ fun SettingsScreen(
         launcher.launch(permission)
     }
 
-    LargeTitleScaffold(title = "Settings") {
+    LargeTitleScaffold(
+        title = "Settings",
+        onBack = onBack
+    ) {
         insetSection(key = "profile") {
             row("profile", separatorInset = Inset.iconInset) {
                 InsetRow(
-                    title = profileName?.takeIf { it.isNotBlank() } ?: accountEmail ?: "Your account",
-                    subtitle = accountEmail?.let { "$it · $accountProvider" } ?: "Not signed in",
-                    leading = { Avatar(initial = profileName ?: accountEmail, size = 44.dp, fallback = Icons.Rounded.Person) }
+                    title = profileName?.takeIf { it.isNotBlank() } ?: "Personal Profile",
+                    subtitle = "Local account",
+                    leading = { Avatar(initial = profileName, size = 44.dp, fallback = Icons.Rounded.Person) }
                 )
             }
             row("personal", separatorInset = Inset.iconInset) {
@@ -307,6 +336,18 @@ fun SettingsScreen(
             header = "On this phone",
             footer = "Every model runs on this device. Nothing you capture, say or store leaves it."
         ) {
+            row("sentry", Inset.iconInset) {
+                val sentryArmed = com.teamtokito.tokito.models.ModelCatalog.isSentryBundleInstalled(context)
+                InsetRow(
+                    title = "Air-Gapped Sentry",
+                    subtitle = if (sentryArmed) "Armed · Whistle STT + Mirage VLM" else "Tap to download offline models (~39 MB)",
+                    icon = Icons.Rounded.GppGood,
+                    iconTint = if (sentryArmed) colors.success else colors.accent,
+                    value = if (sentryArmed) "Armed" else "Ready",
+                    chevron = true,
+                    onClick = onOpenSentrySetup
+                )
+            }
             row("llm", Inset.iconInset) {
                 InsetRow(
                     title = "Language model",
@@ -318,8 +359,27 @@ fun SettingsScreen(
                     onClick = onOpenModels
                 )
             }
-            row("stt", Inset.iconInset) { InsetRow(title = "Listening", icon = Icons.Rounded.GraphicEq, iconTint = colors.info, value = "Android") }
-            row("tts", Inset.iconInset) { InsetRow(title = "Speaking", icon = Icons.Rounded.RecordVoiceOver, iconTint = colors.success, value = "Android") }
+            row("stt", Inset.iconInset) {
+                val isWhistle = com.teamtokito.tokito.cactus.CactusEngine.isWhistleAvailable(context)
+                InsetRow(
+                    title = "Listening",
+                    subtitle = if (isWhistle) "Whistle STT (Air-Gapped)" else "Android Recognizer",
+                    icon = Icons.Rounded.GraphicEq,
+                    iconTint = if (isWhistle) colors.success else colors.info,
+                    value = if (isWhistle) "Whistle" else "Android"
+                )
+            }
+            row("tts", Inset.iconInset) {
+                InsetRow(
+                    title = "Speaking Voice",
+                    subtitle = "${activeVoice.name} · ${activeVoice.persona}",
+                    icon = Icons.Rounded.RecordVoiceOver,
+                    iconTint = colors.success,
+                    value = activeVoice.name,
+                    chevron = true,
+                    onClick = { showVoiceSheet = true }
+                )
+            }
         }
 
         insetSection(
@@ -374,14 +434,6 @@ fun SettingsScreen(
                 )
             }
         }
-
-        if (onSignOut != null || onDeleteAccount != null) {
-            insetSection(key = "account", footer = "Deleting your account erases your backup from the server. What's on this phone stays until you uninstall Tokito.") {
-                if (onSignOut != null) row("signout") { InsetRow(title = "Sign out", destructive = true, onClick = { confirmSignOut = true }) }
-                if (onDeleteAccount != null) row("delete") { InsetRow(title = "Delete account", destructive = true, onClick = { confirmDeleteAccount = true }) }
-            }
-        }
-
     }
 
     if (pickingBrowser) {
@@ -412,43 +464,6 @@ fun SettingsScreen(
         )
     }
 
-    if (confirmSignOut && onSignOut != null) {
-        AlertDialog(
-            onDismissRequest = { confirmSignOut = false },
-            shape = MaterialTheme.shapes.extraLarge,
-            containerColor = colors.surface,
-            title = { Text("Sign out?", style = MaterialTheme.typography.titleLarge, color = colors.textHigh) },
-            text = { Text("Your data stays on this phone. Sign in again to back it up.", style = MaterialTheme.typography.bodyMedium, color = colors.textMid) },
-            confirmButton = { LinkButton(text = "Sign out", color = colors.danger, style = MaterialTheme.typography.titleLarge, onClick = { confirmSignOut = false; onSignOut() }) },
-            dismissButton = { LinkButton(text = "Cancel", onClick = { confirmSignOut = false }) }
-        )
-    }
-
-    if (confirmDeleteAccount && onDeleteAccount != null) {
-        AlertDialog(
-            onDismissRequest = { confirmDeleteAccount = false },
-            shape = MaterialTheme.shapes.extraLarge,
-            containerColor = colors.surface,
-            title = { Text("Delete your account?", style = MaterialTheme.typography.titleLarge, color = colors.textHigh) },
-            text = {
-                Text(
-                    deleteError ?: "Your account and your encrypted backup are erased from the server. This can't be undone.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = if (deleteError != null) colors.danger else colors.textMid
-                )
-            },
-            confirmButton = {
-                LinkButton(text = "Delete", color = colors.danger, style = MaterialTheme.typography.titleLarge, onClick = {
-                    scope.launch {
-                        val err = onDeleteAccount()
-                        if (err == null) confirmDeleteAccount = false else deleteError = err
-                    }
-                })
-            },
-            dismissButton = { LinkButton(text = "Cancel", onClick = { confirmDeleteAccount = false; deleteError = null }) }
-        )
-    }
-
     val pending = confirm
     if (pending != null) {
         AlertDialog(
@@ -465,6 +480,19 @@ fun SettingsScreen(
                 })
             },
             dismissButton = { LinkButton(text = "Cancel", onClick = { confirm = null }) }
+        )
+    }
+
+    if (showVoiceSheet) {
+        VoiceSelectionSheet(
+            activeVoice = activeVoice,
+            ttsEngine = ttsEngine,
+            onDismiss = { showVoiceSheet = false },
+            onSelectVoice = { voice ->
+                VoiceManager.setActiveVoice(context, voice.id)
+                ttsEngine?.applyVoice(voice)
+                activeVoice = voice
+            }
         )
     }
 }
@@ -513,4 +541,168 @@ private fun Context.findActivity(): Activity? {
         current = current.baseContext
     }
     return null
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun VoiceSelectionSheet(
+    activeVoice: VoiceModel,
+    ttsEngine: TtsEngine?,
+    onDismiss: () -> Unit,
+    onSelectVoice: (VoiceModel) -> Unit
+) {
+    val colors = Tokito.colors
+    val haptics = rememberHaptics()
+    val voices = remember { VoiceManager.voices }
+    var previewingVoiceId by remember { mutableStateOf<String?>(null) }
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    ModalBottomSheet(
+        onDismissRequest = {
+            ttsEngine?.stop()
+            onDismiss()
+        },
+        sheetState = sheetState,
+        containerColor = colors.surface,
+        dragHandle = {
+            Box(
+                modifier = Modifier
+                    .padding(top = 10.dp, bottom = 6.dp)
+                    .size(width = 36.dp, height = 4.dp)
+                    .background(colors.fill, RoundedCornerShape(2.dp))
+            )
+        }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = Space.gutter)
+                .padding(bottom = Space.l)
+        ) {
+            Text(
+                "Voice Models",
+                style = MaterialTheme.typography.titleLarge,
+                color = colors.textHigh
+            )
+            Spacer(Modifier.height(Space.xs))
+            Text(
+                "Choose Tokito's speaking persona (inspired by ChatGPT & Claude). Tap the speaker to hear a preview.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.textMid
+            )
+            Spacer(Modifier.height(Space.m))
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                voices.forEach { voice ->
+                    val isSelected = voice.id == activeVoice.id
+                    val isPreviewing = previewingVoiceId == voice.id && ttsEngine?.isSpeaking == true
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (isSelected) colors.accentWash else colors.surfaceRaised)
+                            .border(
+                                width = if (isSelected) 1.dp else 0.5.dp,
+                                color = if (isSelected) colors.accent else colors.separator,
+                                shape = RoundedCornerShape(12.dp)
+                            )
+                            .clickable {
+                                haptics.confirm()
+                                onSelectVoice(voice)
+                                ttsEngine?.previewVoice(voice) {
+                                    previewingVoiceId = null
+                                }
+                            }
+                            .padding(horizontal = Space.m, vertical = Space.s),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    voice.name,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = colors.textHigh
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(if (isSelected) colors.accent else colors.fill)
+                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                ) {
+                                    Text(
+                                        voice.persona,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (isSelected) colors.onAccent else colors.textMid
+                                    )
+                                }
+                                if (voice.isRecommended) {
+                                    Spacer(Modifier.width(4.dp))
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(colors.accent.copy(alpha = 0.15f))
+                                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                                    ) {
+                                        Text(
+                                            "Default",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = colors.accent
+                                        )
+                                    }
+                                }
+                            }
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                voice.description,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.textMid
+                            )
+                        }
+
+                        Spacer(Modifier.width(Space.s))
+
+                        // Audio preview button
+                        IconButton(
+                            onClick = {
+                                if (isPreviewing) {
+                                    ttsEngine?.stop()
+                                    previewingVoiceId = null
+                                } else {
+                                    previewingVoiceId = voice.id
+                                    haptics.tick()
+                                    ttsEngine?.previewVoice(voice) {
+                                        previewingVoiceId = null
+                                    }
+                                }
+                            }
+                        ) {
+                            Icon(
+                                imageVector = if (isPreviewing) Icons.AutoMirrored.Rounded.VolumeUp else Icons.Rounded.PlayArrow,
+                                contentDescription = "Preview ${voice.name}",
+                                tint = if (isSelected) colors.accent else colors.textMid
+                            )
+                        }
+
+                        if (isSelected) {
+                            Icon(
+                                Icons.Rounded.CheckCircle,
+                                contentDescription = "Active voice",
+                                tint = colors.accent,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
