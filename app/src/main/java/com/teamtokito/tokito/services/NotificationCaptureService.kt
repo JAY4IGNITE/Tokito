@@ -1,7 +1,6 @@
 package com.teamtokito.tokito.services
 
 import android.app.Notification
-import android.app.PendingIntent
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.util.Log
@@ -17,7 +16,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -67,11 +65,10 @@ class NotificationCaptureService : NotificationListenerService() {
         val text = (extras.getCharSequence(Notification.EXTRA_BIG_TEXT)
             ?: extras.getCharSequence(Notification.EXTRA_TEXT))?.toString()?.trim()
         if (text.isNullOrBlank()) return
-        val contentIntent = notification.contentIntent
 
         serviceScope.launch {
             try {
-                processNotification(packageName, title, text, contentIntent)
+                processNotification(packageName, title, text)
             } catch (t: Throwable) {
                 Log.e(TAG, "Capture failed for $packageName: ${t.message}", t)
             }
@@ -81,12 +78,10 @@ class NotificationCaptureService : NotificationListenerService() {
     private suspend fun processNotification(
         packageName: String,
         title: String,
-        text: String,
-        contentIntent: PendingIntent?
+        text: String
     ) {
         val app = application as TokitoApp
 
-        // STEP 1 + 2 + 3: hash, atomic duplicate check, store raw notification
         val hash = DeduplicationEngine.generateHash(packageName, text)
         val cutoff = DeduplicationEngine.getDeduplicationCutoff()
         val notifId: Long = dedupMutex.withLock {
@@ -169,14 +164,16 @@ class NotificationCaptureService : NotificationListenerService() {
             return
         }
 
-        // STEP 3.8: LAYA Fast Decision Gating
+        // STEP 3: Cheap filter (regex-based pre-screening)
+        if (!NotificationFilter.shouldProcess(text)) {
+            Log.d(TAG, "SKIPPED by filter: ${text.take(80)}")
+            app.database.notificationDao().markProcessed(notifId.toInt())
+            return
+        }
+        Log.d(TAG, "PASSED FILTER ($packageName): $title - ${text.take(80)}")
+
+        // STEP 4: LAYA Fast Decision Gating
         val layaQuestions = listOf(
-            com.teamtokito.tokito.models.laya.LayaQuestion(
-                id = "is_actionable",
-                type = com.teamtokito.tokito.models.laya.QuestionType.NOUL,
-                instructions = "Does this message require a task, deadline, or meeting commitment?",
-                options = listOf("yes", "no")
-            ),
             com.teamtokito.tokito.models.laya.LayaQuestion(
                 id = "category",
                 type = com.teamtokito.tokito.models.laya.QuestionType.CHOICE,
@@ -192,16 +189,8 @@ class NotificationCaptureService : NotificationListenerService() {
         )
         val layaDecisions = app.layaDecisionEngine?.decide(text, layaQuestions)
 
-        // STEP 4: Cheap filter (regex-based pre-screening)
-        if (!NotificationFilter.shouldProcess(text)) {
-            Log.d(TAG, "SKIPPED by filter: ${text.take(80)}")
-            return
-        }
-        Log.d(TAG, "PASSED FILTER ($packageName): $title - ${text.take(80)}")
-
-        // STEP 5: extraction. Wait briefly for the LLM warm-up; if it is still not ready, use the
-        // rule-based extractor instead of parking an empty "pending" event that nothing revisits.
-        val engine = awaitEngine(app)
+        // Use the rule-based fallback if the engine is unavailable so notifications are never parked.
+        val engine = app.extractionEngine
         var extracted = engine?.extract(text) ?: ExtractionEngine.ruleBased(text)
 
         // If rule-based extraction missed category or urgency, refine with LAYA calibrated predictions
@@ -254,31 +243,12 @@ class NotificationCaptureService : NotificationListenerService() {
                 )
             )
 
-            // Cache reply intent
-            if (contentIntent != null) {
-                app.replyIntents[eventId.toInt()] = contentIntent
-            }
-
             app.database.notificationDao().markProcessed(notifId.toInt())
             Log.d(TAG, "Saved event #$eventId, notification #$notifId marked processed")
         } else {
             Log.d(TAG, "Not a task. Skipping event creation.")
             app.database.notificationDao().markProcessed(notifId.toInt())
         }
-    }
-
-    /** Polls for the warmed-up engine for up to ~15 s (model mapping takes a few seconds). */
-    private suspend fun awaitEngine(app: TokitoApp): ExtractionEngine? {
-        var attempts = 0
-        while (app.extractionEngine == null && attempts < 30) {
-            delay(500)
-            attempts++
-        }
-        return app.extractionEngine
-    }
-
-    override fun onNotificationRemoved(sbn: StatusBarNotification?) {
-        super.onNotificationRemoved(sbn)
     }
 
     private companion object {

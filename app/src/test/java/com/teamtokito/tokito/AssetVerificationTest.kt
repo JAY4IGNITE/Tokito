@@ -23,9 +23,6 @@ class AssetVerificationTest {
         assertTrue("m2v_vocab.txt should exist", m2vVocab.exists())
         assertTrue("m2v_vocab.txt should not be empty", m2vVocab.length() > 200_000L)
 
-        val centroids = File(m2vDir, "domain_centroids.json")
-        assertTrue("domain_centroids.json should exist", centroids.exists())
-
         val guardDir = File(assetsDir, "guard")
         assertTrue("guard directory should exist", guardDir.exists())
 

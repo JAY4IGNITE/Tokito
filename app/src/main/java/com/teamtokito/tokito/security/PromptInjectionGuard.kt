@@ -31,9 +31,6 @@ class PromptInjectionGuard(
         const val DEFAULT_THRESHOLD = 0.60f
         private const val UNK_TOKEN_ID = 1
 
-        private val PUNCT_REGEX = Regex("""[!"#$%&()*+,\-./:;<=>?@\[\]\\^_`{|}~']""")
-        private val WHITESPACE_REGEX = Regex("""\s+""")
-
         // Known adversarial injection signature anchors for heuristic safety fallback
         private val ADVERSARIAL_PATTERNS = listOf(
             Regex("""ignore\s+(all\s+)?(prior|previous)\s+instructions""", RegexOption.IGNORE_CASE),
@@ -46,12 +43,13 @@ class PromptInjectionGuard(
 
         fun fromContext(context: Context): PromptInjectionGuard {
             val assetManager = context.assets
-            val modelFd = assetManager.openFd("models/guard/sec_guard.tflite")
-            val modelBuffer = FileInputStream(modelFd.fileDescriptor).channel.map(
-                FileChannel.MapMode.READ_ONLY,
-                modelFd.startOffset,
-                modelFd.declaredLength
-            )
+            val modelBuffer = assetManager.openFd("models/guard/sec_guard.tflite").use { modelFd ->
+                FileInputStream(modelFd.fileDescriptor).channel.map(
+                    FileChannel.MapMode.READ_ONLY,
+                    modelFd.startOffset,
+                    modelFd.declaredLength
+                )
+            }
             val vocabText = assetManager.open("models/guard/vocabulary.json").use { stream ->
                 BufferedReader(InputStreamReader(stream, Charsets.UTF_8)).readText()
             }
@@ -65,17 +63,12 @@ class PromptInjectionGuard(
     private var inputIsInt: Boolean = true
     private var outColumns: Int = 1
 
-    val isNativeLoaded: Boolean
-        get() = interpreter != null
-
     init {
-        // 1. Parse vocabulary JSON (array of token strings)
         val jsonArray = JSONArray(vocabularyJson)
         for (i in 0 until jsonArray.length()) {
             vocabMap[jsonArray.getString(i)] = i
         }
 
-        // 2. Safely initialize native TFLite interpreter
         try {
             val interp = Interpreter(modelBuffer, Interpreter.Options().apply {
                 setNumThreads(2)
@@ -94,12 +87,8 @@ class PromptInjectionGuard(
         }
     }
 
-    /**
-     * Tokenizes prompt string matching Vethos's IdentityDisclosureGuard tokenization logic.
-     */
     fun tokenize(text: String): IntArray {
-        val cleaned = text.lowercase().replace(PUNCT_REGEX, " ")
-        val rawTokens = cleaned.split(WHITESPACE_REGEX).filter { it.isNotBlank() }
+        val rawTokens = Model2VecEmbedder.tokenize(text)
 
         val tokenIds = IntArray(inputSeqLen)
         val limit = minOf(rawTokens.size, inputSeqLen)

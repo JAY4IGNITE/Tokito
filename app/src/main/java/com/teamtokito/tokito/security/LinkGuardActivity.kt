@@ -33,6 +33,7 @@ import androidx.compose.material.icons.rounded.GppGood
 import androidx.compose.material.icons.rounded.GppMaybe
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Warning
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -57,8 +58,6 @@ import androidx.compose.ui.unit.dp
 import com.teamtokito.tokito.ui.components.Inset
 import com.teamtokito.tokito.ui.components.InsetGroup
 import com.teamtokito.tokito.ui.components.InsetRow
-import com.teamtokito.tokito.ui.components.LatticeLoader
-import com.teamtokito.tokito.ui.components.LatticeStatus
 import com.teamtokito.tokito.ui.components.LinkButton
 import com.teamtokito.tokito.ui.components.Motion
 import com.teamtokito.tokito.ui.components.PrimaryButton
@@ -181,7 +180,17 @@ private fun Checking(url: String) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        LatticeLoader(status = LatticeStatus.WORKING, label = "Checking this link", color = colors.accent, fontSize = 17)
+        CircularProgressIndicator(
+            modifier = Modifier.size(32.dp),
+            strokeWidth = 3.dp,
+            color = colors.accent
+        )
+        Spacer(Modifier.height(Space.m))
+        Text(
+            "Checking this link…",
+            style = MaterialTheme.typography.bodyLarge,
+            color = colors.textMid
+        )
         Spacer(Modifier.height(Space.l))
         Text(
             hostOf(url),
@@ -370,4 +379,4 @@ private fun checkedFooter(v: LinkChecker.Verdict): String = when (v.google) {
 }
 
 private fun hostOf(url: String): String =
-    runCatching { android.net.Uri.parse(url).host }.getOrNull()?.removePrefix("www.") ?: url
+    runCatching { android.net.Uri.parse(url).host }.getOrNull()?.let(LinkScanner::normalizeHost) ?: url

@@ -85,7 +85,7 @@ object BrowserRouter {
      */
     fun open(context: Context, url: String): String? {
         val uri = Uri.parse(url)
-        val isWeb = uri.scheme.equals("http", true) || uri.scheme.equals("https", true)
+        val isWeb = LinkScanner.isHttpUrl(url)
         val view = Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         if (!isWeb) {
             return try {

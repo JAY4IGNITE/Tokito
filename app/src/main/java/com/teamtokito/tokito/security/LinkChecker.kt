@@ -26,7 +26,7 @@ object LinkChecker {
 
     suspend fun check(context: Context, url: String): Verdict {
         val local = LinkScanner.scan(url)
-        val isWeb = url.trim().startsWith("http://", ignoreCase = true) || url.trim().startsWith("https://", ignoreCase = true)
+        val isWeb = LinkScanner.isHttpUrl(url)
         val google = if (isWeb) SafeBrowsingClient.check(context, url.trim()) else SafeBrowsingClient.Result.Unavailable("not a web link")
 
         return when (google) {

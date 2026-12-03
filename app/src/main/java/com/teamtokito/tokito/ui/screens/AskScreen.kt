@@ -128,7 +128,13 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-data class ChatMessage(val text: String, val isUser: Boolean, val actionLabel: String? = null, val failed: Boolean = false)
+data class ChatMessage(
+    val text: String,
+    val isUser: Boolean,
+    val actionLabel: String? = null,
+    val failed: Boolean = false,
+    val routedModelBadge: String? = null
+)
 
 private data class Suggestion(val label: String, val query: String)
 
@@ -185,9 +191,7 @@ fun AskScreen(
     chatHistory: List<ChatHistoryEntity>,
     memories: List<Memory>,
     dispatcher: AssistantIntentDispatcher,
-    ttsEngine: TtsEngine,
     onSaveMessage: (ChatHistoryEntity) -> Unit,
-    onStartVoice: () -> Unit,
     onClearChatHistory: () -> Unit = {},
     onOpenModelManager: () -> Unit = {}
 ) {
@@ -337,7 +341,13 @@ fun AskScreen(
             try {
                 val response = dispatcher.processQuery(query, events, memories, shouldSpeak = false)
                 freshIndex = messages.size
-                messages = messages + ChatMessage(response.message, false, response.actionLabel, failed = !response.actionSuccess)
+                messages = messages + ChatMessage(
+                    response.message,
+                    false,
+                    response.actionLabel,
+                    failed = !response.actionSuccess,
+                    routedModelBadge = response.routedModelBadge
+                )
                 onSaveMessage(ChatHistoryEntity(role = "assistant", message = response.message))
                 if (response.actionLabel != null) {
                     if (response.actionSuccess) haptics.confirm() else haptics.reject()
@@ -381,7 +391,7 @@ fun AskScreen(
                 },
                 onMic = {
                     val perm = android.Manifest.permission.RECORD_AUDIO
-                    if (androidx.core.content.ContextCompat.checkSelfPermission(context, perm) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                    if (com.teamtokito.tokito.automation.PermissionChecker.hasMicPermission(context)) {
                         if (isListening) stopDictation() else startDictation()
                     } else {
                         audioPermissionLauncher.launch(perm)
@@ -885,6 +895,14 @@ private fun Bubble(
                         .background(if (msg.isUser) colors.accentFill else colors.surface)
                         .padding(horizontal = 14.dp, vertical = 10.dp)
                 ) {
+                    if (!msg.isUser && msg.routedModelBadge != null) {
+                        Text(
+                            text = msg.routedModelBadge,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.accent,
+                            modifier = Modifier.padding(bottom = 2.dp)
+                        )
+                    }
                     if (!msg.isUser && msg.actionLabel != null) {
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = Space.xs)) {
                             val tint = if (msg.failed) colors.warning else colors.success

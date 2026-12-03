@@ -136,12 +136,18 @@ fun DocumentKind.icon(): ImageVector = when (this) {
  * straightens and cleans the page), or pick a photo or a PDF. Tokito reads it on the phone and
  * shows what it found for the user to check before anything is saved.
  */
+private fun nextDobValue(previous: String, next: String): String =
+    if (next.length < previous.length && previous.endsWith("/") && next == previous.dropLast(1)) {
+        next.dropLast(1)
+    } else {
+        IdParser.formatDob(next)
+    }
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProfileScreen(onOpenDocument: (Long) -> Unit = {}, onBack: (() -> Unit)? = null) {
     SecureScreen()
     val context = LocalContext.current
-    val colors = Tokito.colors
     val activity = context.findActivity() as? FragmentActivity
     val scope = rememberCoroutineScope()
 
@@ -504,13 +510,7 @@ private fun PersonalDetailsContent(noScreenLock: Boolean, onOpenDocument: (Long)
                 DateFieldRow(
                     label = "Birthday",
                     value = dob,
-                    onValueChange = { newVal ->
-                        dob = if (newVal.length < dob.length && dob.endsWith("/") && newVal == dob.dropLast(1)) {
-                            newVal.dropLast(1)
-                        } else {
-                            IdParser.formatDob(newVal)
-                        }
-                    },
+                    onValueChange = { dob = nextDobValue(dob, it) },
                     onCalendarClick = { pickDobDate() }
                 )
             }
@@ -526,8 +526,11 @@ private fun PersonalDetailsContent(noScreenLock: Boolean, onOpenDocument: (Long)
                     icon = Icons.Rounded.Password,
                     chevron = true,
                     onClick = {
-                        val intent = Intent(Settings.ACTION_REQUEST_SET_AUTOFILL_SERVICE).setData(Uri.parse("package:${context.packageName}"))
-                        runCatching { context.startActivity(intent) }.onFailure { runCatching { context.startActivity(Intent(Settings.ACTION_SETTINGS)) } }
+                        com.teamtokito.tokito.automation.PermissionChecker.openSettingsSafely(
+                            context,
+                            Settings.ACTION_REQUEST_SET_AUTOFILL_SERVICE,
+                            Uri.parse("package:${context.packageName}")
+                        )
                     }
                 )
             }
@@ -781,7 +784,7 @@ private fun ReviewSheet(
                 Spacer(Modifier.height(Space.s))
                 TokitoTextField(title, { title = it }, "Title", label = "Title")
                 TokitoTextField(name, { name = it }, "Full name", label = "Name")
-                TokitoTextField(dob, { newVal -> dob = if (newVal.length < dob.length && dob.endsWith("/") && newVal == dob.dropLast(1)) newVal.dropLast(1) else IdParser.formatDob(newVal) }, "DD/MM/YYYY", label = "Date of birth", keyboardType = KeyboardType.Number)
+                TokitoTextField(dob, { dob = nextDobValue(dob, it) }, "DD/MM/YYYY", label = "Date of birth", keyboardType = KeyboardType.Number)
                 if (kind != DocumentKind.PAN && kind != DocumentKind.RATION && kind != DocumentKind.BANK_PASSBOOK && kind != DocumentKind.ATM_CARD || gender.isNotBlank()) TokitoTextField(gender, { gender = it }, "Gender", label = "Gender")
                 if (kind != DocumentKind.BANK_PASSBOOK && kind != DocumentKind.ATM_CARD || father.isNotBlank()) TokitoTextField(father, { father = it }, "Father's name", label = "Father's name")
                 if (kind == DocumentKind.AADHAAR || kind == DocumentKind.RATION || address.isNotBlank()) {
@@ -870,7 +873,7 @@ private fun IdentityEditor(initial: Identity, onDismiss: () -> Unit, onSave: (Id
             Text("Vault Details", style = MaterialTheme.typography.headlineMedium, color = colors.textHigh)
             Text("Personal IDs", style = MaterialTheme.typography.titleMedium, color = colors.accent)
             TokitoTextField(i.fullName, { i = i.copy(fullName = it) }, "As printed on your ID", label = "Name on ID")
-            TokitoTextField(i.dateOfBirth, { newVal -> i = i.copy(dateOfBirth = if (newVal.length < i.dateOfBirth.length && i.dateOfBirth.endsWith("/") && newVal == i.dateOfBirth.dropLast(1)) newVal.dropLast(1) else IdParser.formatDob(newVal)) }, "DD/MM/YYYY", label = "Date of birth", keyboardType = KeyboardType.Number)
+            TokitoTextField(i.dateOfBirth, { i = i.copy(dateOfBirth = nextDobValue(i.dateOfBirth, it)) }, "DD/MM/YYYY", label = "Date of birth", keyboardType = KeyboardType.Number)
             TokitoTextField(i.gender, { i = i.copy(gender = it) }, "Gender", label = "Gender")
             TokitoTextField(i.fatherName, { i = i.copy(fatherName = it) }, "Father's name", label = "Father's name")
             TokitoTextField(i.address, { i = i.copy(address = it) }, "Address", label = "Address", singleLine = false)

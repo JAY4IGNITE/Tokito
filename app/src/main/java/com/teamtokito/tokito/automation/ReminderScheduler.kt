@@ -53,8 +53,8 @@ object ReminderScheduler {
         }
     }
 
-    fun cancel(context: Context, taskId: Int, title: String) {
+    fun cancel(context: Context, taskId: Int) {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        alarmManager.cancel(pendingIntent(context, taskId, title))
+        alarmManager.cancel(pendingIntent(context, taskId, ""))
     }
 }

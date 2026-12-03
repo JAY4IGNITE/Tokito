@@ -12,11 +12,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import java.util.Locale
 
-class TtsEngine(context: Context) : TextToSpeech.OnInitListener {
+class TtsEngine(private val context: Context) : TextToSpeech.OnInitListener {
     private val tag = "TokitoTTS"
     private var tts: TextToSpeech? = null
 
     var isReady = false
+        private set
+
+    var currentVoice by mutableStateOf(VoiceManager.getActiveVoice(context))
         private set
 
     /**
@@ -87,10 +90,52 @@ class TtsEngine(context: Context) : TextToSpeech.OnInitListener {
             })
 
             isReady = true
-            Log.d(tag, "TTS Engine ready.")
+            applyVoice(VoiceManager.getActiveVoice(context))
+            Log.d(tag, "TTS Engine ready with voice ${currentVoice.name}.")
         } else {
             Log.e(tag, "Initialization of TTS failed!")
         }
+    }
+
+    /**
+     * Applies a selected voice persona model: acoustics, pitch, speech rate, and system voice matching.
+     */
+    fun applyVoice(voice: VoiceModel) {
+        currentVoice = voice
+        val t = tts ?: return
+        try {
+            val langResult = t.setLanguage(voice.locale)
+            if (langResult == TextToSpeech.LANG_MISSING_DATA || langResult == TextToSpeech.LANG_NOT_SUPPORTED) {
+                t.setLanguage(Locale.US)
+            }
+            // Best effort matching native Android engine voices
+            val available = runCatching { t.voices }.getOrNull()
+            if (!available.isNullOrEmpty()) {
+                val match = available.find { sysVoice ->
+                    !sysVoice.isNetworkConnectionRequired &&
+                        sysVoice.locale.language == voice.locale.language &&
+                        voice.preferredKeywords.any { kw -> sysVoice.name.contains(kw, ignoreCase = true) }
+                } ?: available.find { it.locale.language == voice.locale.language }
+                if (match != null) {
+                    t.voice = match
+                }
+            }
+            // Always set pitch and speech rate after voice selection, as setVoice resets them
+            t.setPitch(voice.pitch)
+            t.setSpeechRate(voice.speed)
+            Log.d(tag, "Applied voice ${voice.name} (pitch=${voice.pitch}, speed=${voice.speed})")
+        } catch (e: Exception) {
+            Log.w(tag, "Failed to apply voice ${voice.name}: ${e.message}")
+        }
+    }
+
+    /**
+     * Speaks the sample phrase for the chosen voice model so the user can preview it in real time.
+     */
+    fun previewVoice(voice: VoiceModel, onDone: (() -> Unit)? = null) {
+        stop()
+        applyVoice(voice)
+        speak(voice.sampleText, voiceOverride = voice, onDone = onDone)
     }
 
     private fun finished() {
@@ -103,11 +148,13 @@ class TtsEngine(context: Context) : TextToSpeech.OnInitListener {
         }
     }
 
-    fun speak(text: String, onDone: (() -> Unit)? = null) {
+    fun speak(text: String, voiceOverride: VoiceModel? = null, onDone: (() -> Unit)? = null) {
         onSpeechDoneCallback = onDone
-        if (isReady && tts != null) {
+        val t = tts
+        if (isReady && t != null) {
+            val voiceToUse = voiceOverride ?: VoiceManager.getActiveVoice(context)
+            applyVoice(voiceToUse)
             isSpeaking = true
-            // Clean markdown syntax or symbols that sound weird in TTS
             val cleanText = text
                 .replace(Regex("[*#_`~•]"), "")
                 .replace(Regex("https?://\\S+"), "link")

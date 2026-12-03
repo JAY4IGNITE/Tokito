@@ -1,10 +1,5 @@
 package com.teamtokito.tokito.security
 
-import org.json.JSONObject
-import java.io.BufferedReader
-import java.io.InputStream
-import java.io.InputStreamReader
-
 data class ThreatVerdict(
     val isThreat: Boolean,
     val category: String?,
@@ -17,8 +12,7 @@ data class ThreatVerdict(
  * Evaluates semantic cosine similarity against high-risk threat centroids in under 1 ms.
  */
 class ThreatVectorClassifier(
-    private val embedder: Model2VecEmbedder,
-    centroidsStream: InputStream? = null
+    private val embedder: Model2VecEmbedder
 ) {
     companion object {
         const val CATEGORY_DIGITAL_ARREST = "DIGITAL_ARREST"
@@ -32,7 +26,6 @@ class ThreatVectorClassifier(
     private val threatCentroids = mutableMapOf<String, FloatArray>()
 
     init {
-        // 1. Initialize core cybersecurity threat centroids using representative threat anchor seeds
         threatCentroids[CATEGORY_DIGITAL_ARREST] = embedder.embed(
             "urgent cbi cyber crime non bailable arrest warrant issued customs narcotics seizure police video call interrogation digital arrest penalty"
         )
@@ -48,31 +41,8 @@ class ThreatVectorClassifier(
         threatCentroids[CATEGORY_MALICIOUS_APK_UPDATE] = embedder.embed(
             "urgent bank account suspended update pan card kyc download install apk attachment support banking app update"
         )
-
-        // 2. Load optional domain centroids if stream provided
-        centroidsStream?.let { stream ->
-            runCatching {
-                val jsonStr = BufferedReader(InputStreamReader(stream, Charsets.UTF_8)).use { it.readText() }
-                val root = JSONObject(jsonStr)
-                if (root.has("domains")) {
-                    val domains = root.getJSONObject("domains")
-                    for (key in domains.keys()) {
-                        val arr = domains.getJSONArray(key)
-                        val vec = FloatArray(arr.length())
-                        for (i in 0 until arr.length()) {
-                            vec[i] = arr.getDouble(i).toFloat()
-                        }
-                        // Prefix domain categories to distinguish from threats
-                        threatCentroids["DOMAIN_${key.uppercase()}"] = vec
-                    }
-                }
-            }
-        }
     }
 
-    /**
-     * Evaluates text against threat centroids in sub-millisecond time.
-     */
     fun evaluate(text: String, threshold: Float = DEFAULT_SIMILARITY_THRESHOLD): ThreatVerdict {
         val start = System.currentTimeMillis()
         val queryVector = embedder.embed(text)
@@ -80,16 +50,7 @@ class ThreatVectorClassifier(
         var bestCategory: String? = null
         var maxSimilarity = -1f
 
-        // Only evaluate primary threat categories (ignore general domains for threat scoring)
-        val threatCategories = listOf(
-            CATEGORY_DIGITAL_ARREST,
-            CATEGORY_ELECTRICITY_DISCONNECTION,
-            CATEGORY_PART_TIME_JOB_FRAUD,
-            CATEGORY_MALICIOUS_APK_UPDATE
-        )
-
-        for (category in threatCategories) {
-            val centroid = threatCentroids[category] ?: continue
+        for ((category, centroid) in threatCentroids) {
             val sim = embedder.cosineSimilarity(queryVector, centroid)
             if (sim > maxSimilarity) {
                 maxSimilarity = sim
@@ -107,6 +68,4 @@ class ThreatVectorClassifier(
             latencyMs = latency
         )
     }
-
-    fun getCentroid(category: String): FloatArray? = threatCentroids[category]
 }

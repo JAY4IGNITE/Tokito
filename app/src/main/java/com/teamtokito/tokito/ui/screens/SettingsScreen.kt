@@ -1,10 +1,7 @@
 package com.teamtokito.tokito.ui.screens
 
-import android.app.Activity
 import android.content.Context
-import android.content.ContextWrapper
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -59,7 +56,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,14 +63,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityCompat
-import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.teamtokito.tokito.automation.PermissionChecker
 import com.teamtokito.tokito.backup.BackupManager
 import com.teamtokito.tokito.security.AppLock
 import com.teamtokito.tokito.security.BrowserRouter
 import com.teamtokito.tokito.security.SafeBrowsingClient
+import com.teamtokito.tokito.security.findActivity
 import com.teamtokito.tokito.services.TtsEngine
 import com.teamtokito.tokito.services.VoiceManager
 import com.teamtokito.tokito.services.VoiceModel
@@ -87,7 +84,6 @@ import com.teamtokito.tokito.ui.components.Space
 import com.teamtokito.tokito.ui.components.insetSection
 import com.teamtokito.tokito.ui.components.rememberHaptics
 import com.teamtokito.tokito.ui.theme.Tokito
-import kotlinx.coroutines.launch
 
 /** How much of each kind of thing is stored, and how to clear it. */
 class StoredCounts(
@@ -107,12 +103,10 @@ class ClearActions(
     val everything: () -> Unit
 )
 
-private const val DeveloperTaps = 7
-
 /**
  * Settings: grouped rows in the iOS manner. Each group says in its footer what it is for; every
  * row reads label -> current answer. Clearing data is one tap on the row that shows how much there
- * is, then a confirmation. The version row is also the way into the developer lab (7 taps).
+ * is, then a confirmation.
  */
 @Composable
 fun SettingsScreen(
@@ -129,15 +123,11 @@ fun SettingsScreen(
     val context = LocalContext.current
     val colors = Tokito.colors
     val haptics = rememberHaptics()
-    val prefs = remember { context.getSharedPreferences("tokito_prefs", Context.MODE_PRIVATE) }
-    var developer by remember { mutableStateOf(prefs.getBoolean("developer_unlocked", false)) }
-    var versionTaps by remember { mutableIntStateOf(0) }
     var confirm by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
     var appLock by remember { mutableStateOf(AppLock.isEnabled(context)) }
     var lockAfter by remember { mutableStateOf(AppLock.lockAfterMs(context)) }
     var showVoiceSheet by remember { mutableStateOf(false) }
     var activeVoice by remember { mutableStateOf(VoiceManager.getActiveVoice(context)) }
-    val scope = rememberCoroutineScope()
 
     // Permission state is re-read whenever the screen resumes (e.g. back from system Settings).
     var refresh by remember { mutableIntStateOf(0) }
@@ -148,9 +138,9 @@ fun SettingsScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     val lockAvailable = remember(refresh) { AppLock.isAvailable(context) }
-    val listener = remember(refresh) { NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName) }
-    val mic = remember(refresh) { context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED }
-    val calendar = remember(refresh) { context.checkSelfPermission(android.Manifest.permission.WRITE_CALENDAR) == PackageManager.PERMISSION_GRANTED }
+    val listener = remember(refresh) { PermissionChecker.hasNotificationListenerPermission(context) }
+    val mic = remember(refresh) { PermissionChecker.hasMicPermission(context) }
+    val calendar = remember(refresh) { PermissionChecker.isGranted(context, android.Manifest.permission.WRITE_CALENDAR) }
     val linkOpener = remember(refresh) { BrowserRouter.isLinkOpener(context) }
     val browsers = remember(refresh) { BrowserRouter.installedBrowsers(context) }
     var safeBrowser by remember(refresh) { mutableStateOf(BrowserRouter.preferredBrowser(context)) }
@@ -274,11 +264,7 @@ fun SettingsScreen(
         ) {
             row("listener", Inset.iconInset) {
                 PermissionRow("Notifications", "Read what arrives, to find things you need to do", Icons.Rounded.Notifications, listener) {
-                    try {
-                        context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-                    } catch (e: Exception) {
-                        openAppInfo()
-                    }
+                    PermissionChecker.openSettingsSafely(context, Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
                 }
             }
             row("mic", Inset.iconInset) {
@@ -413,24 +399,7 @@ fun SettingsScreen(
                             modifier = Modifier.size(44.dp)
                         )
                     },
-                    value = "Version 1.0",
-                    onClick = {
-                        if (developer) return@InsetRow
-                        versionTaps++
-                        val left = DeveloperTaps - versionTaps
-                        when {
-                            left <= 0 -> {
-                                developer = true
-                                prefs.edit().putBoolean("developer_unlocked", true).apply()
-                                haptics.confirm()
-                                Toast.makeText(context, "Developer lab unlocked", Toast.LENGTH_SHORT).show()
-                            }
-                            left <= 3 -> {
-                                haptics.tick()
-                                Toast.makeText(context, "$left more", Toast.LENGTH_SHORT).show()
-                            }
-                        }
-                    }
+                    value = "Version 1.0"
                 )
             }
         }
@@ -531,16 +500,6 @@ private fun lockAfterLabel(ms: Long): String = when (ms) {
     0L -> "Immediately"
     60_000L -> "After 1 minute"
     else -> "After 5 minutes"
-}
-
-/** Walks ContextWrappers (Compose gives a ContextThemeWrapper) up to the hosting Activity. */
-private fun Context.findActivity(): Activity? {
-    var current: Context? = this
-    while (current is ContextWrapper) {
-        if (current is Activity) return current
-        current = current.baseContext
-    }
-    return null
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

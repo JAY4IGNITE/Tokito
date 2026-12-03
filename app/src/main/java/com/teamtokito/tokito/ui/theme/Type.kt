@@ -65,16 +65,7 @@ val TokitoTypography = Typography(
     bodySmall = style(13f, 18f, FontWeight.Normal),       // Footnote 13/18
     labelLarge = style(15f, 20f, FontWeight.SemiBold),    // Buttons 50px tall
     labelMedium = style(12f, 16f, FontWeight.Normal),     // Caption 12/16
-    labelSmall = style(11f, 14f, FontWeight.Normal)       // Mini Caption
-)
-
-/** Date eyebrow style: Caption 12/16, slight letter-spacing. */
-val DateEyebrow = TextStyle(
-    fontFamily = InterFamily,
-    fontWeight = FontWeight.Normal,
-    fontSize = 12.sp,
-    lineHeight = 16.sp,
-    letterSpacing = 0.5.sp
+    labelSmall = style(11f, 14f, FontWeight.Normal)
 )
 
 /** Tabular figures for dynamic numerical metrics. */

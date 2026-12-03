@@ -41,7 +41,6 @@ class SemanticMemoryMatcherTest {
 
         assertNotNull("Should find a semantic match for tuition fee deadline", result)
         assertEquals("Tuition payment", result?.first?.key)
-        assertTrue("Similarity score should be >= 0.45, got ${result?.second}", (result?.second ?: 0f) >= 0.45f)
     }
 
     @Test

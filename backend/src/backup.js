@@ -26,8 +26,7 @@ export async function deleteBackup(db, uid) {
 }
 
 async function deleteFile(db, fileId) {
-  await db.collection(`${BUCKET}.files`).deleteOne({ _id: fileId });
-  await db.collection(`${BUCKET}.chunks`).deleteMany({ files_id: fileId });
+  await bucket(db).delete(fileId).catch(() => {});
 }
 
 export function backupRouter({ db, maxBackupBytes }) {
@@ -47,6 +46,7 @@ export function backupRouter({ db, maxBackupBytes }) {
     const hash = createHash('sha256');
     let size = 0;
     let failure = null;
+    upload.on('error', (err) => { failure ??= err; });
     try {
       // destroyOnReturn:false keeps the socket open when we stop early, so the 413 can still be sent.
       for await (const chunk of req.iterator({ destroyOnReturn: false })) {

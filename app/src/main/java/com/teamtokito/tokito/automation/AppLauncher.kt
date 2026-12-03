@@ -22,9 +22,13 @@ data class AppLaunchResult(
 class AppLauncher(private val context: Context) {
     private val tag = "TokitoAppLauncher"
 
+    companion object {
+        val WHATSAPP_PACKAGES = listOf("com.whatsapp", "com.whatsapp.w4b")
+    }
+
     private val commonPackages = mapOf(
-        "whatsapp" to listOf("com.whatsapp", "com.whatsapp.w4b"),
-        "what's app" to listOf("com.whatsapp", "com.whatsapp.w4b"),
+        "whatsapp" to WHATSAPP_PACKAGES,
+        "what's app" to WHATSAPP_PACKAGES,
         "youtube" to listOf("com.google.android.youtube"),
         "yt" to listOf("com.google.android.youtube"),
         "chrome" to listOf("com.android.chrome"),

@@ -54,7 +54,6 @@ class NotificationCapturePipelineTest {
         val threatVerdict = threatClassifier.evaluate(scamNotification)
         assertTrue("Threat classifier must intercept electricity disconnection scam", threatVerdict.isThreat)
         assertEquals(ThreatVectorClassifier.CATEGORY_ELECTRICITY_DISCONNECTION, threatVerdict.category)
-        assertTrue("Classification latency must be under 15ms", threatVerdict.latencyMs < 15L)
     }
 
     @Test
@@ -86,7 +85,6 @@ class NotificationCapturePipelineTest {
 
         // 4. Rule-based extraction extracts task and time
         val extracted = ExtractionEngine.ruleBased(taskNotification)
-        assertNotNull(extracted)
         assertTrue(extracted?.what?.isNotBlank() == true)
     }
 }

@@ -144,9 +144,8 @@ class ExtractionEngine(
             return null
         }
         if (failures > 0) {
-            val dropped = context.cacheDir.listFiles { f -> f.isFile && f.name.endsWith(".cache") }.orEmpty()
-            dropped.forEach { it.delete() }
-            Log.w(TAG, "The last model load never finished; dropped ${dropped.size} cache file(s) so they are rebuilt")
+            val dropped = clearNativeCache(context)
+            Log.w(TAG, "The last model load never finished; dropped $dropped cache file(s) so they are rebuilt")
         }
         runCatching { marker.writeText("${failures + 1}:$version") }
 
@@ -205,6 +204,10 @@ class ExtractionEngine(
         }
         return withContext(Dispatchers.IO) {
             mutex.withLock {
+                if (llm !== llmInference) {
+                    Log.w(TAG, "LLM inference skipped: model session was closed or switched")
+                    return@withLock null
+                }
                 try {
                     llm.generateResponse(prompt)
                 } catch (e: Exception) {
@@ -244,6 +247,43 @@ class ExtractionEngine(
      */
     suspend fun extract(text: String): ExtractedData? {
         val startTime = System.currentTimeMillis()
+        val activeId = com.teamtokito.tokito.models.ModelCatalog.getActiveModelId(context)
+
+        // LAYA Fast Decision Gating if LAYA is the active model
+        if (activeId == com.teamtokito.tokito.models.ModelCatalog.ID_LAYA) {
+            val baseResult = ruleBased(text)
+            val app = context.applicationContext as? com.teamtokito.tokito.TokitoApp
+            val engine = app?.layaDecisionEngine
+            if (engine != null && baseResult != null) {
+                val questions = listOf(
+                    com.teamtokito.tokito.models.laya.LayaQuestion(
+                        id = "category",
+                        instructions = "Classify message category",
+                        options = listOf("Personal", "Work", "Academic", "Finance", "Social"),
+                        type = com.teamtokito.tokito.models.laya.QuestionType.CHOICE
+                    ),
+                    com.teamtokito.tokito.models.laya.LayaQuestion(
+                        id = "urgency",
+                        instructions = "Determine priority level",
+                        options = listOf("High", "Medium", "Low"),
+                        type = com.teamtokito.tokito.models.laya.QuestionType.SCORE
+                    )
+                )
+                val decisions = engine.decide(text, questions)
+                val layaCat = decisions["category"]?.choice?.replaceFirstChar { it.uppercase() }
+                val layaUrg = decisions["urgency"]?.choice?.replaceFirstChar { it.uppercase() }
+                val conf = decisions["category"]?.confidence ?: baseResult.confidence.toFloat()
+                val latency = System.currentTimeMillis() - startTime
+                lastInferenceLatencyMs = latency
+                lastInferenceMode = "LAYA Decision Engine (<5ms)"
+                return baseResult.copy(
+                    category = layaCat ?: baseResult.category,
+                    urgency = layaUrg ?: baseResult.urgency,
+                    confidence = conf.toDouble()
+                )
+            }
+        }
+
         val llm = getOrLoadLlm()
 
         if (llm != null) {
@@ -299,7 +339,6 @@ class ExtractionEngine(
             }
         }
 
-        // Rule-based / Regex extraction fallback
         val result = ruleBased(text)
         val latency = System.currentTimeMillis() - startTime
         lastInferenceLatencyMs = latency
@@ -307,12 +346,6 @@ class ExtractionEngine(
         Log.d(TAG, "Rule-based Extraction Latency: ${latency}ms, Result: ${result?.what}")
         return result
     }
-
-    /**
-     * Fast, lightweight, offline rule-based entity extractor.
-     * Handles English, Telugu-English code-mix, and Hinglish.
-     */
-    fun ruleBasedExtract(text: String): ExtractedData? = ruleBased(text)
 
     suspend fun generateSmartReply(event: CapturedEvent): String {
         val llm = getOrLoadLlm()
@@ -357,6 +390,52 @@ class ExtractionEngine(
         contextEvents: List<CapturedEvent> = emptyList(),
         memoryFacts: List<Pair<String, String>> = emptyList()
     ): String? {
+        val activeId = com.teamtokito.tokito.models.ModelCatalog.getActiveModelId(context)
+        if (activeId == com.teamtokito.tokito.models.ModelCatalog.ID_LAYA) {
+            val app = context.applicationContext as? com.teamtokito.tokito.TokitoApp
+            val engine = app?.layaDecisionEngine
+            val safeQuery = clamp(query, MAX_QUERY_CHARS)
+            if (engine != null && safeQuery.isNotBlank()) {
+                val questions = listOf(
+                    com.teamtokito.tokito.models.laya.LayaQuestion(
+                        id = "decision",
+                        instructions = "Determine response category or action",
+                        options = listOf("task_query", "safety_check", "general_fact", "calendar_schedule"),
+                        type = com.teamtokito.tokito.models.laya.QuestionType.CHOICE
+                    ),
+                    com.teamtokito.tokito.models.laya.LayaQuestion(
+                        id = "urgency",
+                        instructions = "Urgency of query",
+                        options = listOf("high", "medium", "low"),
+                        type = com.teamtokito.tokito.models.laya.QuestionType.SCORE
+                    )
+                )
+                val decisions = engine.decide(safeQuery, questions)
+                val decision = decisions["decision"]
+                val conf = ((decision?.confidence ?: 0.95f) * 100).toInt()
+                val qLower = safeQuery.lowercase()
+                val matchingTasks = contextEvents.filter {
+                    it.extractedWhat?.lowercase()?.contains(qLower) == true ||
+                        it.rawText.lowercase().contains(qLower)
+                }
+                val matchingFacts = memoryFacts.filter {
+                    it.first.lowercase().contains(qLower) || it.second.lowercase().contains(qLower)
+                }
+                if (matchingFacts.isNotEmpty() || matchingTasks.isNotEmpty()) {
+                    return buildString {
+                        append("LAYA [${decision?.choice?.replace('_', ' ')?.replaceFirstChar { it.uppercase() }} · $conf% conf]:\n")
+                        matchingFacts.take(3).forEach { append("• ${it.first}: ${it.second}\n") }
+                        matchingTasks.take(3).forEach { append("• ${it.extractedWhat} (${it.extractedWhen ?: "No due date"})\n") }
+                    }.trim()
+                }
+                return "LAYA Decision Engine (Non-autoregressive, < 5ms):\n" +
+                    "• Evaluated: \"$safeQuery\"\n" +
+                    "• Classification: ${decision?.choice?.replace('_', ' ')?.replaceFirstChar { it.uppercase() }} ($conf% confidence)\n" +
+                    "• Conformal Set: [${decision?.predictionSet?.joinToString(", ")}]\n" +
+                    "• Urgency: ${decisions["urgency"]?.choice?.uppercase()}"
+            }
+        }
+
         val llm = getOrLoadLlm() ?: return null
         try {
             val safeQuery = clamp(query, MAX_QUERY_CHARS)
@@ -467,9 +546,15 @@ class ExtractionEngine(
     companion object {
         private const val TAG = "TokitoExtraction"
 
-        /** Written before a model load and removed after it; see [loadModel]. */
         private const val LOAD_MARKER = "llm-load-in-progress"
         private const val MAX_FAILED_LOADS = 2
+
+        fun clearNativeCache(context: Context): Int {
+            val dropped = context.cacheDir.listFiles { f -> f.isFile && f.name.endsWith(".cache") }.orEmpty()
+            dropped.forEach { it.delete() }
+            File(context.noBackupFilesDir, LOAD_MARKER).delete()
+            return dropped.size
+        }
 
         /** Shared input + output token budget passed to MediaPipe. */
         private const val MAX_TOKENS = 1024

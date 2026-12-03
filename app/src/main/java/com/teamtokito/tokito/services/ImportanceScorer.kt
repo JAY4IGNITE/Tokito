@@ -6,10 +6,10 @@ package com.teamtokito.tokito.services
  */
 object ImportanceScorer {
     
-    /**
-     * Scores the importance of extracted data on a scale of 0.0 to 1.0.
-     * Higher score = more important / more urgent.
-     */
+    private val FINANCIAL_REGEX = Regex("\\b(fee|payment|pay|amount|rupees|rs|due|fine|invoice|bill)\\b", RegexOption.IGNORE_CASE)
+    private val URGENT_TIME_REGEX = Regex("\\b(now|immediately|asap|urgent|today|tonight|this hour)\\b", RegexOption.IGNORE_CASE)
+    private val SOON_TIME_REGEX = Regex("\\b(tomorrow|tonight|morning|evening|kal|repu)\\b", RegexOption.IGNORE_CASE)
+
     fun score(
         extractedWhat: String?,
         extractedWhen: String?,
@@ -20,7 +20,6 @@ object ImportanceScorer {
         var score = 0f
         val lowerText = rawText.lowercase()
         
-        // 1. Urgency weight (0.3)
         score += when (urgency?.lowercase()) {
             "high" -> 0.3f
             "medium" -> 0.15f
@@ -28,25 +27,18 @@ object ImportanceScorer {
             else -> 0.1f
         }
         
-        // 2. Financial keywords (0.25)
-        val financialKeywords = listOf("fee", "payment", "pay", "amount", "rupees", "rs", "₹", "due", "fine", "invoice", "bill")
-        if (financialKeywords.any { lowerText.contains(it) }) {
+        if (lowerText.contains("₹") || FINANCIAL_REGEX.containsMatchIn(rawText)) {
             score += 0.25f
         }
         
-        // 3. Time proximity keywords (0.25)
-        val urgentTimeKeywords = listOf("now", "immediately", "asap", "urgent", "today", "tonight", "this hour")
-        val soonKeywords = listOf("tomorrow", "tonight", "morning", "evening", "kal", "repu")
-        
-        if (urgentTimeKeywords.any { lowerText.contains(it) }) {
+        if (URGENT_TIME_REGEX.containsMatchIn(rawText)) {
             score += 0.25f
-        } else if (soonKeywords.any { lowerText.contains(it) }) {
+        } else if (SOON_TIME_REGEX.containsMatchIn(rawText)) {
             score += 0.15f
         } else if (extractedWhen?.isNotBlank() == true) {
             score += 0.1f
         }
         
-        // 4. Category weight (0.1)
         score += when (category?.lowercase()) {
             "work" -> 0.1f
             "academic" -> 0.08f
@@ -54,7 +46,6 @@ object ImportanceScorer {
             else -> 0.05f
         }
         
-        // 5. Has actionable task (0.1)
         if (extractedWhat?.isNotBlank() == true) {
             score += 0.1f
         }

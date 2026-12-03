@@ -4,7 +4,6 @@ import com.teamtokito.tokito.cactus.WhistleSTT
 import com.teamtokito.tokito.documents.DocumentKind
 import com.teamtokito.tokito.documents.IdParser
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -22,7 +21,6 @@ class IntakeFallbackTest {
         """.trimIndent()
 
         val parsed = IdParser.parse(sampleOcr)
-        assertNotNull(parsed)
         assertEquals(DocumentKind.AADHAAR, parsed.kind)
         assertEquals("Rahul Kumar", parsed.name)
         assertTrue(parsed.dateOfBirth.isNotBlank())

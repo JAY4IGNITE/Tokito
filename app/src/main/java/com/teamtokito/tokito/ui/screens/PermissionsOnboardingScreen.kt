@@ -1,10 +1,6 @@
 package com.teamtokito.tokito.ui.screens
 
 import android.Manifest
-import android.content.ComponentName
-import android.content.Context
-import android.content.Intent
-import android.content.pm.PackageManager
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -36,13 +32,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.core.app.NotificationManagerCompat
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.teamtokito.tokito.automation.PermissionChecker
 import com.teamtokito.tokito.security.BrowserRouter
-import com.teamtokito.tokito.services.TokitoAccessibilityService
 import com.teamtokito.tokito.ui.components.Inset
 import com.teamtokito.tokito.ui.components.InsetRow
 import com.teamtokito.tokito.ui.components.LargeTitleScaffold
@@ -66,18 +60,18 @@ fun PermissionsOnboardingScreen(
 ) {
     val context = LocalContext.current
 
-    var hasMic by remember { mutableStateOf(checkMicPermission(context)) }
-    var hasNotification by remember { mutableStateOf(checkNotificationPermission(context)) }
-    var hasAccessibility by remember { mutableStateOf(checkAccessibilityPermission(context)) }
+    var hasMic by remember { mutableStateOf(PermissionChecker.hasMicPermission(context)) }
+    var hasNotification by remember { mutableStateOf(PermissionChecker.hasNotificationListenerPermission(context)) }
+    var hasAccessibility by remember { mutableStateOf(PermissionChecker.hasAccessibilityPermission(context)) }
     // Optional here, but required on Android 13+ for reminders and LinkGuard alerts.
-    var hasPostNotifications by remember { mutableStateOf(checkPostNotificationsPermission(context)) }
+    var hasPostNotifications by remember { mutableStateOf(PermissionChecker.hasPostNotificationsPermission(context)) }
     var checksLinks by remember { mutableStateOf(BrowserRouter.isLinkOpener(context)) }
 
     fun refresh() {
-        hasMic = checkMicPermission(context)
-        hasNotification = checkNotificationPermission(context)
-        hasAccessibility = checkAccessibilityPermission(context)
-        hasPostNotifications = checkPostNotificationsPermission(context)
+        hasMic = PermissionChecker.hasMicPermission(context)
+        hasNotification = PermissionChecker.hasNotificationListenerPermission(context)
+        hasAccessibility = PermissionChecker.hasAccessibilityPermission(context)
+        hasPostNotifications = PermissionChecker.hasPostNotificationsPermission(context)
         checksLinks = BrowserRouter.isLinkOpener(context)
     }
 
@@ -120,12 +114,12 @@ fun PermissionsOnboardingScreen(
             }
             row("listener", Inset.iconInset) {
                 GrantRow("Notification access", "So it can turn messages into things to do", Icons.Rounded.Notifications, hasNotification) {
-                    openSettingsSafely(context, Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+                    PermissionChecker.openSettingsSafely(context, Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
                 }
             }
             row("a11y", Inset.iconInset) {
                 GrantRow("Accessibility", "So it can tap and type for you", Icons.Rounded.Accessibility, hasAccessibility) {
-                    openSettingsSafely(context, Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                    PermissionChecker.openSettingsSafely(context, Settings.ACTION_ACCESSIBILITY_SETTINGS)
                 }
             }
         }
@@ -171,17 +165,6 @@ fun PermissionsOnboardingScreen(
     }
 }
 
-private fun openSettingsSafely(context: Context, action: String) {
-    try {
-        context.startActivity(Intent(action))
-    } catch (e: Exception) {
-        try {
-            context.startActivity(Intent(Settings.ACTION_SETTINGS))
-        } catch (_: Exception) {
-        }
-    }
-}
-
 /** A grant: what it is, why, and "Allow" that becomes "On" where it was tapped. */
 @Composable
 private fun GrantRow(title: String, reason: String?, icon: ImageVector, granted: Boolean, onAllow: () -> Unit) {
@@ -212,39 +195,4 @@ private fun GrantRow(title: String, reason: String?, icon: ImageVector, granted:
             }
         }
     )
-}
-
-fun checkMicPermission(context: Context): Boolean {
-    return ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-}
-
-fun checkNotificationPermission(context: Context): Boolean {
-    val packageNames = NotificationManagerCompat.getEnabledListenerPackages(context)
-    return packageNames.contains(context.packageName)
-}
-
-fun checkPostNotificationsPermission(context: Context): Boolean {
-    if (Build.VERSION.SDK_INT < 33) return true
-    return ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-}
-
-/**
- * Reads the system setting instead of the service singleton: the singleton is null until the
- * system (re)binds the service, which can lag app start by seconds (and ~11 s after a crash
- * restart), which made onboarding reappear on every cold start.
- */
-fun checkAccessibilityPermission(context: Context): Boolean {
-    val expected = ComponentName(context, TokitoAccessibilityService::class.java)
-    val enabled = try {
-        Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
-    } catch (e: Exception) {
-        null
-    }.orEmpty()
-    val listed = enabled.split(':').any { entry ->
-        val parsed = ComponentName.unflattenFromString(entry)
-        (parsed != null && parsed == expected) ||
-            entry.equals(expected.flattenToString(), ignoreCase = true) ||
-            entry.equals(expected.flattenToShortString(), ignoreCase = true)
-    }
-    return listed || TokitoAccessibilityService.instance != null
 }

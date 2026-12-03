@@ -1,9 +1,8 @@
 package com.teamtokito.tokito.automation
 
-import android.app.AlarmManager
-import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.net.Uri
 import android.provider.CalendarContract
@@ -17,6 +16,7 @@ import com.teamtokito.tokito.db.entities.Memory
 import com.teamtokito.tokito.db.entities.Reminder
 import com.teamtokito.tokito.db.entities.Task
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
@@ -72,7 +72,7 @@ class ActionExecutor(
                 ActionId.SEND_MESSAGE -> ActionResult(false, "Direct SMS sending disabled for safety")
                 ActionId.SHARE_TEXT -> shareText(params["text"] ?: "")
                 ActionId.OPEN_SETTINGS -> openSettings()
-                ActionId.TOGGLE_FLASHLIGHT -> toggleFlashlight()
+                ActionId.TOGGLE_FLASHLIGHT -> toggleFlashlight(params["on"]?.toBooleanStrictOrNull())
                 ActionId.START_VOICE_INPUT -> ActionResult(true, "Voice input started")
                 ActionId.SET_PRIORITY -> setPriority(
                     params["taskId"]?.toIntOrNull() ?: 0,
@@ -198,15 +198,27 @@ class ActionExecutor(
         return ActionResult(true, "Opened app settings")
     }
 
-    private fun toggleFlashlight(): ActionResult {
+    private fun toggleFlashlight(turnOn: Boolean? = null): ActionResult {
         return try {
             val cameraManager = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
-            val cameraId = cameraManager.cameraIdList[0]
-            flashlightOn = !flashlightOn
-            cameraManager.setTorchMode(cameraId, flashlightOn)
-            ActionResult(true, "Flashlight ${if (flashlightOn) "ON" else "OFF"}")
+            // Pick a camera that actually has a flash unit (prefer the back camera); the first id
+            // is the front camera on some devices and has no torch.
+            val cameraId = cameraManager.cameraIdList
+                .filter { id ->
+                    cameraManager.getCameraCharacteristics(id).get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
+                }
+                .sortedBy { id ->
+                    if (cameraManager.getCameraCharacteristics(id).get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_BACK) 0 else 1
+                }
+                .firstOrNull()
+                ?: return ActionResult(false, "This device has no camera flash to use as a torch.")
+
+            val next = turnOn ?: !flashlightOn
+            flashlightOn = next
+            cameraManager.setTorchMode(cameraId, next)
+            ActionResult(true, "Flashlight ${if (next) "turned on." else "turned off."}")
         } catch (e: Exception) {
-            ActionResult(false, "Flashlight error: ${e.message}")
+            ActionResult(false, "Could not toggle the flashlight: ${e.message}")
         }
     }
 
@@ -220,20 +232,27 @@ class ActionExecutor(
     private suspend fun markDone(taskId: Int): ActionResult {
         withContext(Dispatchers.IO) {
             database.taskDao().markDone(taskId)
-            ReminderScheduler.cancel(context, taskId, "")
+            ReminderScheduler.cancel(context, taskId)
             database.reminderDao().deleteByTaskId(taskId)
         }
         return ActionResult(true, "Task $taskId marked as done")
     }
 
-    private suspend fun snooze(taskId: Int, minutes: Int): ActionResult {
-        // Snooze logic: in a full implementation, update the reminder trigger time
-        return ActionResult(true, "Task $taskId snoozed by $minutes minutes")
+    private suspend fun snooze(taskId: Int, minutes: Int): ActionResult = withContext(Dispatchers.IO) {
+        val task = database.taskDao().getTaskById(taskId)
+        if (task == null) {
+            ActionResult(false, "Task $taskId not found")
+        } else {
+            val newTime = System.currentTimeMillis() + (minutes * 60_000L)
+            ReminderScheduler.schedule(context, taskId, task.title, newTime)
+            database.reminderDao().insertReminder(Reminder(taskId = taskId, triggerTime = newTime))
+            ActionResult(true, "Task '${task.title}' snoozed by $minutes minutes")
+        }
     }
 
     private suspend fun deleteTask(taskId: Int): ActionResult {
         withContext(Dispatchers.IO) {
-            ReminderScheduler.cancel(context, taskId, "")
+            ReminderScheduler.cancel(context, taskId)
             database.reminderDao().deleteByTaskId(taskId)
             database.taskDao().deleteTaskById(taskId)
         }
@@ -252,20 +271,17 @@ class ActionExecutor(
         return ActionResult(true, "Memory saved: $key = $value")
     }
 
-    private suspend fun queryMemory(query: String): ActionResult {
-        // This returns a result; the UI layer should display it
-        return ActionResult(true, "Memory query: $query")
+    private suspend fun queryMemory(query: String): ActionResult = withContext(Dispatchers.IO) {
+        val memories = database.memoryDao().searchMemories(query).first()
+        if (memories.isEmpty()) {
+            ActionResult(true, "No memories found matching '$query'")
+        } else {
+            val summary = memories.take(5).joinToString("; ") { "${it.key}: ${it.value}" }
+            ActionResult(true, "Found: $summary")
+        }
     }
 
     private fun launchCamera(): ActionResult {
-        // CAMERA is declared in our manifest, so the system refuses ACTION_IMAGE_CAPTURE with a
-        // SecurityException unless the runtime permission is actually granted.
-        val granted = androidx.core.content.ContextCompat.checkSelfPermission(
-            context, android.Manifest.permission.CAMERA
-        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
-        if (!granted) {
-            return ActionResult(false, "Camera permission is not granted. Enable it in Settings and try again.")
-        }
         val intent = Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }

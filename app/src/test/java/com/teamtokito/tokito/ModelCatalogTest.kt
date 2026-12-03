@@ -42,8 +42,7 @@ class ModelCatalogTest {
 
     @Test
     fun testModelFileResolution() {
-        val fakeDir = File(System.getProperty("java.io.tmpdir"), "tokito_test_models")
-        fakeDir.mkdirs()
+        val fakeDir = java.nio.file.Files.createTempDirectory("tokito_test_models").toFile()
         try {
             val file = ModelCatalog.resolveModelFile(fakeDir, ModelCatalog.ID_GEMMA_1_1)
             assertEquals("gemma-1.1-2b-it-cpu-int4.bin", file.name)

@@ -21,6 +21,16 @@ class Model2VecEmbedder(
         const val DIM = 64
         const val VOCAB_SIZE = 29528
 
+        private val PUNCT_REGEX = Regex("""[!"#$%&()*+,\-./:;<=>?@\[\]\\^_`{|}~']""")
+        private val WHITESPACE_REGEX = Regex("""\s+""")
+
+        fun tokenize(text: String): List<String> {
+            return text.lowercase()
+                .replace(PUNCT_REGEX, " ")
+                .split(WHITESPACE_REGEX)
+                .filter { it.isNotBlank() }
+        }
+
         /**
          * Converts an IEEE 754 half-precision (16-bit) float to a single-precision (32-bit) float.
          * Pure bit-level implementation compatible with all Android APIs and standard JVM.
@@ -32,9 +42,6 @@ class Model2VecEmbedder(
                 exp = 0x3fc00
             } else if (exp != 0) {
                 exp += 0x1c000
-                if (mant == 0 && exp == 0x1c000) {
-                    return java.lang.Float.intBitsToFloat((hbits.toInt() and 0x8000) shl 16)
-                }
             } else if (mant != 0) {
                 exp = 0x1c400
                 do {
@@ -55,7 +62,6 @@ class Model2VecEmbedder(
     private val weights: FloatArray
 
     init {
-        // 1. Load vocabulary
         BufferedReader(InputStreamReader(vocabStream, Charsets.UTF_8)).useLines { lines ->
             var idx = 0
             for (line in lines) {
@@ -67,7 +73,6 @@ class Model2VecEmbedder(
             }
         }
 
-        // 2. Load weights table (29528 * 64 * 2 bytes = 3,779,584 bytes)
         val expectedBytes = VOCAB_SIZE * DIM * 2
         val byteBuffer = ByteBuffer.allocate(expectedBytes).order(ByteOrder.LITTLE_ENDIAN)
         BufferedInputStream(weightsStream).use { bis ->
@@ -87,14 +92,8 @@ class Model2VecEmbedder(
         }
     }
 
-    private val punctRegex = Regex("""[!"#$%&()*+,\-./:;<=>?@\[\]\\^_`{|}~']""")
-
-    /**
-     * Tokenizes text, looks up embeddings, mean-pools, and L2-normalizes in < 1 ms.
-     */
     fun embed(text: String): FloatArray {
-        val cleaned = text.lowercase().replace(punctRegex, " ")
-        val tokens = cleaned.split(Regex("""\s+""")).filter { it.isNotBlank() }
+        val tokens = tokenize(text)
 
         val accumulator = FloatArray(DIM)
         if (tokens.isEmpty()) return accumulator
@@ -134,7 +133,6 @@ class Model2VecEmbedder(
             }
         }
 
-        // L2 normalize
         var sumSq = 0f
         for (v in accumulator) sumSq += v * v
         val norm = sqrt(sumSq)

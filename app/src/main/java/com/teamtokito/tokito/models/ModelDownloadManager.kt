@@ -287,15 +287,12 @@ object ModelDownloadManager {
                 val model = ModelCatalog.getModelById(id) ?: continue
                 if (ModelCatalog.isInstalled(context, id)) continue
 
-                while (isDownloading() && !isCancelled) {
-                    kotlinx.coroutines.delay(200)
-                }
+                if (isCancelled) break
+                activeJob?.join()
                 if (isCancelled) break
                 val started = startDownload(context, model, token)
                 if (started) {
-                    while (isDownloading() && !isCancelled) {
-                        kotlinx.coroutines.delay(200)
-                    }
+                    activeJob?.join()
                 }
             }
             if (!isCancelled && modelIds.all { ModelCatalog.isInstalled(context, it) }) {
@@ -349,8 +346,7 @@ object ModelDownloadManager {
     fun deleteModel(context: Context, modelId: String): Boolean {
         val file = ModelCatalog.getModelFile(context, modelId)
         val success = deleteModelFile(file)
-        context.cacheDir.listFiles { f -> f.isFile && f.name.endsWith(".cache") }?.forEach { it.delete() }
-        File(context.noBackupFilesDir, "llm-load-in-progress").delete()
+        com.teamtokito.tokito.services.ExtractionEngine.clearNativeCache(context)
         if (success && ModelCatalog.getActiveModelId(context) == modelId) {
             ModelCatalog.setActiveModelId(context, ModelCatalog.ID_RULE_BASED)
         }
@@ -360,8 +356,7 @@ object ModelDownloadManager {
     fun deleteAllModels(context: Context): Boolean {
         val dir = ModelCatalog.getModelDir(context)
         dir.listFiles()?.forEach { it.delete() }
-        context.cacheDir.listFiles { f -> f.isFile && f.name.endsWith(".cache") }?.forEach { it.delete() }
-        File(context.noBackupFilesDir, "llm-load-in-progress").delete()
+        com.teamtokito.tokito.services.ExtractionEngine.clearNativeCache(context)
         ModelCatalog.setActiveModelId(context, ModelCatalog.ID_RULE_BASED)
         return true
     }

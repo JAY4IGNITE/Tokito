@@ -331,63 +331,6 @@ fun BackupScreen(onBack: (() -> Unit)? = null) {
     }
 }
 
-/**
- * Shown once after signing in on a phone when a backup exists, like WhatsApp's "Restore backup"
- * step. Restoring needs the backup password; skipping keeps this phone as it is.
- */
-@Composable
-fun RestorePromptScreen(meta: BackupMeta, onDone: () -> Unit) {
-    SecureScreen()
-    val context = LocalContext.current
-    val colors = Tokito.colors
-    val scope = rememberCoroutineScope()
-    var asking by remember { mutableStateOf(false) }
-    val date = runCatching { SimpleDateFormat("d MMM yyyy, HH:mm", Locale.getDefault()).format(Date.from(Instant.parse(meta.createdAt))) }.getOrDefault("")
-
-    LargeTitleScaffold(
-        title = "Restore backup",
-        subtitle = { LargeTitleSubtitle("We found a backup for your account") }
-    ) {
-        insetSection(
-            key = "found",
-            footer = "Your backup is end-to-end encrypted. You'll need the backup password you set on your old phone."
-        ) {
-            row("meta", Inset.iconInset) {
-                InsetRow(
-                    title = "Backup from ${meta.device.ifBlank { "your phone" }}",
-                    subtitle = "$date · ${Formatter.formatShortFileSize(context, meta.size)}",
-                    icon = Icons.Rounded.CloudDownload,
-                    iconTint = colors.success
-                )
-            }
-        }
-        item(key = "actions") {
-            Column(Modifier.padding(horizontal = Space.gutter).padding(top = Space.xl)) {
-                PrimaryButton(text = "Restore", onClick = { asking = true })
-                LinkButton(text = "Skip, start fresh", color = colors.textMid, onClick = onDone, modifier = Modifier.padding(top = Space.s))
-            }
-        }
-    }
-
-    if (asking) {
-        RestoreDialog(
-            onDismiss = { asking = false },
-            onRestore = { pw, done ->
-                scope.launch {
-                    try {
-                        BackupManager.restore(context, pw.toCharArray())
-                        BackupManager.restartApp(context)
-                    } catch (e: BackupCrypto.WrongPasswordException) {
-                        done("That password isn't right.")
-                    } catch (e: Exception) {
-                        done(e.message ?: "Restore failed.")
-                    }
-                }
-            }
-        )
-    }
-}
-
 @Composable
 private fun PasswordSetupDialog(changing: Boolean, onDismiss: () -> Unit, onSet: (String) -> Unit) {
     val colors = Tokito.colors

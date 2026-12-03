@@ -128,7 +128,6 @@ private fun CapsuleButton(
     enabled: Boolean,
     icon: ImageVector?,
     fill: Boolean,
-    large: Boolean,
     shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(14.dp)
 ) {
     val interaction = remember { MutableInteractionSource() }
@@ -173,9 +172,8 @@ fun PrimaryButton(
     enabled: Boolean = true,
     icon: ImageVector? = null,
     fill: Boolean = true
-) = CapsuleButton(text, onClick, Tokito.colors.accentFill, Tokito.colors.onAccent, modifier, enabled, icon, fill, large = true)
+) = CapsuleButton(text, onClick, Tokito.colors.accentFill, Tokito.colors.onAccent, modifier, enabled, icon, fill)
 
-/** Secondary button: Yellow tint, gold text. */
 @Composable
 fun SecondaryButton(
     text: String,
@@ -184,9 +182,8 @@ fun SecondaryButton(
     enabled: Boolean = true,
     icon: ImageVector? = null,
     fill: Boolean = false
-) = CapsuleButton(text, onClick, Tokito.colors.accentTint, Tokito.colors.accentText, modifier, enabled, icon, fill, large = true)
+) = CapsuleButton(text, onClick, Tokito.colors.accentTint, Tokito.colors.accentText, modifier, enabled, icon, fill)
 
-/** Danger button: Red tint, red text. */
 @Composable
 fun DangerButton(
     text: String,
@@ -199,7 +196,7 @@ fun DangerButton(
     text, onClick,
     Tokito.colors.danger.copy(alpha = if (Tokito.colors.isDark) 0.18f else 0.12f),
     Tokito.colors.danger,
-    modifier, enabled, icon, fill, large = true
+    modifier, enabled, icon, fill
 )
 
 /** Plain accent link: Gold text only (#8A6200 light / #F0B31C dark). */

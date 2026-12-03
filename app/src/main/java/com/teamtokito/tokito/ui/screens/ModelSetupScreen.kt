@@ -64,7 +64,6 @@ fun ModelSetupScreen(
 ) {
     val context = LocalContext.current
     val colors = Tokito.colors
-    val scope = rememberCoroutineScope()
 
     val downloadState by ModelDownloadManager.downloadState.collectAsState()
 

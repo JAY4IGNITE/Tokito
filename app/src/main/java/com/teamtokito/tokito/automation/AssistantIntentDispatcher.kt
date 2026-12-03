@@ -2,8 +2,6 @@ package com.teamtokito.tokito.automation
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.hardware.camera2.CameraCharacteristics
-import android.hardware.camera2.CameraManager
 import android.util.Log
 import com.teamtokito.tokito.TokitoApp
 import com.teamtokito.tokito.db.CapturedEvent
@@ -50,7 +48,6 @@ class AssistantIntentDispatcher(
     private val actionExecutor: ActionExecutor? = null
 ) {
     private val tag = "TokitoDispatcher"
-    private var flashlightOn = false
 
     private val prefixRegex = Regex("^(hey tokito|ok tokito|tokito|please|can you|could you)[,\\s]*", RegexOption.IGNORE_CASE)
 
@@ -70,7 +67,7 @@ class AssistantIntentDispatcher(
 
         val app = context.applicationContext as? TokitoApp
         val engine = app?.extractionEngine
-        val routing = com.teamtokito.tokito.models.SmartModelRouter.autoRouteAndSwitch(context, engine, cleaned)
+        val routing = com.teamtokito.tokito.models.SmartModelRouter.route(context, cleaned)
 
         fun reply(
             message: String,
@@ -276,21 +273,19 @@ class AssistantIntentDispatcher(
             }
         }
 
-        // 9. Flashlight / Torch Intent: "turn on flashlight", "toggle flashlight", "torch off"
         if (Regex("\\b(flashlight|flash light|torch)\\b").containsMatchIn(lower)) {
             val turnOff = Regex("\\b(off|stop|disable)\\b").containsMatchIn(lower)
             val turnOn = Regex("\\b(on|enable)\\b").containsMatchIn(lower)
-            val target = when {
-                turnOff && !turnOn -> false
-                turnOn && !turnOff -> true
-                else -> !flashlightOn // "toggle flashlight" or ambiguous
+            val params = when {
+                turnOff && !turnOn -> mapOf("on" to "false")
+                turnOn && !turnOff -> mapOf("on" to "true")
+                else -> emptyMap()
             }
-            val (ok, resultMsg) = toggleFlashlight(target)
-            actionExecutor?.recordExternal(ActionId.TOGGLE_FLASHLIGHT, mapOf("on" to target.toString()), ok, resultMsg)
-            return@withContext reply(resultMsg, type = ActionCategory.DEVICE_CONTROL, success = ok, label = "Flashlight")
+            val result = actionExecutor?.execute(ActionId.TOGGLE_FLASHLIGHT, params)
+                ?: ActionResult(false, "Flashlight control is unavailable.")
+            return@withContext reply(result.message, type = ActionCategory.DEVICE_CONTROL, success = result.success, label = "Flashlight")
         }
 
-        // 11. Task & Agenda Queries: "what's pending today?", "what are my tasks?", "what do I have scheduled?"
         if (lower.contains("what's pending") || lower.contains("whats pending") || lower.contains("my tasks") ||
             lower.contains("schedule today") || lower.contains("my schedule") ||
             lower.contains("what do i have") || lower.contains("agenda") || lower.contains("commitments")
@@ -321,9 +316,9 @@ class AssistantIntentDispatcher(
                 val visionAnswer = if (hasLlm && visualText.isNotBlank()) {
                     val prompt = "You are looking at an image or document through the camera. Extracted visible text: \"$visualText\". User question: \"$cleaned\". Provide a direct, natural, spoken answer."
                     val llmResp = engine.generateChatResponse(prompt)
-                    if (!llmResp.isNullOrBlank()) llmResp else com.teamtokito.tokito.vision.VisualContextExtractor.synthesizeVisualResponse(cleaned, visualText, hasLlm = true)
+                    if (!llmResp.isNullOrBlank()) llmResp else com.teamtokito.tokito.vision.VisualContextExtractor.synthesizeVisualResponse(cleaned, visualText)
                 } else {
-                    com.teamtokito.tokito.vision.VisualContextExtractor.synthesizeVisualResponse(cleaned, visualText, hasLlm = false)
+                    com.teamtokito.tokito.vision.VisualContextExtractor.synthesizeVisualResponse(cleaned, visualText)
                 }
 
                 return@withContext reply(
@@ -502,33 +497,6 @@ class AssistantIntentDispatcher(
             .ifBlank { "Reminder" }
             .take(120)
         return ParsedReminder(title, trigger)
-    }
-
-    // ------------------------------------------------------------------------------------
-    // Flashlight
-    // ------------------------------------------------------------------------------------
-
-    private fun toggleFlashlight(turnOn: Boolean): Pair<Boolean, String> {
-        return try {
-            val cameraManager = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
-            // Pick a camera that actually has a flash unit (prefer the back camera); the first id
-            // is the front camera on some devices and has no torch.
-            val cameraId = cameraManager.cameraIdList
-                .filter { id ->
-                    cameraManager.getCameraCharacteristics(id).get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
-                }
-                .sortedBy { id ->
-                    if (cameraManager.getCameraCharacteristics(id).get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_BACK) 0 else 1
-                }
-                .firstOrNull()
-                ?: return false to "This device has no camera flash to use as a torch."
-            cameraManager.setTorchMode(cameraId, turnOn)
-            flashlightOn = turnOn
-            true to if (turnOn) "Flashlight turned on." else "Flashlight turned off."
-        } catch (e: Exception) {
-            Log.e(tag, "Failed to toggle torch: ${e.message}")
-            false to "Could not toggle the flashlight. It may be in use by the camera."
-        }
     }
 }
 

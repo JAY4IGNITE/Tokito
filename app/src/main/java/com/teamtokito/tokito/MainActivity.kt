@@ -65,7 +65,6 @@ import com.teamtokito.tokito.services.TtsEngine
 import com.teamtokito.tokito.ui.TokitoTabBar
 import com.teamtokito.tokito.ui.Tab
 import com.teamtokito.tokito.ui.TabBarHeight
-import com.teamtokito.tokito.ui.TabBarBottomGap
 import com.teamtokito.tokito.ui.components.GlassEnvironment
 import com.teamtokito.tokito.ui.components.LocalBottomChrome
 import com.teamtokito.tokito.ui.components.LocalGlass
@@ -99,9 +98,7 @@ import com.teamtokito.tokito.ui.screens.PermissionsOnboardingScreen
 import com.teamtokito.tokito.ui.screens.SettingsScreen
 import com.teamtokito.tokito.ui.screens.StoredCounts
 import com.teamtokito.tokito.ui.screens.TodayScreen
-import com.teamtokito.tokito.ui.screens.checkAccessibilityPermission
-import com.teamtokito.tokito.ui.screens.checkMicPermission
-import com.teamtokito.tokito.ui.screens.checkNotificationPermission
+import com.teamtokito.tokito.automation.PermissionChecker
 import com.teamtokito.tokito.ui.settings.ProfileScreen
 import com.teamtokito.tokito.ui.theme.Tokito
 import com.teamtokito.tokito.ui.theme.TokitoTheme
@@ -308,7 +305,7 @@ class MainActivity : FragmentActivity() {
                     queryGen++
                     queryJob?.cancel()
                     tts.stop()
-                    val hasPerm = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+                    val hasPerm = PermissionChecker.hasMicPermission(context)
                     if (hasPerm) beginListening() else audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                 }
 
@@ -342,7 +339,11 @@ class MainActivity : FragmentActivity() {
                 val profileName = profile?.let { listOf(it.firstName, it.lastName).filter(String::isNotBlank).joinToString(" ") }?.takeIf { it.isNotBlank() }
 
                 var onboarded by remember {
-                    mutableStateOf(checkMicPermission(context) && checkNotificationPermission(context) && checkAccessibilityPermission(context))
+                    mutableStateOf(
+                        PermissionChecker.hasMicPermission(context) &&
+                            PermissionChecker.hasNotificationListenerPermission(context) &&
+                            PermissionChecker.hasAccessibilityPermission(context)
+                    )
                 }
 
                 // ----- Preferences
@@ -415,7 +416,7 @@ class MainActivity : FragmentActivity() {
                                 db.chatHistoryDao().deleteAllMessages()
                                 db.automationHistoryDao().deleteAllHistory()
                                 // Cancel armed alarms before dropping their rows.
-                                db.reminderDao().getUpcoming(0L).forEach { ReminderScheduler.cancel(context, it.taskId, "") }
+                                db.reminderDao().getUpcoming(0L).forEach { ReminderScheduler.cancel(context, it.taskId) }
                                 db.reminderDao().deleteAll()
                                 db.taskDao().deleteAllTasks()
                                 db.memoryDao().deleteAllMemories()
@@ -431,7 +432,7 @@ class MainActivity : FragmentActivity() {
                 glass.suspended = voiceState != VoiceAssistantState.IDLE
 
                 val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-                val bottomChrome = if (onboarded && modelsOnboarded) navInset + TabBarBottomGap + TabBarHeight + Space.s else navInset
+                val bottomChrome = if (onboarded && modelsOnboarded) navInset + TabBarHeight + Space.s else navInset
 
                 CompositionLocalProvider(LocalGlass provides glass, LocalBottomChrome provides bottomChrome, LocalAppMenu provides menuActions) {
                     Box(modifier = Modifier.fillMaxSize().background(Tokito.colors.background)) {
@@ -469,10 +470,8 @@ class MainActivity : FragmentActivity() {
                                         chatHistory = chatHistory,
                                         memories = memories,
                                         dispatcher = dispatcher,
-                                        ttsEngine = tts,
                                         onSaveMessage = { m -> scope.launch { db.chatHistoryDao().insertMessage(m) } },
                                         onClearChatHistory = { scope.launch { db.chatHistoryDao().deleteAllMessages() } },
-                                        onStartVoice = { startVoiceInput() },
                                         onOpenModelManager = { navController.navigate(Routes.MODELS) { launchSingleTop = true } }
                                     )
                                 }

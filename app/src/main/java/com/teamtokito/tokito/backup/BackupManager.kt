@@ -11,7 +11,6 @@ import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
-import com.teamtokito.tokito.account.Auth
 import com.teamtokito.tokito.account.Backend
 import com.teamtokito.tokito.account.BackupMeta
 import com.teamtokito.tokito.db.AppDatabase
@@ -132,17 +131,14 @@ object BackupManager {
     }
 
     private fun writeZip(context: Context, target: File) {
-        val db = AppDatabase.getDatabase(context)
-        // Fold the write-ahead log into the main file so one file is the whole database.
-        db.openHelper.writableDatabase.query("PRAGMA wal_checkpoint(FULL)").use { it.moveToFirst() }
-        val dbFile = context.getDatabasePath(AppDatabase.NAME)
+        val dbFile = AppDatabase.checkpointWal(context)
 
         ZipOutputStream(target.outputStream().buffered()).use { zip ->
             val manifest = JSONObject()
                 .put("app", "tokito")
                 .put("formatVersion", BackupCrypto.FORMAT_VERSION)
                 .put("createdAt", System.currentTimeMillis())
-                .put("databaseVersion", 6)
+                .put("databaseVersion", AppDatabase.VERSION)
             zip.putNextEntry(ZipEntry("manifest.json"))
             zip.write(manifest.toString().toByteArray())
             zip.closeEntry()
@@ -191,11 +187,7 @@ object BackupManager {
             val entries = readZip(plain)
             val dbBytes = entries[DB_ENTRY] ?: throw BackupCrypto.CorruptBackupException("Backup has no database")
 
-            AppDatabase.closeForRestore()
-            val dbFile = context.getDatabasePath(AppDatabase.NAME)
-            File(dbFile.path + "-wal").delete()
-            File(dbFile.path + "-shm").delete()
-            dbFile.writeBytes(dbBytes)
+            AppDatabase.replaceDatabaseFiles(context, dbBytes)
 
             for (name in Vault.list(context)) if (name != KEY_FILE) Vault.delete(context, name)
             entries.filterKeys { it.startsWith("vault/") }.forEach { (path, bytes) ->
@@ -204,7 +196,6 @@ object BackupManager {
             // Keep the key so this phone can keep backing up without asking for the password.
             storeKey(context, key.first, key.second, key.third)
             IdentityStore.invalidate()
-            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("restored", true).apply()
         } finally {
             sealed.delete()
             plain.delete()
@@ -269,11 +260,10 @@ object BackupManager {
     }
 }
 
-/** Runs a scheduled backup when signed in and a backup password exists; otherwise does nothing. */
+/** Runs a scheduled backup when a backup password exists; otherwise does nothing. */
 class AutoBackupWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
-        Auth.init(applicationContext)
-        if (Auth.currentUser.value == null || !BackupManager.hasPassword(applicationContext)) return Result.success()
+        if (!BackupManager.hasPassword(applicationContext)) return Result.success()
         return try {
             BackupManager.backUpNow(applicationContext)
             Result.success()

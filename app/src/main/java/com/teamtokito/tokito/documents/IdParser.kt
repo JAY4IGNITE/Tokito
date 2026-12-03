@@ -6,6 +6,8 @@ enum class DocumentKind(val label: String) {
     PAN("PAN card"),
     RATION("Ration card"),
     BIRTH("Birth certificate"),
+    BANK_PASSBOOK("Bank passbook"),
+    ATM_CARD("ATM / Debit card"),
     OTHER("Document")
 }
 
@@ -19,10 +21,15 @@ data class ExtractedFields(
     val address: String = "",
     val aadhaarNumber: String = "",
     val panNumber: String = "",
-    val rationCardNumber: String = ""
+    val rationCardNumber: String = "",
+    val bankName: String = "",
+    val accountNumber: String = "",
+    val ifscCode: String = "",
+    val cardNumber: String = "",
+    val cardExpiry: String = ""
 ) {
     val isEmpty: Boolean
-        get() = listOf(name, dateOfBirth, gender, fatherName, address, aadhaarNumber, panNumber, rationCardNumber).all { it.isBlank() }
+        get() = listOf(name, dateOfBirth, gender, fatherName, address, aadhaarNumber, panNumber, rationCardNumber, accountNumber, cardNumber, cardExpiry).all { it.isBlank() }
 }
 
 /**
@@ -45,6 +52,10 @@ object IdParser {
         "(?i)(?:ration\\s*card\\s*(?:no|number)|r\\.?\\s*c\\.?\\s*no|card\\s*no|fsc\\s*ref(?:erence)?\\s*no)\\.?\\s*[:\\-]?\\s*([A-Z0-9][A-Z0-9/\\-]{5,24})"
     )
     private val PINCODE = Regex("\\b[1-9]\\d{5}\\b")
+    private val IFSC = Regex("\\b[A-Z]{4}0[A-Z0-9]{6}\\b")
+    private val CARD_NUMBER = Regex("\\b(?:4[0-9]{12}(?:[0-9]{3})?|5[1-5][0-9]{14}|6(?:011|5[0-9]{2})[0-9]{12}|\\d{4}[ -]?\\d{4}[ -]?\\d{4}[ -]?\\d{4})\\b")
+    private val ACCOUNT_NUMBER = Regex("(?i)(?:a/c|acc(?:ount)?)\\s*(?:no|number)?[:.\\-\\s]*([0-9]{9,18})")
+    private val EXPIRY = Regex("\\b(0[1-9]|1[0-2])[/\\-]([2-3][0-9])\\b")
     private val NAME_LINE = Regex("^[A-Za-z][A-Za-z .']{2,60}$")
 
     private val NOT_A_NAME = Regex(
@@ -61,11 +72,16 @@ object IdParser {
             DocumentKind.PAN -> parsePan(text, lines)
             DocumentKind.RATION -> parseRation(text, lines)
             DocumentKind.BIRTH -> parseBirth(text, lines)
+            DocumentKind.BANK_PASSBOOK -> parseBankPassbook(text, lines)
+            DocumentKind.ATM_CARD -> parseAtmCard(text, lines)
             DocumentKind.OTHER -> ExtractedFields(
                 kind = DocumentKind.OTHER,
                 aadhaarNumber = findAadhaar(text),
                 panNumber = PAN.find(text)?.value.orEmpty(),
-                dateOfBirth = findDate(text)
+                dateOfBirth = findDate(text),
+                accountNumber = ACCOUNT_NUMBER.find(text)?.groupValues?.get(1).orEmpty(),
+                ifscCode = IFSC.find(text)?.value.orEmpty(),
+                cardNumber = CARD_NUMBER.find(text)?.value.orEmpty()
             )
         }
     }
@@ -76,9 +92,39 @@ object IdParser {
             "permanent account number" in t || "income tax department" in t || (PAN.containsMatchIn(text) && "income tax" in t) -> DocumentKind.PAN
             "ration" in t || "civil supplies" in t || "food security" in t -> DocumentKind.RATION
             "birth certificate" in t || "certificate of birth" in t || "registration of births" in t -> DocumentKind.BIRTH
+            "passbook" in t || "account no" in t || "ifsc" in t || IFSC.containsMatchIn(text) -> DocumentKind.BANK_PASSBOOK
+            "debit card" in t || "credit card" in t || "valid thru" in t || CARD_NUMBER.containsMatchIn(text) -> DocumentKind.ATM_CARD
             "aadhaar" in t || "aadhar" in t || "unique identification" in t || findAadhaar(text).isNotEmpty() -> DocumentKind.AADHAAR
             else -> DocumentKind.OTHER
         }
+    }
+
+    private fun parseBankPassbook(text: String, lines: List<String>): ExtractedFields {
+        val ifsc = IFSC.find(text)?.value.orEmpty()
+        val acc = ACCOUNT_NUMBER.find(text)?.groupValues?.get(1).orEmpty()
+        val bankName = lines.firstOrNull { it.contains("bank", ignoreCase = true) } ?: "Bank Account"
+        val detectedName = lines.firstOrNull { isName(it) }?.let { titleCase(it) }.orEmpty()
+        return ExtractedFields(
+            kind = DocumentKind.BANK_PASSBOOK,
+            bankName = titleCase(bankName),
+            accountNumber = acc,
+            ifscCode = ifsc,
+            name = detectedName
+        )
+    }
+
+    private fun parseAtmCard(text: String, lines: List<String>): ExtractedFields {
+        val card = CARD_NUMBER.find(text)?.value?.replace("-", " ")?.replace("  ", " ").orEmpty()
+        val exp = EXPIRY.find(text)?.value ?: DATE.find(text)?.value.orEmpty()
+        val bankName = lines.firstOrNull { it.contains("bank", ignoreCase = true) } ?: ""
+        val detectedName = lines.firstOrNull { isName(it) }?.let { titleCase(it) }.orEmpty()
+        return ExtractedFields(
+            kind = DocumentKind.ATM_CARD,
+            cardNumber = card,
+            cardExpiry = exp,
+            bankName = titleCase(bankName),
+            name = detectedName
+        )
     }
 
     // ---------------------------------------------------------------- per document
@@ -211,6 +257,26 @@ object IdParser {
     /** PAN shown with the middle hidden, e.g. ABXXXXX34F. */
     fun maskPan(pan: String): String =
         if (pan.length == 10) pan.substring(0, 2) + "XXXXX" + pan.substring(7) else pan
+
+    /** Card number shown with first 12 digits hidden, e.g. •••• •••• •••• 1234. */
+    fun maskCard(card: String): String {
+        val d = card.filter { it.isDigit() }
+        return if (d.length >= 4) "•••• •••• •••• ${d.takeLast(4)}" else card
+    }
+
+    fun maskAccount(account: String): String {
+        val d = account.filter { it.isDigit() }
+        return if (d.length >= 4) "•••• •••• ${d.takeLast(4)}" else account
+    }
+
+    fun formatDob(input: String): String {
+        val digits = input.filter { it.isDigit() }.take(8)
+        return when {
+            digits.length <= 2 -> digits
+            digits.length <= 4 -> "${digits.substring(0, 2)}/${digits.substring(2)}"
+            else -> "${digits.substring(0, 2)}/${digits.substring(2, 4)}/${digits.substring(4)}"
+        }
+    }
 
     private val D = arrayOf(
         intArrayOf(0, 1, 2, 3, 4, 5, 6, 7, 8, 9), intArrayOf(1, 2, 3, 4, 0, 6, 7, 8, 9, 5),

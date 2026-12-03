@@ -1,6 +1,5 @@
 package com.teamtokito.tokito.ui.components
 
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
@@ -188,56 +187,5 @@ fun TokitoAmbient(modifier: Modifier = Modifier, lift: () -> Float = { 0f }) {
             drawTokitoBody(c, r, colors)
             drawTokitoEyes(c, r, expr, colors.onAccent)
         }
-    }
-}
-
-/**
- * A full-strength living face for hero spots (sign-in, unlock, voice).
- * Idle life runs underneath; overrides blend in on springs.
- */
-@Composable
-fun LiveTokitoFace(
-    modifier: Modifier = Modifier,
-    look: Offset? = null,
-    eyesShut: Boolean = false,
-    happy: Boolean = false
-) {
-    val colors = Tokito.colors
-    val reduce = rememberReducedMotion()
-    val clock = rememberTokitoClock(running = !reduce)
-    val lookWeight by animateFloatAsState(if (look != null) 1f else 0f, Motion.standard(), label = "lookWeight")
-    val lookX by animateFloatAsState(look?.x ?: 0f, Motion.standard(), label = "lookX")
-    val lookY by animateFloatAsState(look?.y ?: 0f, Motion.standard(), label = "lookY")
-    val shut by animateFloatAsState(if (eyesShut) 1f else 0f, Motion.snappy(), label = "shut")
-    val smile by animateFloatAsState(if (happy) 1f else 0f, Motion.standard(), label = "smile")
-
-    Canvas(
-        modifier.graphicsLayer {
-            val t = clock.floatValue
-            val r = size.minDimension / 2f
-            val (breathX, breathY) = idleBreathScale(t)
-            val baseExpr = idleExpression(t)
-            val currentLookX = baseExpr.lookX + (lookX - baseExpr.lookX) * lookWeight
-
-            translationY = idleBob(t) * r * 0.75f
-            rotationZ = idleTilt(t, currentLookX) * 0.7f
-            scaleX = if (reduce) 1f else breathX
-            scaleY = if (reduce) 1f else breathY
-        }
-    ) {
-        val r = size.minDimension / 2f * 0.94f
-        val c = Offset(size.width / 2f, size.height / 2f)
-        val idle = idleExpression(clock.floatValue)
-        drawTokitoBody(c, r, colors)
-        drawTokitoEyes(
-            c, r,
-            FaceExpression(
-                eyeOpen = idle.eyeOpen * (1f - 0.94f * shut),
-                lookX = idle.lookX + (lookX - idle.lookX) * lookWeight,
-                lookY = idle.lookY + (lookY - idle.lookY) * lookWeight,
-                squint = maxOf(idle.squint * (1f - lookWeight), smile)
-            ),
-            colors.onAccent
-        )
     }
 }

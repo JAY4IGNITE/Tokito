@@ -61,22 +61,42 @@ class TokitoAccessibilityService : AccessibilityService() {
      * Tokito itself. We therefore wait up to [SWITCH_WAIT_MS] for the user to switch to the app
      * they want to type in, then inject the text there. Never types into Tokito's own window.
      */
-    fun typeTextGlobal(text: String, executeSend: Boolean = false) {
+    /**
+     * Injects text into the foreground application. If [targetPackage] is provided, only types
+     * into that specific application. If null, ignores sensitive system packages.
+     * [executeSend] is only honored when a specific [targetPackage] is specified for safety.
+     */
+    fun typeTextGlobal(text: String, targetPackage: String? = null, executeSend: Boolean = false) {
         serviceScope.launch {
             var root: AccessibilityNodeInfo? = null
             var waited = 0L
+            val sensitivePackages = setOf(
+                "com.android.systemui",
+                "com.android.settings",
+                "com.android.dialer",
+                "com.google.android.dialer",
+                packageName
+            )
             while (waited <= SWITCH_WAIT_MS) {
                 val candidate = rootInActiveWindow
-                if (candidate != null && candidate.packageName != null && candidate.packageName != packageName) {
-                    root = candidate
-                    break
+                val pkg = candidate?.packageName?.toString()
+                if (candidate != null && pkg != null) {
+                    if (targetPackage != null) {
+                        if (pkg == targetPackage) {
+                            root = candidate
+                            break
+                        }
+                    } else if (!sensitivePackages.contains(pkg)) {
+                        root = candidate
+                        break
+                    }
                 }
                 delay(POLL_MS)
                 waited += POLL_MS
             }
 
             if (root == null) {
-                Log.w(TAG, "No foreign app came to the foreground within ${SWITCH_WAIT_MS}ms; not typing.")
+                Log.w(TAG, "No matching app came to the foreground within ${SWITCH_WAIT_MS}ms; not typing.")
                 toast("Tokito: switch to the app you want to type in, then try again.")
                 return@launch
             }
@@ -97,12 +117,13 @@ class TokitoAccessibilityService : AccessibilityService() {
             val ok = editableNode.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, arguments)
             Log.d(TAG, "Injected text into ${root.packageName}: ok=$ok")
 
-            if (ok && executeSend) {
+            // Only allow blind clicking of send button if a targetPackage was explicitly bounded
+            if (ok && executeSend && targetPackage != null) {
                 delay(500) // Small delay to let the UI update
                 val sendButton = findSendButton(rootInActiveWindow ?: root)
                 if (sendButton != null) {
                     sendButton.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-                    Log.d(TAG, "Clicked send button")
+                    Log.d(TAG, "Clicked send button for $targetPackage")
                 }
             }
         }
@@ -116,7 +137,7 @@ class TokitoAccessibilityService : AccessibilityService() {
         }
     }
 
-    private fun findFirstEditableNode(node: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
+    internal fun findFirstEditableNode(node: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
         if (node == null) return null
         if (node.isEditable) return node
 

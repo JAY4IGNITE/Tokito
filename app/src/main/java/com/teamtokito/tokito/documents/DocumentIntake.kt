@@ -13,8 +13,6 @@ import android.util.Log
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
-import com.teamtokito.tokito.cactus.CactusEngine
-import com.teamtokito.tokito.cactus.MirageVLM
 import com.teamtokito.tokito.db.entities.PersonalDocument
 import com.teamtokito.tokito.security.Vault
 import kotlinx.coroutines.Dispatchers
@@ -68,11 +66,7 @@ object DocumentIntake {
                 stored.compress(Bitmap.CompressFormat.JPEG, 88, out)
                 out.toByteArray()
             }
-            val fields = if (CactusEngine.isMirageAvailable(context)) {
-                MirageVLM.extractDocumentFields(context, stored) ?: IdParser.parse(text.toString())
-            } else {
-                IdParser.parse(text.toString())
-            }
+            val fields = IdParser.parse(text.toString())
             IntakeResult.Ready(DocumentDraft(bytes, "image/jpeg", bitmaps.size, fields))
         } catch (e: Exception) {
             Log.w(TAG, "Image intake failed: ${e.message}")
@@ -173,14 +167,18 @@ object DocumentIntake {
         .put("kind", f.kind.name).put("name", f.name).put("dateOfBirth", f.dateOfBirth)
         .put("gender", f.gender).put("fatherName", f.fatherName).put("address", f.address)
         .put("aadhaarNumber", f.aadhaarNumber).put("panNumber", f.panNumber)
-        .put("rationCardNumber", f.rationCardNumber)
+        .put("rationCardNumber", f.rationCardNumber).put("bankName", f.bankName)
+        .put("accountNumber", f.accountNumber).put("ifscCode", f.ifscCode)
+        .put("cardNumber", f.cardNumber).put("cardExpiry", f.cardExpiry)
 
     fun fieldsFromJson(o: JSONObject) = ExtractedFields(
         kind = runCatching { DocumentKind.valueOf(o.optString("kind")) }.getOrDefault(DocumentKind.OTHER),
         name = o.optString("name"), dateOfBirth = o.optString("dateOfBirth"), gender = o.optString("gender"),
         fatherName = o.optString("fatherName"), address = o.optString("address"),
         aadhaarNumber = o.optString("aadhaarNumber"), panNumber = o.optString("panNumber"),
-        rationCardNumber = o.optString("rationCardNumber")
+        rationCardNumber = o.optString("rationCardNumber"), bankName = o.optString("bankName"),
+        accountNumber = o.optString("accountNumber"), ifscCode = o.optString("ifscCode"),
+        cardNumber = o.optString("cardNumber"), cardExpiry = o.optString("cardExpiry")
     )
 
     // ---------------------------------------------------------------- helpers

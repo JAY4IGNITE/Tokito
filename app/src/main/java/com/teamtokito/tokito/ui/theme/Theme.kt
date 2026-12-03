@@ -57,12 +57,8 @@ val TokitoShapes = Shapes(
     small = RoundedCornerShape(10.dp),
     medium = RoundedCornerShape(14.dp), // Buttons 50px tall with 14px radius
     large = RoundedCornerShape(16.dp),  // Grouped lists 16px radius
-    extraLarge = RoundedCornerShape(20.dp) // Cards 20px radius
+    extraLarge = RoundedCornerShape(20.dp)
 )
-
-val CardShape = RoundedCornerShape(20.dp)
-val GroupedListShape = RoundedCornerShape(16.dp)
-val ButtonShape = RoundedCornerShape(14.dp)
 
 @Composable
 fun TokitoTheme(

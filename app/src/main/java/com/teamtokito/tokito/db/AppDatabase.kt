@@ -13,13 +13,9 @@ import com.teamtokito.tokito.db.entities.*
     entities = [
         CapturedEvent::class,
         Task::class,
-        Deadline::class,
         Reminder::class,
-        Commitment::class,
-        CalendarEvent::class,
         NotificationEntity::class,
         Memory::class,
-        Person::class,
         AutomationHistory::class,
         ChatHistoryEntity::class,
         UserProfile::class,
@@ -34,12 +30,11 @@ abstract class AppDatabase : RoomDatabase() {
     // Legacy DAO (kept for backward compatibility)
     abstract fun eventDao(): CapturedEventDao
 
-    // Everything else Tokito stores: tasks, memory, captured notifications, people, the action
+    // Everything else Tokito stores: tasks, memory, captured notifications, the action
     // log, chat, the profile, reminders and ID documents
     abstract fun taskDao(): TaskDao
     abstract fun memoryDao(): MemoryDao
     abstract fun notificationDao(): NotificationDao
-    abstract fun personDao(): PersonDao
     abstract fun automationHistoryDao(): AutomationHistoryDao
     abstract fun chatHistoryDao(): ChatHistoryDao
     abstract fun userProfileDao(): UserProfileDao
@@ -48,6 +43,7 @@ abstract class AppDatabase : RoomDatabase() {
 
     companion object {
         const val NAME = "tokito_database"
+        const val VERSION = 6
 
         @Volatile
         private var INSTANCE: AppDatabase? = null
@@ -70,6 +66,21 @@ abstract class AppDatabase : RoomDatabase() {
                 INSTANCE?.close()
                 INSTANCE = null
             }
+        }
+
+        /** Folds the write-ahead log into the main file so one file is the whole database. */
+        fun checkpointWal(context: Context): java.io.File {
+            val db = getDatabase(context)
+            db.openHelper.writableDatabase.query("PRAGMA wal_checkpoint(FULL)").use { it.moveToFirst() }
+            return context.getDatabasePath(NAME)
+        }
+
+        fun replaceDatabaseFiles(context: Context, dbBytes: ByteArray) {
+            closeForRestore()
+            val dbFile = context.getDatabasePath(NAME)
+            java.io.File(dbFile.path + "-wal").delete()
+            java.io.File(dbFile.path + "-shm").delete()
+            dbFile.writeBytes(dbBytes)
         }
 
         fun getDatabase(context: Context): AppDatabase {

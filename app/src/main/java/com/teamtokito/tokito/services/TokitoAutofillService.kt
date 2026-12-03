@@ -122,7 +122,7 @@ class TokitoAutofillService : AutofillService() {
                 .putStringArrayListExtra(AutofillUnlockActivity.EXTRA_KEYS, ArrayList(fields.values))
             val sender = PendingIntent.getActivity(
                 this, fields.hashCode(), intent,
-                PendingIntent.FLAG_CANCEL_CURRENT or PendingIntent.FLAG_MUTABLE
+                PendingIntent.FLAG_CANCEL_CURRENT or PendingIntent.FLAG_IMMUTABLE
             ).intentSender
             @Suppress("DEPRECATION") // the Presentations overload needs API 33; minSdk is 26
             val dataset = Dataset.Builder(presentation).apply {

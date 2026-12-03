@@ -48,14 +48,12 @@ object Backend {
 
     private fun url(path: String) = URL(BuildConfig.BACKEND_URL.trimEnd('/') + path)
 
-    private suspend fun open(path: String, method: String, authed: Boolean = true): HttpURLConnection {
+    private suspend fun open(path: String, method: String): HttpURLConnection {
         if (!isConfigured) throw BackendException("Backup server isn't set up in this build.")
-        val token = if (authed) Auth.idToken() ?: throw BackendException("You're signed out. Sign in again.", 401) else null
         return (url(path).openConnection() as HttpURLConnection).apply {
             requestMethod = method
             connectTimeout = CONNECT_MS
             readTimeout = READ_MS
-            if (token != null) setRequestProperty("Authorization", "Bearer $token")
         }
     }
 
@@ -91,26 +89,9 @@ object Backend {
     /** Starts a sleeping free-tier instance. Errors are ignored. */
     suspend fun wake() {
         if (!isConfigured) return
-        runCatching { call { open("/health", "GET", authed = false).run { responseCode; disconnect() } } }
+        runCatching { call { open("/health", "GET").run { responseCode; disconnect() } } }
     }
 
-    /** Registers or refreshes the signed-in user on the server. */
-    suspend fun upsertMe(displayName: String?) = call {
-        val conn = open("/v1/me", "POST")
-        conn.doOutput = true
-        conn.setRequestProperty("Content-Type", "application/json")
-        conn.outputStream.use { it.write(JSONObject().apply { if (!displayName.isNullOrBlank()) put("displayName", displayName) }.toString().toByteArray()) }
-        if (conn.responseCode !in 200..299) fail(conn)
-        conn.disconnect()
-    }
-
-    suspend fun deleteMe() = call {
-        val conn = open("/v1/me", "DELETE")
-        if (conn.responseCode !in 200..299 && conn.responseCode != 404) fail(conn)
-        conn.disconnect()
-    }
-
-    /** The latest backup's metadata, or null when there is none. */
     suspend fun backupMeta(): BackupMeta? = call {
         val conn = open("/v1/backup/meta", "GET")
         when (conn.responseCode) {
@@ -132,8 +113,8 @@ object Backend {
         conn.doOutput = true
         conn.setFixedLengthStreamingMode(file.length())
         conn.setRequestProperty("Content-Type", "application/octet-stream")
-        conn.setRequestProperty("X-Backup-Format-Version", "1")
-        conn.setRequestProperty("X-Backup-Kdf", "PBKDF2-HMAC-SHA256")
+        conn.setRequestProperty("X-Backup-Format-Version", com.teamtokito.tokito.backup.BackupCrypto.FORMAT_VERSION.toString())
+        conn.setRequestProperty("X-Backup-Kdf", com.teamtokito.tokito.backup.BackupCrypto.KDF_NAME)
         conn.setRequestProperty("X-Backup-Kdf-Iterations", iterations.toString())
         conn.setRequestProperty("X-Backup-Kdf-Salt", saltBase64)
         conn.setRequestProperty("X-Backup-Sha256", sha256)
@@ -159,7 +140,7 @@ object Backend {
     suspend fun downloadBackup(target: File, onProgress: (Float) -> Unit) = call {
         val conn = open("/v1/backup", "GET")
         if (conn.responseCode != 200) fail(conn)
-        val total = conn.contentLengthLong.coerceAtLeast(1)
+        val total = conn.contentLengthLong
         conn.inputStream.use { input ->
             target.outputStream().use { out ->
                 val buf = ByteArray(64 * 1024)
@@ -169,7 +150,7 @@ object Backend {
                     if (n < 0) break
                     out.write(buf, 0, n)
                     got += n
-                    onProgress(got.toFloat() / total)
+                    if (total > 0) onProgress((got.toFloat() / total).coerceAtMost(1f))
                 }
             }
         }

@@ -32,6 +32,15 @@ object LinkScanner {
         val reasons: List<String>
     )
 
+    fun isHttpUrl(url: String): Boolean {
+        val trimmed = url.trim()
+        return trimmed.startsWith("http://", ignoreCase = true) ||
+            trimmed.startsWith("https://", ignoreCase = true)
+    }
+
+    fun normalizeHost(host: String): String =
+        host.lowercase(Locale.ROOT).removePrefix("www.")
+
     /** Well-known domains that get a fast-path SAFE verdict (unless a hard red flag fires). */
     private val trustedDomains = setOf(
         "google.com", "google.co.in", "youtube.com", "whatsapp.com", "wa.me", "web.whatsapp.com",
@@ -103,7 +112,7 @@ object LinkScanner {
             return LinkVerdict(trimmed, "", 40, RiskLevel.CAUTION, listOf("The link is malformed or hides its real destination"))
         }
 
-        val host = uri.host.lowercase(Locale.ROOT).removePrefix("www.")
+        val host = normalizeHost(uri.host)
         val registrable = registrableDomain(host)
         val fullUrlLower = trimmed.lowercase(Locale.ROOT)
 

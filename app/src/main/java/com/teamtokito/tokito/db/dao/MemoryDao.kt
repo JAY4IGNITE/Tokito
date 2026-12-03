@@ -9,14 +9,8 @@ interface MemoryDao {
     @Query("SELECT * FROM memories ORDER BY updatedAt DESC")
     fun getAllMemories(): Flow<List<Memory>>
 
-    @Query("SELECT * FROM memories WHERE category = :category ORDER BY updatedAt DESC")
-    fun getMemoriesByCategory(category: String): Flow<List<Memory>>
-
     @Query("SELECT * FROM memories WHERE `key` LIKE '%' || :query || '%' OR value LIKE '%' || :query || '%' ORDER BY updatedAt DESC")
     fun searchMemories(query: String): Flow<List<Memory>>
-
-    @Query("SELECT * FROM memories WHERE id = :id")
-    suspend fun getMemoryById(id: Int): Memory?
 
     @Query("SELECT * FROM memories WHERE `key` = :key AND category = :category LIMIT 1")
     suspend fun findMemory(key: String, category: String): Memory?
@@ -29,12 +23,6 @@ interface MemoryDao {
 
     @Delete
     suspend fun deleteMemory(memory: Memory)
-
-    @Query("DELETE FROM memories WHERE id = :id")
-    suspend fun deleteMemoryById(id: Int)
-
-    @Query("SELECT COUNT(*) FROM memories")
-    suspend fun getMemoryCount(): Int
 
     @Query("DELETE FROM memories")
     suspend fun deleteAllMemories()

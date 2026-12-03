@@ -11,9 +11,6 @@ interface CapturedEventDao {
     @Query("SELECT * FROM events ORDER BY timestamp DESC")
     fun getAllEvents(): Flow<List<CapturedEvent>>
 
-    @Query("SELECT * FROM events WHERE rawText LIKE '%' || :query || '%' OR extractedWhat LIKE '%' || :query || '%' ORDER BY timestamp DESC")
-    fun searchEvents(query: String): Flow<List<CapturedEvent>>
-
     @Insert
     suspend fun insertEvent(event: CapturedEvent): Long
 

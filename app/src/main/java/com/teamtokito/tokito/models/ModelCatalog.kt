@@ -7,8 +7,6 @@ enum class ModelCategory(val displayName: String) {
     GENERAL("General Assistant"),
     CODING("Code & Engineering"),
     SCIENCE("Science & Math"),
-    HEALTH("Medical & Health"),
-    FINANCE("Finance & Legal"),
     SECURITY("Cyber Sentinel & Guard"),
     BUILT_IN("Built-in Micro Models")
 }
@@ -256,12 +254,16 @@ object ModelCatalog {
     fun getModelFile(context: Context, id: String): File =
         resolveModelFile(getModelDir(context), id)
 
-    fun isInstalled(context: Context, id: String): Boolean {
+    fun isInstalledInDir(dir: File, id: String): Boolean {
         if (id == ID_RULE_BASED || id == ID_LAYA) return true
-        val localFile = getModelFile(context, id)
+        val localFile = resolveModelFile(dir, id)
         val expectedSize = getModelById(id)?.sizeBytes ?: 50_000_000L
         val minThreshold = if (expectedSize > 0L) (expectedSize * 0.7).toLong() else 10_000_000L
-        if (localFile.exists() && localFile.length() >= minThreshold) return true
+        return localFile.exists() && localFile.length() >= minThreshold
+    }
+
+    fun isInstalled(context: Context, id: String): Boolean {
+        if (isInstalledInDir(getModelDir(context), id)) return true
         // Legacy fallback: check if gemma was pushed via adb
         if (id == ID_GEMMA_1_1 || id == ID_GEMMA_2B) {
             val legacy = File(LEGACY_PATH)
@@ -270,15 +272,17 @@ object ModelCatalog {
         return false
     }
 
+    fun isLlmModel(model: ModelItem): Boolean =
+        !model.isRuleBased && model.id != ID_MIRAGE_VLM && model.id != ID_WHISTLE_STT
+
     fun getActiveModelId(context: Context): String {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val saved = prefs.getString(KEY_ACTIVE, null)
         if (!saved.isNullOrBlank() && isInstalled(context, saved)) {
             return saved
         }
-        // Auto-detect installed models
         for (m in models) {
-            if (!m.isRuleBased && isInstalled(context, m.id)) {
+            if (isLlmModel(m) && isInstalled(context, m.id)) {
                 return m.id
             }
         }
@@ -296,7 +300,7 @@ object ModelCatalog {
         val activeId = getActiveModelId(context)
         if (activeId == ID_RULE_BASED || activeId == ID_LAYA) return null
         val localFile = getModelFile(context, activeId)
-        if (localFile.exists() && localFile.length() > 50_000_000L) {
+        if (isInstalled(context, activeId) && localFile.exists()) {
             return localFile.absolutePath
         }
         val legacy = File(LEGACY_PATH)

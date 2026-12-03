@@ -1,7 +1,6 @@
 package com.teamtokito.tokito
 
 import com.teamtokito.tokito.vision.VisualContextExtractor
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -11,8 +10,7 @@ class VisualContextExtractorTest {
     fun testEmptyTextFallback() {
         val response = VisualContextExtractor.synthesizeVisualResponse(
             query = "What is this?",
-            extractedText = "",
-            hasLlm = false
+            extractedText = ""
         )
         assertTrue(response.contains("couldn't detect", ignoreCase = true) || response.contains("no clear text", ignoreCase = true))
     }
@@ -28,8 +26,7 @@ class VisualContextExtractorTest {
 
         val response = VisualContextExtractor.synthesizeVisualResponse(
             query = "When does this expire?",
-            extractedText = sampleOcr,
-            hasLlm = false
+            extractedText = sampleOcr
         )
         assertTrue(response.contains("25/12/2026"))
         assertTrue(response.contains("expire", ignoreCase = true) || response.contains("expiry", ignoreCase = true))
@@ -47,8 +44,7 @@ class VisualContextExtractorTest {
 
         val response = VisualContextExtractor.synthesizeVisualResponse(
             query = "What is the total amount?",
-            extractedText = receiptOcr,
-            hasLlm = false
+            extractedText = receiptOcr
         )
         assertTrue(response.contains("400"))
     }
@@ -64,8 +60,7 @@ class VisualContextExtractorTest {
 
         val response = VisualContextExtractor.synthesizeVisualResponse(
             query = "What does this document say?",
-            extractedText = cardOcr,
-            hasLlm = false
+            extractedText = cardOcr
         )
         assertTrue(response.contains("Rajesh Kumar") || response.contains("Aadhaar", ignoreCase = true))
     }

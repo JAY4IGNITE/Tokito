@@ -39,7 +39,7 @@ object VisualContextExtractor {
      * Synthesizes a crisp, natural spoken response from extracted visual text based on user query.
      * Functions both as a zero-download fast path and when no offline LLM is installed.
      */
-    fun synthesizeVisualResponse(query: String, extractedText: String, hasLlm: Boolean = false): String {
+    fun synthesizeVisualResponse(query: String, extractedText: String): String {
         val cleanText = extractedText.trim()
         if (cleanText.isEmpty()) {
             return "I couldn't detect any clear text or identifiable objects in the camera view. Try adjusting your angle, lighting, or moving a little closer."
