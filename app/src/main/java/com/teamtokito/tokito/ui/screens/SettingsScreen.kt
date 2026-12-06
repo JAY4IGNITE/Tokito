@@ -706,7 +706,7 @@ private fun VoiceSelectionSheet(
                         IconButton(
                             onClick = {
                                 if (isPreviewing) {
-                                    ttsEngine?.stop()
+                                    ttsEngine.stop()
                                     previewingVoiceId = null
                                 } else {
                                     previewingVoiceId = voice.id

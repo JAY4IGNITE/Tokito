@@ -21,9 +21,9 @@ import androidx.compose.ui.graphics.luminance
 val SapphirePrimaryLight = Color(0xFF1D5CE5)
 val SapphireDeepLight = Color(0xFF1442B0)
 val SapphireTextLight = Color(0xFF1749BF)
-val SapphirePrimaryDark = Color(0xFF5E9BFF)
-val SapphireFillDark = Color(0xFF2F7CF6)
-val SapphireDeepDark = Color(0xFF1E5FD9)
+val SapphirePrimaryDark = Color(0xFF4B89EB)
+val SapphireFillDark = Color(0xFF1E56D9)
+val SapphireDeepDark = Color(0xFF133A9E)
 
 // Optional Ruby Crimson constants
 val RubyPrimaryLight = Color(0xFFD93B4E)
@@ -33,14 +33,10 @@ val RubyPrimaryDark = Color(0xFFEF5D6E)
 val RubyFillDark = Color(0xFFE0485A)
 val RubyDeepDark = Color(0xFFB83242)
 
-// Legacy compatibility constants (used only by Splash/Amber preset)
-val BrandYellow = Color(0xFFD93B4E)
-val DeepGold = Color(0xFFA82434)
-val DarkGold = Color(0xFF8C1D2B)
+// Splash & dynamic foreground contrast constants
 val Ink = Color(0xFF0A0B10)
 val GradientStart = Color(0xFFF2707E)
 val GradientMid = Color(0xFFD93B4E)
-val GradientEnd = Color(0xFFA82434)
 
 @Immutable
 data class TokitoColors(
@@ -113,36 +109,36 @@ val LightTokitoColors = TokitoColors(
 
 val DarkTokitoColors = TokitoColors(
     isDark = true,
-    background = Color(0xFF07090D),
-    surface = Color(0xFF10141C),
-    surfaceRaised = Color(0xFF181E2B),
-    cardTranslucent = Color(0xCC131822),
-    cardBorder = Color(0x26FFFFFF),
-    fill = Color(0x21F4F5F7),
-    separator = Color(0xFF202634),
-    textHigh = Color(0xFFF4F6FA),
-    textMid = Color(0xFF9EA7B8),
-    textLow = Color(0xFF677082),
+    background = Color(0xFF04060A),
+    surface = Color(0xFF090D15),
+    surfaceRaised = Color(0xFF101622),
+    cardTranslucent = Color(0xDF0A0E17),
+    cardBorder = Color(0x22FFFFFF),
+    fill = Color(0x1EF4F5F7),
+    separator = Color(0xFF181F2C),
+    textHigh = Color(0xFFF1F4F9),
+    textMid = Color(0xFF949EB0),
+    textLow = Color(0xFF5F687A),
     accent = SapphirePrimaryDark,
     accentFill = SapphireFillDark,
     accentDeep = SapphireDeepDark,
     accentText = SapphirePrimaryDark,
     onAccent = Color.White,
-    accentTint = Color(0xFF13233D),
-    accentWash = Color(0xFF192F52),
-    success = Color(0xFF30D158),
-    warning = Color(0xFFF59E0B),
-    danger = Color(0xFFFF453A),
+    accentTint = Color(0xFF0D182C),
+    accentWash = Color(0xFF122342),
+    success = Color(0xFF28B94E),
+    warning = Color(0xFFD98706),
+    danger = Color(0xFFE53E35),
     info = SapphirePrimaryDark,
-    purple = SapphirePrimaryDark,
-    glassTint = Color(0xCC141923),
-    glassFallback = Color(0xF5121620),
-    glassTextMid = Color(0xFFB6C0D0),
-    specular = Color(0x44FFFFFF),
-    ambientPrimary = Color(0x242F7CF6),
-    ambientSecondary = Color(0x1A1E293B),
-    shadow = Color(0x66000000),
-    scrim = Color(0x80050608)
+    purple = Color(0xFF4338CA),
+    glassTint = Color(0xDE0A0E18),
+    glassFallback = Color(0xF7090C14),
+    glassTextMid = Color(0xFFAAB4C6),
+    specular = Color(0x3DFFFFFF),
+    ambientPrimary = Color(0x2E1740A8),
+    ambientSecondary = Color(0x282E1E78),
+    shadow = Color(0x80000000),
+    scrim = Color(0x99020306)
 )
 
 fun resolveTokitoColors(

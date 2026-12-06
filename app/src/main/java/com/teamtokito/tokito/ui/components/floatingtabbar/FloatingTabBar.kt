@@ -278,8 +278,8 @@ class FloatingTabBarScrollConnection(
   }
 
   override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-    // If behavior is Never, don't change state
-    if (inlineBehavior == FloatingTabBarInlineBehavior.Never) {
+    // Only respond to real finger drags; ignore programmatic scrolls like Ask auto-scroll.
+    if (source != NestedScrollSource.UserInput || inlineBehavior == FloatingTabBarInlineBehavior.Never) {
       return Offset.Zero
     }
 
@@ -946,7 +946,7 @@ private fun Modifier.animateEnterExitTab(
           }
         }
 
-      this@animateEnterExitTab.renderInSharedTransitionScopeOverlay()
+      this@animateEnterExitTab
         .graphicsLayer(
           compositingStrategy = CompositingStrategy.ModulateAlpha,
           alpha = animatedAlpha,

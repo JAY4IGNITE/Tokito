@@ -1,19 +1,19 @@
 package com.teamtokito.tokito.ui.components
 
 import android.graphics.Bitmap
-import android.os.SystemClock
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.Canvas
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -24,26 +24,30 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CameraAlt
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.Videocam
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -51,7 +55,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -59,12 +62,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -73,40 +78,34 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.teamtokito.tokito.automation.AssistantResponse
 import com.teamtokito.tokito.ui.theme.Tokito
 import kotlinx.coroutines.launch
-import kotlin.math.PI
-import kotlin.math.abs
 import kotlin.math.roundToInt
-import kotlin.math.sin
-
-private val WAVEFORM_BASE_HEIGHTS = floatArrayOf(
-    18f, 32f, 48f, 28f, 56f, 44f, 22f, 52f, 36f, 60f, 24f, 46f, 32f, 42f, 18f
-)
 
 enum class VoiceAssistantState {
     IDLE, LISTENING, THINKING, SPEAKING, RESULT
 }
 
-/**
- * Tokito Voice Overlay.
- * Designed to match the Modern Fluid Flat layout in "06 Voice Overlay Light.svg".
- *
- * Visual hierarchy:
- * 1. Top grab handle (40x4 pill, #8A8A93).
- * 2. Tokito Mascot (diameter 68.2dp) with ambient radial glows (0.14 & 0.22 opacity).
- * 3. State Pill (100x28 capsule, yellow tint #FCF1D0, deep gold #B9860A label).
- * 4. Subhead eyebrow ("Live audio waveform" or smart dispatched model badge).
- * 5. Live Audio Waveform (15 vertical rounded bars, 11dp width, 5.5dp radius, responsive to mic RMS).
- * 6. Live Transcript (large headline in #0B0B0F, with soft blinking caret).
- * 7. AI Response Streaming Card (flat 20px card, mini Tokito avatar, word-by-word reveal).
- * 8. Swipe down to dismiss hint & physics drag dismissal.
- */
+private data class VoiceQuickAction(
+    val label: String,
+    val query: String,
+    val icon: ImageVector
+)
+
+private val VoiceQuickActions = listOf(
+    VoiceQuickAction("Schedule", "what's pending", AppleSymbols.Calendar),
+    VoiceQuickAction("Open WhatsApp", "open whatsapp", AppleSymbols.OpenExternal),
+    VoiceQuickAction("Remind me", "remind me to check my tasks in 10 minutes", AppleSymbols.Alarm),
+    VoiceQuickAction("Flashlight", "turn on the flashlight", AppleSymbols.Bolt)
+)
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun VoiceOverlay(
     state: VoiceAssistantState,
@@ -119,21 +118,25 @@ fun VoiceOverlay(
     isCameraActive: Boolean = false,
     onToggleCamera: () -> Unit = {},
     onFrameProviderReady: (() -> Bitmap?) -> Unit = {},
-    /** Uptime of the latest spoken word, for Tokito's mouth. See TtsEngine.lastWordAt. */
-    lastWordAt: () -> Long = { 0L }
+    onQuickQuery: (String) -> Unit = {}
 ) {
     val visible = state != VoiceAssistantState.IDLE
     BackHandler(enabled = visible, onBack = onDismiss)
 
     val colors = Tokito.colors
+    val context = LocalContext.current
     val haptics = rememberHaptics()
     val scope = rememberCoroutineScope()
     val appear by animateFloatAsState(if (visible) 1f else 0f, Motion.standard(), label = "overlayAppear")
     if (appear <= 0.001f && !visible) return
 
+    var showToolsTray by remember(visible) { mutableStateOf(false) }
+    var isTypingMode by remember(visible) { mutableStateOf(false) }
+    var draftText by remember(visible) { mutableStateOf("") }
+
     // ------------------------------------------------------------------ haptics
-    LaunchedEffect(state) {
-        if (state == VoiceAssistantState.LISTENING) haptics.confirm()
+    LaunchedEffect(visible) {
+        if (visible) haptics.confirm()
     }
     var heardSomething by remember { mutableStateOf(false) }
     LaunchedEffect(state, transcript.isNotBlank()) {
@@ -170,7 +173,6 @@ fun VoiceOverlay(
         modifier = Modifier
             .fillMaxSize()
             .onSizeChanged { heightPx = it.height.toFloat().coerceAtLeast(1f) }
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
             .draggable(
                 orientation = Orientation.Vertical,
                 state = dragState,
@@ -185,254 +187,245 @@ fun VoiceOverlay(
                 }
             )
     ) {
+        // Frosted backdrop veil
         GlassSurface(
             modifier = Modifier.fillMaxSize(),
-            depth = GlassDepth.Thick,
+            depth = GlassDepth.Regular,
             overlay = true,
-            progress = presence
+            progress = presence * 0.72f
         )
 
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer { alpha = presence }
+                .background(
+                    Brush.verticalGradient(
+                        0f to Color(0x6E020307),
+                        0.45f to Color(0xB303040A),
+                        0.78f to Color(0xEB020308),
+                        1f to Color(0xFC010205)
+                    )
+                )
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+                    onDismiss()
+                }
+        )
+
+        // Seamless rounded-corner wavy perimeter ambient glow (gentle autonomous motion, zero speech/text tracking)
+        GeminiWavyEdgeCanvas(
+            state = state,
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer { alpha = presence }
+        )
+
+        // Foreground anchored layout above the bottom Gemini pill
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .offset { IntOffset(0, (drag.value.coerceAtLeast(0f) + (1f - appear) * 48.dp.toPx()).roundToInt()) }
+                .offset { IntOffset(0, (drag.value.coerceAtLeast(0f) + (1f - appear) * 38.dp.toPx()).roundToInt()) }
                 .graphicsLayer { alpha = presence }
                 .statusBarsPadding()
                 .navigationBarsPadding()
-                .verticalScroll(rememberScrollState()),
+                .imePadding(),
+            verticalArrangement = Arrangement.Bottom,
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Top Grab Handle (40x4 pill, #8A8A93)
-            Box(
+            Column(
                 modifier = Modifier
-                    .padding(top = 10.dp, bottom = 6.dp)
-                    .size(width = 40.dp, height = 4.dp)
-                    .background(color = colors.textLow, shape = RoundedCornerShape(2.dp))
-            )
-
-            // Live Camera Toggle Pill Button
-            Box(
-                modifier = Modifier
-                    .padding(horizontal = 24.dp, vertical = 2.dp)
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(
-                        color = if (isCameraActive) colors.accentFill else colors.cardTranslucent,
-                        shape = RoundedCornerShape(24.dp)
-                    )
-                    .border(
-                        width = 0.5.dp,
-                        color = if (isCameraActive) colors.accent else colors.cardBorder,
-                        shape = RoundedCornerShape(24.dp)
-                    )
-                    .clickable { onToggleCamera() }
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = if (isCameraActive) AppleSymbols.Video else AppleSymbols.Camera,
-                        contentDescription = "Toggle Live Camera",
-                        tint = if (isCameraActive) colors.onAccent else colors.textHigh,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = if (isCameraActive) "Live Camera ON" else "Live Camera",
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = if (isCameraActive) colors.onAccent else colors.textHigh
-                    )
-                }
-            }
-
-            if (isCameraActive) {
-                // Live Camera Viewfinder Card with Hairline Accent Border (24dp glass rounded corners)
-                Spacer(Modifier.height(10.dp))
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp)
-                        .height(210.dp)
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(color = colors.cardTranslucent, shape = RoundedCornerShape(24.dp))
-                        .border(
-                            width = 1.dp,
-                            color = colors.accent.copy(alpha = 0.5f),
-                            shape = RoundedCornerShape(24.dp)
-                        )
-                ) {
-                    LiveCameraPreview(
-                        modifier = Modifier.fillMaxSize(),
-                        onFrameProviderReady = onFrameProviderReady
-                    )
-
-                    // Reticle scan banner at bottom
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .fillMaxWidth()
-                            .background(Color(0xCC050508))
-                            .padding(vertical = 6.dp, horizontal = 12.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "Point at any document or object and ask Tokito",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color(0xFFFCF1D0)
-                        )
-                    }
-                }
-
-                // Compact mascot & status row when camera is on
-                Spacer(Modifier.height(8.dp))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center,
-                    modifier = Modifier.padding(horizontal = 24.dp)
-                ) {
-                    TokitoFace(
-                        expression = FaceExpression(squint = (rmsLevel * 2f).coerceIn(0f, 1f)),
-                        colors = colors,
-                        modifier = Modifier.size(28.dp)
-                    )
-                    Spacer(Modifier.width(10.dp))
-                    Box(
-                        modifier = Modifier
-                            .background(color = colors.accentTint, shape = RoundedCornerShape(12.dp))
-                            .padding(horizontal = 14.dp, vertical = 4.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        val label = when (state) {
-                            VoiceAssistantState.LISTENING -> "Listening..."
-                            VoiceAssistantState.THINKING -> "Analyzing Vision..."
-                            VoiceAssistantState.SPEAKING -> "Speaking"
-                            VoiceAssistantState.RESULT -> if (assistantResponse?.actionSuccess != false) "Done" else "Stopped"
-                            else -> "Live Vision Active"
-                        }
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = colors.accent
-                        )
-                    }
-                }
-            } else {
-                // Mascot Header with ambient dual radial glow
-                VoiceMascotHeader(
-                    state = state,
-                    level = rmsLevel,
-                    succeeded = assistantResponse?.actionSuccess != false,
-                    lastWordAt = lastWordAt,
-                    onClick = onMicClick,
-                    modifier = Modifier
-                        .size(170.dp)
-                        .padding(top = 4.dp)
-                )
-
-                // State Pill: 100x28 capsule, fill #FCF1D0 (light) / #2A2208 (dark)
-                AnimatedContent(
-                    targetState = state,
-                    transitionSpec = { fadeIn(Motion.fade(140)) togetherWith fadeOut(Motion.fade(100)) },
-                    label = "voiceStatePill"
-                ) { s ->
-                    Box(
-                        modifier = Modifier
-                            .padding(top = 6.dp)
-                            .background(color = colors.accentTint, shape = RoundedCornerShape(14.dp))
-                            .padding(horizontal = 20.dp, vertical = 6.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        val label = when (s) {
-                            VoiceAssistantState.LISTENING -> "Listening..."
-                            VoiceAssistantState.THINKING -> "Thinking..."
-                            VoiceAssistantState.SPEAKING -> "Speaking"
-                            VoiceAssistantState.RESULT -> if (assistantResponse?.actionSuccess != false) "Done" else "Stopped"
-                            else -> "Ready"
-                        }
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                            color = colors.accent
-                        )
-                    }
-                }
-            }
-
-            // Subhead / Eyebrow: "Live audio waveform" or dynamic model router badge
-            val eyebrowText = assistantResponse?.routedModelBadge
-                ?: if (isCameraActive) "Mirage VLM · Live Vision" else "Live audio waveform"
-            Text(
-                text = eyebrowText,
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.textLow,
-                modifier = Modifier.padding(top = 8.dp)
-            )
-
-            // Live Audio Waveform (15 vertical rounded bars, 11dp width, 5.5dp radius)
-            LiveAudioWaveform(
-                state = state,
-                level = rmsLevel,
-                lastWordAt = lastWordAt,
-                modifier = Modifier
+                    .weight(1f, fill = false)
                     .fillMaxWidth()
-                    .height(68.dp)
-                    .padding(top = 12.dp)
-            )
-
-            // Transcript text
-            Spacer(Modifier.height(18.dp))
-            if (state == VoiceAssistantState.LISTENING && transcript.isBlank()) {
-                Text(
-                    text = "Try saying: “What's on my schedule today?” or “Open WhatsApp”",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.textLow,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(horizontal = 32.dp)
-                )
-            } else if (transcript.isNotBlank()) {
-                Transcript(
-                    text = transcript,
-                    final = state != VoiceAssistantState.LISTENING,
-                    modifier = Modifier.padding(horizontal = 24.dp)
-                )
-            }
-
-            // AI Response Streaming Card (Translucent 24dp card with specular hairline)
-            val response = assistantResponse
-            if (response != null && state != VoiceAssistantState.LISTENING && state != VoiceAssistantState.THINKING) {
-                Spacer(Modifier.height(18.dp))
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(color = colors.cardTranslucent, shape = RoundedCornerShape(24.dp))
-                        .border(0.5.dp, colors.cardBorder, RoundedCornerShape(24.dp))
-                        .padding(18.dp)
-                ) {
-                    Column {
-                        Row(verticalAlignment = Alignment.Top) {
-                            TokitoFace(
-                                expression = FaceExpression(squint = if (response.actionSuccess) 0.5f else 0f),
-                                colors = colors,
-                                modifier = Modifier.size(24.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.Bottom,
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                if (isCameraActive) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = Space.gutter, vertical = Space.s)
+                            .height(220.dp)
+                            .clip(RoundedCornerShape(26.dp))
+                            .background(Color(0xFF0A0E17))
+                            .border(0.75.dp, VoicePalette.CyanGlow.copy(alpha = 0.5f), RoundedCornerShape(26.dp))
+                    ) {
+                        LiveCameraPreview(
+                            modifier = Modifier.fillMaxSize(),
+                            onFrameProviderReady = onFrameProviderReady
+                        )
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth()
+                                .background(Color(0xCC04060B))
+                                .padding(vertical = 7.dp, horizontal = 14.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "Point at any document or object and ask Tokito",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White
                             )
-                            Spacer(Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                val modelBadge = response.routedModelBadge ?: response.actionLabel
-                                if (modelBadge != null) {
-                                    Text(
-                                        text = modelBadge,
-                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                        color = colors.accentText
-                                    )
-                                    Spacer(Modifier.height(4.dp))
-                                }
-                                WordRevealText(
-                                    text = response.message,
-                                    animate = true,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = colors.textHigh,
-                                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                        }
+                    }
+                }
+
+                if (transcript.isNotBlank()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = Space.gutter, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(20.dp, 20.dp, 6.dp, 20.dp))
+                                .background(VoicePalette.BluePrimary)
+                                .padding(horizontal = 16.dp, vertical = 10.dp)
+                        ) {
+                            Transcript(
+                                text = transcript,
+                                final = state != VoiceAssistantState.LISTENING
+                            )
+                        }
+                    }
+                }
+
+                val response = assistantResponse
+                if (response != null && state != VoiceAssistantState.LISTENING && state != VoiceAssistantState.THINKING) {
+                    val cardShape = RoundedCornerShape(24.dp)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 6.dp)
+                            .clip(cardShape)
+                            .background(Color(0xF0070A12))
+                            .border(
+                                width = 0.75.dp,
+                                brush = Brush.verticalGradient(
+                                    0f to VoicePalette.CyanGlow.copy(alpha = 0.36f),
+                                    0.5f to Color.White.copy(alpha = 0.10f),
+                                    1f to VoicePalette.Violet.copy(alpha = 0.24f)
+                                ),
+                                shape = cardShape
+                            )
+                            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
+                            .padding(18.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(if (response.actionSuccess) VoicePalette.CyanAccent else colors.warning)
+                            )
+                            Text(
+                                text = response.actionLabel ?: response.routedModelBadge ?: "Tokito",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = if (response.actionSuccess) VoicePalette.CyanAccent else colors.warning
+                            )
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        WordRevealText(
+                            text = response.message,
+                            animate = true,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = Color.White,
+                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                        )
+                        Spacer(Modifier.height(14.dp))
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(Space.s),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            val copyInteraction = remember { MutableInteractionSource() }
+                            Row(
+                                modifier = Modifier
+                                    .pressScale(copyInteraction, 0.94f)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFF141A28))
+                                    .border(0.5.dp, Color.White.copy(alpha = 0.12f), CircleShape)
+                                    .clickable(interactionSource = copyInteraction, indication = null) {
+                                        copyToClipboard(context, response.message)
+                                        haptics.tick()
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Icon(Icons.Rounded.ContentCopy, contentDescription = null, tint = Color(0xFFB6C0D0), modifier = Modifier.size(13.dp))
+                                Text("Copy", style = MaterialTheme.typography.labelMedium, color = Color(0xFFB6C0D0))
+                            }
+                            val followUpInteraction = remember { MutableInteractionSource() }
+                            Row(
+                                modifier = Modifier
+                                    .pressScale(followUpInteraction, 0.94f)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFF132244))
+                                    .border(0.5.dp, VoicePalette.BlueBright.copy(alpha = 0.45f), CircleShape)
+                                    .clickable(interactionSource = followUpInteraction, indication = null) {
+                                        haptics.tick()
+                                        isTypingMode = false
+                                        onMicClick()
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Icon(AppleSymbols.Mic, contentDescription = null, tint = VoicePalette.CyanAccent, modifier = Modifier.size(13.dp))
+                                Text("Ask again", style = MaterialTheme.typography.labelMedium, color = VoicePalette.CyanAccent)
+                            }
+                        }
+                    }
+                }
+
+                AnimatedVisibility(
+                    visible = showToolsTray || ((state == VoiceAssistantState.LISTENING || state == VoiceAssistantState.RESULT) && transcript.isBlank() && assistantResponse == null),
+                    enter = fadeIn(Motion.fade(160)) + slideInVertically { it / 3 },
+                    exit = fadeOut(Motion.fade(120)) + slideOutVertically { it / 3 }
+                ) {
+                    FlowRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = Space.gutter, vertical = Space.s),
+                        horizontalArrangement = Arrangement.spacedBy(Space.s, Alignment.CenterHorizontally),
+                        verticalArrangement = Arrangement.spacedBy(Space.s)
+                    ) {
+                        VoiceQuickActions.forEach { action ->
+                            val actionInteraction = remember { MutableInteractionSource() }
+                            Row(
+                                modifier = Modifier
+                                    .pressScale(actionInteraction, 0.94f)
+                                    .clip(CircleShape)
+                                    .background(Color(0xEB070A12))
+                                    .border(0.65.dp, Color.White.copy(alpha = 0.11f), CircleShape)
+                                    .clickable(
+                                        interactionSource = actionInteraction,
+                                        indication = null,
+                                        role = Role.Button
+                                    ) {
+                                        haptics.tick()
+                                        showToolsTray = false
+                                        onQuickQuery(action.query)
+                                    }
+                                    .padding(horizontal = 13.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = action.icon,
+                                    contentDescription = null,
+                                    tint = VoicePalette.CyanAccent,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = action.label,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = Color.White
                                 )
                             }
                         }
@@ -440,209 +433,228 @@ fun VoiceOverlay(
                 }
             }
 
-            Spacer(Modifier.height(24.dp))
-
-            // Action Buttons
-            Row(horizontalArrangement = Arrangement.spacedBy(Space.m)) {
-                if (state == VoiceAssistantState.SPEAKING) {
-                    SecondaryButton(text = "Stop speaking", onClick = onStopSpeech)
-                }
-                SecondaryButton(
-                    text = if (state == VoiceAssistantState.LISTENING || state == VoiceAssistantState.THINKING) "Cancel" else "Done",
-                    onClick = onDismiss
+            // Bottom Floating Gemini Pill Dock: [ +   Ask Tokito   (🎙)   |||| ]
+            val pillShape = RoundedCornerShape(34.dp)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .padding(top = 6.dp, bottom = 18.dp)
+                    .shadow(elevation = 20.dp, shape = pillShape, ambientColor = VoicePalette.BluePrimary.copy(alpha = 0.45f), spotColor = Color.Black)
+                    .clip(pillShape)
+                    .background(Color(0xF505070D))
+                    .border(
+                        width = 0.85.dp,
+                        brush = Brush.horizontalGradient(
+                            0f to VoicePalette.Iris.copy(alpha = 0.48f),
+                            0.35f to Color.White.copy(alpha = 0.10f),
+                            0.7f to VoicePalette.BlueBright.copy(alpha = 0.38f),
+                            1f to VoicePalette.CyanGlow.copy(alpha = 0.46f)
+                        ),
+                        shape = pillShape
+                    )
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
+                    .padding(horizontal = 10.dp, vertical = 8.dp)
+                    .heightIn(min = 48.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                val plusInteraction = remember { MutableInteractionSource() }
+                val plusRotation by animateFloatAsState(
+                    targetValue = if (showToolsTray) 45f else 0f,
+                    animationSpec = Motion.snappy(),
+                    label = "plusRot"
                 )
+                Box(
+                    modifier = Modifier
+                        .size(42.dp)
+                        .pressScale(plusInteraction, 0.9f)
+                        .clip(CircleShape)
+                        .clickable(interactionSource = plusInteraction, indication = null, role = Role.Button) {
+                            haptics.tick()
+                            showToolsTray = !showToolsTray
+                        }
+                        .semantics { contentDescription = if (showToolsTray) "Hide quick actions" else "Show quick actions" },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = AppleSymbols.Plus,
+                        contentDescription = null,
+                        tint = Color.White.copy(alpha = 0.92f),
+                        modifier = Modifier
+                            .size(21.dp)
+                            .graphicsLayer { rotationZ = plusRotation }
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+                            if (!isTypingMode) {
+                                isTypingMode = true
+                            }
+                        }
+                        .padding(horizontal = 4.dp),
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    if (isTypingMode) {
+                        BasicTextField(
+                            value = draftText,
+                            onValueChange = { draftText = it },
+                            singleLine = true,
+                            textStyle = MaterialTheme.typography.bodyLarge.copy(color = Color.White, fontSize = 16.sp),
+                            cursorBrush = SolidColor(VoicePalette.BlueBright),
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                            keyboardActions = KeyboardActions(onSend = {
+                                val trimmed = draftText.trim()
+                                if (trimmed.isNotEmpty()) {
+                                    draftText = ""
+                                    isTypingMode = false
+                                    onQuickQuery(trimmed)
+                                }
+                            }),
+                            decorationBox = { inner ->
+                                if (draftText.isEmpty()) {
+                                    Text("Ask Tokito", style = MaterialTheme.typography.bodyLarge, color = Color(0xFF8E96A8))
+                                }
+                                inner()
+                            }
+                        )
+                    } else {
+                        val centerLabel = when {
+                            state == VoiceAssistantState.THINKING -> "Thinking…"
+                            state == VoiceAssistantState.SPEAKING -> "Speaking…"
+                            state == VoiceAssistantState.RESULT && assistantResponse == null -> "Tap mic to speak"
+                            else -> "Ask Tokito"
+                        }
+                        Text(
+                            text = centerLabel,
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontWeight = FontWeight.Normal,
+                                fontSize = 18.sp
+                            ),
+                            color = Color.White.copy(alpha = if (state == VoiceAssistantState.THINKING) 0.72f else 0.90f)
+                        )
+                    }
+                }
+
+                if (isTypingMode && draftText.isNotBlank()) {
+                    val sendInteraction = remember { MutableInteractionSource() }
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .pressScale(sendInteraction, 0.92f)
+                            .clip(CircleShape)
+                            .background(VoicePalette.BluePrimary)
+                            .clickable(interactionSource = sendInteraction, indication = null, role = Role.Button) {
+                                val trimmed = draftText.trim()
+                                if (trimmed.isNotEmpty()) {
+                                    haptics.press()
+                                    draftText = ""
+                                    isTypingMode = false
+                                    onQuickQuery(trimmed)
+                                }
+                            }
+                            .semantics { contentDescription = "Send" },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = AppleSymbols.ArrowUp,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                } else {
+                    val micInteraction = remember { MutableInteractionSource() }
+                    val isSpeaking = state == VoiceAssistantState.SPEAKING
+                    val micScale by animateFloatAsState(
+                        targetValue = if (state == VoiceAssistantState.LISTENING) 1f + 0.12f * rmsLevel.coerceIn(0f, 1f) else 1f,
+                        animationSpec = spring(dampingRatio = 0.72f, stiffness = 360f),
+                        label = "geminiMicPulse"
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .graphicsLayer {
+                                scaleX = micScale
+                                scaleY = micScale
+                            }
+                            .pressScale(micInteraction, 0.9f)
+                            .clip(CircleShape)
+                            .background(
+                                Brush.radialGradient(
+                                    colors = if (state == VoiceAssistantState.LISTENING || isSpeaking) {
+                                        listOf(VoicePalette.BlueBright, VoicePalette.BluePrimary, Color(0xFF0C2468))
+                                    } else {
+                                        listOf(Color(0xFF1A2234), Color(0xFF111726), Color(0xFF0A0E18))
+                                    }
+                                )
+                            )
+                            .clickable(interactionSource = micInteraction, indication = null, role = Role.Button) {
+                                haptics.press()
+                                isTypingMode = false
+                                if (isSpeaking) onStopSpeech() else onMicClick()
+                            }
+                            .semantics {
+                                contentDescription = when {
+                                    isSpeaking -> "Stop speaking"
+                                    state == VoiceAssistantState.LISTENING -> "Pause listening"
+                                    else -> "Voice input"
+                                }
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (state == VoiceAssistantState.LISTENING || isSpeaking) {
+                            MicOrbAuraRing(
+                                active = true,
+                                level = rmsLevel,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                        Icon(
+                            imageVector = if (isSpeaking) Icons.Rounded.Stop else AppleSymbols.Mic,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+
+                val liveInteraction = remember { MutableInteractionSource() }
+                Box(
+                    modifier = Modifier
+                        .size(42.dp)
+                        .pressScale(liveInteraction, 0.9f)
+                        .clip(CircleShape)
+                        .background(if (isCameraActive) VoicePalette.BluePrimary.copy(alpha = 0.25f) else Color.Transparent)
+                        .clickable(interactionSource = liveInteraction, indication = null, role = Role.Button) {
+                            haptics.tick()
+                            onToggleCamera()
+                        }
+                        .semantics { contentDescription = if (isCameraActive) "Turn off Live Camera" else "Live Camera Vision" },
+                    contentAlignment = Alignment.Center
+                ) {
+                    GeminiLiveBarsGlyph(
+                        state = state,
+                        level = rmsLevel,
+                        activeTint = if (isCameraActive) VoicePalette.CyanAccent else Color(0xFFE2E8F0),
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
             }
-
-            Spacer(Modifier.height(16.dp))
-
-            // Bottom dismiss hint
-            Text(
-                text = "Swipe down to dismiss",
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.textLow,
-                textAlign = TextAlign.Center
-            )
-
-            Spacer(Modifier.height(24.dp))
         }
     }
 }
 
-/**
- * Tokito Mascot Header with dual radial glow rings matching "06 Voice Overlay Light.svg".
- * Outer glow: radius 100, fill #F0B31C opacity 0.14
- * Mid glow: radius 75, fill #F0B31C opacity 0.22
- * Mascot circle: diameter 68.2 (radius 34.1)
- */
-@Composable
-private fun VoiceMascotHeader(
-    state: VoiceAssistantState,
-    level: Float,
-    succeeded: Boolean,
-    lastWordAt: () -> Long,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val colors = Tokito.colors
-    val reduce = rememberReducedMotion()
-    val listening = state == VoiceAssistantState.LISTENING
-    val thinking = state == VoiceAssistantState.THINKING
-    val speaking = state == VoiceAssistantState.SPEAKING
-    val done = state == VoiceAssistantState.RESULT || speaking
-
-    val voice by animateFloatAsState(if (listening) level.coerceIn(0f, 1f) else 0f, Motion.standard(), label = "mascotVoice")
-    val listenW by animateFloatAsState(if (listening) 1f else 0f, Motion.standard(), label = "mascotListen")
-    val thinkW by animateFloatAsState(if (thinking) 1f else 0f, Motion.standard(), label = "mascotThink")
-    val talkW by animateFloatAsState(if (speaking) 1f else 0f, Motion.standard(), label = "mascotTalk")
-    val happy by animateFloatAsState(if (succeeded && done) 1f else 0f, Motion.standard(), label = "mascotHappy")
-    val sorry by animateFloatAsState(if (!succeeded && state == VoiceAssistantState.RESULT) 1f else 0f, Motion.standard(), label = "mascotSorry")
-
-    var speakingSince by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(speaking) { if (speaking) speakingSince = SystemClock.uptimeMillis() }
-
-    val clock = rememberTokitoClock(running = !reduce)
-    val interaction = remember { MutableInteractionSource() }
-
-    Canvas(
-        modifier = modifier
-            .pressScale(interaction, 0.94f)
-            .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = if (listening) "Listening. Tap to start again" else "Tap to speak" }
-    ) {
-        val t = clock.floatValue
-        val c = Offset(size.width / 2f, size.height / 2f)
-        val bodyRadius = 34.1f * density
-
-        // Subtle single atmospheric ring around the mascot
-        val ringRadius = 52f * density * (1f + 0.08f * voice)
-        drawCircle(
-            color = colors.accentFill.copy(alpha = 0.10f * (0.8f + 0.2f * voice)),
-            radius = ringRadius,
-            center = c
-        )
-
-        // ---- Mouth animation for speech
-        val mouth = if (reduce || talkW <= 0.01f) 0f else {
-            val beat = lastWordAt()
-            val open = if (beat > 0L && beat >= speakingSince) {
-                val since = (SystemClock.uptimeMillis() - beat) / 1000f
-                if (since > 0.44f) 0f else abs(sin(since / 0.22f * PI.toFloat())) * (1f - since / 0.6f)
-            } else {
-                abs(sin(t * 9.5f)) * (0.55f + 0.45f * sin(t * 2.3f)).coerceAtLeast(0.15f)
-            }
-            open * talkW
-        }
-
-        // ---- Body: shaded Tokito circle with top-left specular highlight
-        drawTokitoBody(c, bodyRadius, colors)
-
-        // ---- Eyes & Mouth: always Ink #050508 on yellow
-        val idle = if (reduce) FaceExpression() else idleExpression(t)
-        val glance = if (reduce) 0f else 0.7f * sin(t * 2.4f)
-        val idleShare = (1f - listenW - thinkW - sorry).coerceAtLeast(0f)
-
-        drawTokitoEyes(
-            c, bodyRadius,
-            FaceExpression(
-                eyeOpen = idle.eyeOpen * (1f + 0.14f * voice) * (1f - 0.15f * sorry),
-                lookX = idle.lookX * idleShare + glance * thinkW,
-                lookY = idle.lookY * idleShare - 0.3f * listenW - 0.55f * thinkW + 0.45f * sorry,
-                squint = maxOf(happy, 0.2f * mouth)
-            ),
-            colors.onAccent
-        )
-        drawTokitoMouth(c, bodyRadius, mouth, talkW, colors.onAccent)
-    }
-}
-
-/**
- * 15 Vertical Rounded Waveform Bars matching "06 Voice Overlay Light.svg".
- * Width: 11dp, CornerRadius: 5.5dp, Spacing: 10dp between bars.
- * Modulated in real time by voice level and speech beats.
- */
-@Composable
-private fun LiveAudioWaveform(
-    state: VoiceAssistantState,
-    level: Float,
-    lastWordAt: () -> Long,
-    modifier: Modifier = Modifier
-) {
-    val colors = Tokito.colors
-    val reduce = rememberReducedMotion()
-    val listening = state == VoiceAssistantState.LISTENING
-    val speaking = state == VoiceAssistantState.SPEAKING
-    val thinking = state == VoiceAssistantState.THINKING
-
-    val smoothedLevel by animateFloatAsState(
-        targetValue = if (listening) level.coerceIn(0f, 1f) else 0f,
-        animationSpec = Motion.standard(),
-        label = "waveformLevel"
-    )
-
-    val clock = rememberTokitoClock(running = !reduce)
-    var speakingSince by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(speaking) { if (speaking) speakingSince = SystemClock.uptimeMillis() }
-
-    Canvas(modifier = modifier) {
-        val t = clock.floatValue
-        val barWidth = 11f * density
-        val barCorner = 5.5f * density
-        val barGap = 10f * density
-        val totalBars = WAVEFORM_BASE_HEIGHTS.size
-        val totalWidth = totalBars * barWidth + (totalBars - 1) * barGap
-        val startX = (size.width - totalWidth) / 2f
-        val centerY = size.height / 2f
-
-        val speechMod = if (speaking && !reduce) {
-            val beat = lastWordAt()
-            if (beat > 0L && beat >= speakingSince) {
-                val since = (SystemClock.uptimeMillis() - beat) / 1000f
-                if (since > 0.44f) 0.3f else abs(sin(since / 0.22f * PI.toFloat())) * 0.9f
-            } else {
-                abs(sin(t * 8f)) * 0.7f
-            }
-        } else 0f
-
-        for (i in 0 until totalBars) {
-            val baseH = WAVEFORM_BASE_HEIGHTS[i] * density
-            val dynamicH = when {
-                listening -> {
-                    val wave = if (reduce) 0f else 0.25f * sin(t * 9f + i * 0.45f)
-                    (baseH * (0.35f + 0.65f * smoothedLevel + wave)).coerceIn(8f * density, 64f * density)
-                }
-                speaking -> {
-                    val wave = if (reduce) 0f else 0.28f * sin(t * 11f + i * 0.5f)
-                    (baseH * (0.4f + 0.6f * speechMod + wave)).coerceIn(8f * density, 64f * density)
-                }
-                thinking -> {
-                    val wave = if (reduce) 0f else 0.3f * sin(t * 4.5f + i * 0.42f)
-                    (baseH * (0.45f + wave)).coerceIn(8f * density, 52f * density)
-                }
-                else -> {
-                    baseH * 0.35f
-                }
-            }
-
-            val x = startX + i * (barWidth + barGap)
-            val top = centerY - dynamicH / 2f
-            drawRoundRect(
-                color = colors.accentFill.copy(alpha = 0.9f),
-                topLeft = Offset(x, top),
-                size = Size(barWidth, dynamicH),
-                cornerRadius = CornerRadius(barCorner, barCorner)
-            )
-        }
-    }
-}
-
-/** The transcript: partial in secondary text with a soft caret, final in primary text. */
+/** The transcript: partial in secondary text with a soft caret, final in white text. */
 @Composable
 private fun Transcript(
     text: String,
     final: Boolean,
     modifier: Modifier = Modifier
 ) {
-    val colors = Tokito.colors
     val reduce = rememberReducedMotion()
     val caretAlpha = if (final || reduce) {
         if (final) 0f else 0.6f
@@ -650,7 +662,7 @@ private fun Transcript(
         val t = rememberInfiniteTransition(label = "caret")
         t.animateFloat(
             initialValue = 0.15f,
-            targetValue = 0.8f,
+            targetValue = 0.85f,
             animationSpec = infiniteRepeatable(Motion.fade(650), RepeatMode.Reverse),
             label = "caretAlpha"
         ).value
@@ -658,16 +670,13 @@ private fun Transcript(
     val annotated = buildAnnotatedString {
         append(text)
         if (!final) {
-            withStyle(SpanStyle(color = colors.accentFill.copy(alpha = caretAlpha))) { append(" |") }
+            withStyle(SpanStyle(color = Color.White.copy(alpha = caretAlpha))) { append(" |") }
         }
     }
     Text(
         annotated,
-        style = if (text.length > 40) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium,
-        color = if (final) colors.textHigh else colors.textMid,
-        textAlign = TextAlign.Center,
-        modifier = modifier
-            .heightIn(min = 34.dp)
-            .semantics { liveRegion = LiveRegionMode.Polite }
+        style = MaterialTheme.typography.bodyLarge,
+        color = Color.White,
+        modifier = modifier.semantics { liveRegion = LiveRegionMode.Polite }
     )
 }

@@ -171,7 +171,7 @@ fun TodayScreen(
                 key = "did",
                 header = "Recent activity",
                 headerStyle = HeaderStyle.Prominent,
-                headerAction = if (history.size > recent.size) "See all" to onOpenHistory else null
+                headerAction = "See all" to onOpenHistory
             ) {
                 rows(recent, key = { it.id }, separatorInset = Inset.iconInset) { item ->
                     ActionRow(item, colors)
@@ -234,10 +234,10 @@ fun ActionRow(item: AutomationHistory, colors: TokitoColors) {
     InsetRow(
         title = humaniseAction(item.actionType),
         subtitle = listOfNotNull(
-            relativeTime(item.executedAt) + if (item.userConfirmed) " · Confirmed by you" else "",
+            relativeTime(item.executedAt) + if (item.userConfirmed) " · Confirmed" else "",
             actionDetail(item)
-        ).joinToString("\n"),
-        subtitleLines = 3,
+        ).joinToString(" · "),
+        subtitleLines = 2,
         icon = icon,
         iconTint = tint,
         value = label,

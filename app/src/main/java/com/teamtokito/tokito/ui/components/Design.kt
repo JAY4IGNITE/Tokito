@@ -1,5 +1,9 @@
 package com.teamtokito.tokito.ui.components
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.widget.Toast
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
@@ -77,6 +81,13 @@ import com.teamtokito.tokito.ui.theme.Tokito
 import com.teamtokito.tokito.ui.theme.metricNumber
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
+
+/** Copies [text] to the system clipboard and confirms briefly via Toast. */
+fun copyToClipboard(context: Context, text: String, label: String = "Tokito") {
+    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+    cm?.setPrimaryClip(ClipData.newPlainText(label, text))
+    Toast.makeText(context, "Copied to clipboard", Toast.LENGTH_SHORT).show()
+}
 
 /** 4pt spacing scale. */
 object Space {
@@ -174,16 +185,16 @@ fun ShortcutPillTile(
             .background(bg)
             .border(0.75.dp, border, CircleShape)
             .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 14.dp),
+            .padding(horizontal = Space.l),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
             imageVector = icon,
             contentDescription = null,
             tint = if (highlighted) colors.accent else tint,
-            modifier = Modifier.size(19.dp)
+            modifier = Modifier.size(18.dp)
         )
-        Spacer(Modifier.width(10.dp))
+        Spacer(Modifier.width(Space.s))
         Text(
             text = title,
             style = MaterialTheme.typography.labelLarge,
@@ -297,6 +308,7 @@ private fun CapsuleButton(
     enabled: Boolean,
     icon: ImageVector?,
     fill: Boolean,
+    borderColor: Color? = null,
     shape: Shape = RoundedCornerShape(16.dp)
 ) {
     val interaction = remember { MutableInteractionSource() }
@@ -309,11 +321,12 @@ private fun CapsuleButton(
     Row(
         modifier = modifier
             .then(if (fill) Modifier.fillMaxWidth() else Modifier)
-            .height(50.dp)
+            .height(52.dp)
             .pressScale(interaction, pressed = 0.97f)
-            .clickable(interactionSource = interaction, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
             .clip(shape)
             .background(container.copy(alpha = container.alpha * alpha))
+            .then(if (borderColor != null) Modifier.border(0.5.dp, borderColor, shape) else Modifier)
+            .clickable(interactionSource = interaction, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = Space.l),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
@@ -350,7 +363,13 @@ fun SecondaryButton(
     enabled: Boolean = true,
     icon: ImageVector? = null,
     fill: Boolean = false
-) = CapsuleButton(text, onClick, Tokito.colors.accentTint, Tokito.colors.accentText, modifier, enabled, icon, fill)
+) = CapsuleButton(
+    text, onClick,
+    Tokito.colors.accentTint,
+    Tokito.colors.accentText,
+    modifier, enabled, icon, fill,
+    borderColor = Tokito.colors.accent.copy(alpha = if (Tokito.colors.isDark) 0.28f else 0.20f)
+)
 
 @Composable
 fun DangerButton(
@@ -380,7 +399,9 @@ fun LinkButton(
     val pressed by interaction.collectIsPressedAsState()
     Box(
         modifier = modifier
-            .sizeIn(minWidth = 48.dp, minHeight = 40.dp)
+            .sizeIn(minWidth = 48.dp, minHeight = 44.dp)
+            .pressScale(interaction, pressed = 0.95f)
+            .clip(CircleShape)
             .clickable(interactionSource = interaction, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = Space.xs),
         contentAlignment = Alignment.Center
@@ -557,7 +578,7 @@ fun SegmentedTabs(
     modifier: Modifier = Modifier
 ) {
     val colors = Tokito.colors
-    val trackHeight = 42.dp
+    val trackHeight = 44.dp
     val thumbInset = 4.dp
     val thumbShape = RoundedCornerShape(concentricRadius(trackHeight / 2, thumbInset))
     var widthPx by remember { mutableIntStateOf(0) }

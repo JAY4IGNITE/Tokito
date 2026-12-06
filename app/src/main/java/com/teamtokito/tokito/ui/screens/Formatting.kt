@@ -94,8 +94,9 @@ fun actionDetail(item: AutomationHistory): String? {
             val k = clean.substring(0, colon).trim().lowercase()
             val v = clean.substring(colon + 1).trim()
             if (v.isEmpty()) null
+            else if (k == "on") if (v.equals("true", ignoreCase = true)) "Turned on" else "Turned off"
             else if (k in setOf("app", "query", "target", "package", "message", "text")) v
-            else "$k: $v"
+            else "${k.replaceFirstChar { it.uppercase() }}: $v"
         } else {
             clean
         }

@@ -459,6 +459,18 @@ object AppleSymbols {
         }
     }
 
+    /** SF `person` */
+    val Person: ImageVector by lazy {
+        symbol("Person", strokeWidth = 1.85f) {
+            moveTo(15.2f, 8.2f)
+            arcTo(3.2f, 3.2f, 0f, true, true, 8.8f, 8.2f)
+            arcTo(3.2f, 3.2f, 0f, true, true, 15.2f, 8.2f)
+            close()
+            moveTo(5.2f, 19.2f)
+            arcTo(6.8f, 5.2f, 0f, false, true, 18.8f, 19.2f)
+        }
+    }
+
     /** SF `person.text.rectangle` */
     val PersonCard: ImageVector by lazy {
         symbol("PersonCard", strokeWidth = 1.85f) {

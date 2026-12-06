@@ -9,10 +9,16 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Accessibility
 import androidx.compose.material.icons.rounded.GppGood
@@ -32,6 +38,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -96,10 +104,41 @@ fun PermissionsOnboardingScreen(
     val ready = hasMic && hasNotification && hasAccessibility
     LaunchedEffect(ready) { if (ready) onAllPermissionsGranted() }
 
+    val colors = Tokito.colors
+
     LargeTitleScaffold(
         title = "Set up Tokito",
         subtitle = {
             LargeTitleSubtitle("An assistant that runs on your phone. It needs a few things to listen, read what arrives and act for you.")
+        },
+        bottomBar = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(colors.glassFallback.copy(alpha = 0.94f))
+            ) {
+                HorizontalDivider(thickness = 0.5.dp, color = colors.separator)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(horizontal = Space.gutter)
+                        .padding(top = Space.m, bottom = Space.s),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    PrimaryButton(
+                        text = "Continue",
+                        enabled = ready,
+                        onClick = {
+                            refresh()
+                            if (hasMic && hasNotification && hasAccessibility) onAllPermissionsGranted()
+                        }
+                    )
+                    Spacer(Modifier.height(Space.xs))
+                    // Kept for testing, and for anyone who wants to look around first.
+                    LinkButton(text = "Not now", onClick = onAllPermissionsGranted)
+                }
+            }
         }
     ) {
         insetSection(
@@ -141,27 +180,6 @@ fun PermissionsOnboardingScreen(
                 }
             }
         }
-        item(key = "actions") {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .padding(horizontal = Space.gutter)
-                    .padding(top = Space.xxl),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                PrimaryButton(
-                    text = "Continue",
-                    enabled = ready,
-                    onClick = {
-                        refresh()
-                        if (hasMic && hasNotification && hasAccessibility) onAllPermissionsGranted()
-                    }
-                )
-                // Kept for testing, and for anyone who wants to look around first.
-                LinkButton(text = "Not now", onClick = onAllPermissionsGranted)
-            }
-        }
     }
 }
 
@@ -182,15 +200,24 @@ private fun GrantRow(title: String, reason: String?, icon: ImageVector, granted:
         iconTint = if (granted) colors.success else colors.accent,
         onClick = if (granted) null else onAllow,
         trailing = {
-            AnimatedContent(
-                targetState = granted,
-                transitionSpec = { fadeIn(Motion.fade()) togetherWith fadeOut(Motion.fade(120)) },
-                label = "grant"
-            ) { on ->
-                if (on) {
-                    Text("On", style = MaterialTheme.typography.bodyLarge, color = colors.success)
-                } else {
-                    LinkButton(text = "Allow", onClick = onAllow)
+            Box(
+                modifier = Modifier.defaultMinSize(minWidth = 56.dp, minHeight = 40.dp),
+                contentAlignment = Alignment.CenterEnd
+            ) {
+                AnimatedContent(
+                    targetState = granted,
+                    transitionSpec = { fadeIn(Motion.fade()) togetherWith fadeOut(Motion.fade(120)) },
+                    label = "grant"
+                ) { on ->
+                    if (on) {
+                        Text(
+                            "On",
+                            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                            color = colors.success
+                        )
+                    } else {
+                        LinkButton(text = "Allow", onClick = onAllow)
+                    }
                 }
             }
         }

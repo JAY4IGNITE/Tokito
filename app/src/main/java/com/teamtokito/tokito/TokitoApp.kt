@@ -1,6 +1,7 @@
 package com.teamtokito.tokito
 
 import android.app.Application
+import android.content.ComponentCallbacks2
 import android.util.Log
 import com.teamtokito.tokito.db.AppDatabase
 import com.teamtokito.tokito.services.ExtractionEngine
@@ -49,20 +50,27 @@ class TokitoApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        try {
-            val activePath = com.teamtokito.tokito.models.ModelCatalog.getActiveModelPath(this@TokitoApp)
-            val activeId = com.teamtokito.tokito.models.ModelCatalog.getActiveModelId(this@TokitoApp)
-            val activeLabel = com.teamtokito.tokito.models.ModelCatalog.getModelById(activeId)?.name
-            extractionEngine = ExtractionEngine(this@TokitoApp, activePath, activeLabel)
-        } catch (t: Throwable) {
-            Log.e("TokitoApp", "ExtractionEngine initialization failed: ${t.message}", t)
-            extractionEngine = null
+        // Warm DB, model catalog cache, embedders, and active inference engine off the UI thread
+        // so initial activity launch and tab navigation never stall on flash storage.
+        appScope.launch {
+            runCatching {
+                database.openHelper.readableDatabase
+                com.teamtokito.tokito.models.ModelCatalog.warmCache(this@TokitoApp)
+                val activePath = com.teamtokito.tokito.models.ModelCatalog.getActiveModelPath(this@TokitoApp)
+                val activeId = com.teamtokito.tokito.models.ModelCatalog.getActiveModelId(this@TokitoApp)
+                val activeLabel = com.teamtokito.tokito.models.ModelCatalog.getModelById(activeId)?.name
+                extractionEngine = ExtractionEngine(this@TokitoApp, activePath, activeLabel)
+                model2VecEmbedder
+            }.onFailure { t ->
+                Log.e("TokitoApp", "Async backend warmup failed: ${t.message}", t)
+                extractionEngine = null
+            }
         }
     }
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
-        if (level >= TRIM_MEMORY_MODERATE) {
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) {
             appScope.launch {
                 extractionEngine?.unloadModel()
             }

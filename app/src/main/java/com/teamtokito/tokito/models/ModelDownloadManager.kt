@@ -239,6 +239,7 @@ object ModelDownloadManager {
                 }
 
                 currentTmpFile = null
+                ModelCatalog.invalidateCache()
                 _downloadState.value = DownloadState.Completed(model.id)
                 logI(TAG, "Model ${model.id} downloaded successfully to ${targetFile.absolutePath}")
 
@@ -347,6 +348,7 @@ object ModelDownloadManager {
         val file = ModelCatalog.getModelFile(context, modelId)
         val success = deleteModelFile(file)
         com.teamtokito.tokito.services.ExtractionEngine.clearNativeCache(context)
+        ModelCatalog.invalidateCache()
         if (success && ModelCatalog.getActiveModelId(context) == modelId) {
             ModelCatalog.setActiveModelId(context, ModelCatalog.ID_RULE_BASED)
         }
@@ -357,6 +359,7 @@ object ModelDownloadManager {
         val dir = ModelCatalog.getModelDir(context)
         dir.listFiles()?.forEach { it.delete() }
         com.teamtokito.tokito.services.ExtractionEngine.clearNativeCache(context)
+        ModelCatalog.invalidateCache()
         ModelCatalog.setActiveModelId(context, ModelCatalog.ID_RULE_BASED)
         return true
     }

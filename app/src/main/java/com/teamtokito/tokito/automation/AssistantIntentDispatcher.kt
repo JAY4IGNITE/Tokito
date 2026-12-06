@@ -273,7 +273,9 @@ class AssistantIntentDispatcher(
             }
         }
 
-        if (Regex("\\b(flashlight|flash light|torch)\\b").containsMatchIn(lower)) {
+        if (Regex("\\b(flashlight|flash light|torch)\\b").containsMatchIn(lower) ||
+            Regex("\\bflash\\s+(on|off|stop|disable|enable)\\b").containsMatchIn(lower)
+        ) {
             val turnOff = Regex("\\b(off|stop|disable)\\b").containsMatchIn(lower)
             val turnOn = Regex("\\b(on|enable)\\b").containsMatchIn(lower)
             val params = when {
@@ -381,10 +383,10 @@ class AssistantIntentDispatcher(
         // of printing a confusing error.
         Log.w(tag, "No model answer available for: $lower")
         val activeModelId = com.teamtokito.tokito.models.ModelCatalog.getActiveModelId(context)
-        val activeModelName = com.teamtokito.tokito.models.ModelCatalog.getModelById(activeModelId)?.name ?: "Rule-Based Regex"
+        val activeModelName = com.teamtokito.tokito.models.ModelCatalog.getModelById(activeModelId)?.name ?: "Instant Mode"
         val fallback = when {
             activeModelId == com.teamtokito.tokito.models.ModelCatalog.ID_RULE_BASED ->
-                "You're currently in **$activeModelName** mode (<1ms fast actions). To chat with an on-device AI model, tap the model switcher at the top of this screen and select an LLM."
+                "Instant Mode handles quick actions like opening apps, reminders, and flashlight. To chat freely with an offline assistant model, switch modes at the top of this screen."
             memories.isEmpty() && events.isEmpty() ->
                 "I couldn't answer that with $activeModelName. I don't have anything saved about you yet, so ask me to open an app, set a reminder, or save a fact in Memory."
             else ->

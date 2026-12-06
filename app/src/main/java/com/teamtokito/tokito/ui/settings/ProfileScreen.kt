@@ -167,9 +167,6 @@ fun ProfileScreen(onOpenDocument: (Long) -> Unit = {}, onBack: (() -> Unit)? = n
     LaunchedEffect(Unit) { if (!unlocked) unlock() }
 
     if (!unlocked) {
-        if (onBack != null) {
-            androidx.activity.compose.BackHandler(onBack = onBack)
-        }
         LockedPlaceholder(onUnlock = { scope.launch { unlock() } }, onBack = onBack)
         return
     }

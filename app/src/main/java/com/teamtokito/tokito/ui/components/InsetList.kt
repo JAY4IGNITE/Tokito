@@ -185,11 +185,11 @@ private fun SectionHeader(text: String, style: HeaderStyle, action: Pair<String,
             .fillMaxWidth()
             .padding(horizontal = Space.gutter)
             .padding(
-                start = if (style == HeaderStyle.Caption) 8.dp else 4.dp,
-                top = if (style == HeaderStyle.Prominent) Space.xxl else Space.xl,
-                bottom = Space.s
+                start = if (style == HeaderStyle.Caption) 8.dp else 2.dp,
+                top = if (action != null) Space.l else if (style == HeaderStyle.Prominent) Space.xxl else Space.xl,
+                bottom = if (action != null) Space.xs else Space.s
             ),
-        verticalAlignment = Alignment.Bottom
+        verticalAlignment = Alignment.CenterVertically
     ) {
         if (style == HeaderStyle.Prominent) {
             Text(
@@ -207,6 +207,7 @@ private fun SectionHeader(text: String, style: HeaderStyle, action: Pair<String,
             )
         }
         if (action != null) {
+            Spacer(Modifier.width(Space.s))
             LinkButton(text = action.first, onClick = action.second)
         }
     }

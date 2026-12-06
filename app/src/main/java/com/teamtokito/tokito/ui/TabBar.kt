@@ -24,6 +24,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -112,6 +113,11 @@ fun TokitoTabBar(
             FloatingTabBarInlineBehavior.Never
         }
     )
+
+    // Always restore the expanded 3-tab capsule cleanly when switching tabs.
+    LaunchedEffect(selected.route) {
+        scrollConnection.expand()
+    }
 
     val pillShape = RoundedCornerShape(percent = 50)
     val tabBarContentModifier = if (useLiquidGlass) {
