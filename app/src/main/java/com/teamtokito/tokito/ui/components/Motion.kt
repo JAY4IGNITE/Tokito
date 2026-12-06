@@ -42,14 +42,14 @@ object Motion {
         return w * w
     }
 
-    private val StandardK = stiffness(0.35f)
-    private val SnappyK = stiffness(0.22f)
-    private val MomentumK = stiffness(0.30f)
-    private val GentleK = stiffness(0.55f)
+    private val StandardK = stiffness(0.32f)
+    private val SnappyK = stiffness(0.20f)
+    private val MomentumK = stiffness(0.28f)
+    private val GentleK = stiffness(0.50f)
 
-    fun <T> standard(): SpringSpec<T> = spring(dampingRatio = 1f, stiffness = StandardK)
-    fun <T> snappy(): SpringSpec<T> = spring(dampingRatio = 1f, stiffness = SnappyK)
-    fun <T> momentum(): SpringSpec<T> = spring(dampingRatio = 0.8f, stiffness = MomentumK)
+    fun <T> standard(): SpringSpec<T> = spring(dampingRatio = 0.94f, stiffness = StandardK)
+    fun <T> snappy(): SpringSpec<T> = spring(dampingRatio = 0.96f, stiffness = SnappyK)
+    fun <T> momentum(): SpringSpec<T> = spring(dampingRatio = 0.84f, stiffness = MomentumK)
     fun <T> gentle(): SpringSpec<T> = spring(dampingRatio = 1f, stiffness = GentleK)
 
     /** Opacity only. Short in, a touch shorter out, so leaving never lingers. */

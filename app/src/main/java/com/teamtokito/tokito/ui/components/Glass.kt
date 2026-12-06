@@ -1,9 +1,12 @@
 package com.teamtokito.tokito.ui.components
 
+import android.os.Build
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
@@ -20,8 +23,21 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.teamtokito.tokito.ui.components.backdrop.backdrops.LayerBackdrop
+import com.teamtokito.tokito.ui.components.backdrop.backdrops.layerBackdrop
+import com.teamtokito.tokito.ui.components.backdrop.drawBackdrop
+import com.teamtokito.tokito.ui.components.backdrop.effects.blur
+import com.teamtokito.tokito.ui.components.backdrop.effects.colorControls
+import com.teamtokito.tokito.ui.components.backdrop.effects.lens
+import com.teamtokito.tokito.ui.components.backdrop.highlight.Highlight
+import com.teamtokito.tokito.ui.components.backdrop.shadow.Shadow
+import com.teamtokito.tokito.ui.theme.GlassComponent
+import com.teamtokito.tokito.ui.theme.GlassEffectConfig
+import com.teamtokito.tokito.ui.theme.LocalThemeConfig
 import com.teamtokito.tokito.ui.theme.Tokito
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeStyle
@@ -30,64 +46,140 @@ import dev.chrisbanes.haze.hazeEffect
 import dev.chrisbanes.haze.hazeSource
 
 /*
- * Glass: a control-layer material, never a content material.
- *
- * It exists on exactly three surfaces in the app: the navigation bar (once content has scrolled
- * under it), the floating tab bar, and the voice overlay. Content (rows, groups, bubbles, chips)
- * is always opaque. Glass never sits on glass.
- *
- * Each glass surface is: the content behind it blurred (<= 32dp), a translucent tint, a trace of
- * grain (a clean blur reads as plastic), and a 0.5dp specular edge weighted to the top, which is
- * what makes it read as a material catching light instead of a blurred rectangle.
- *
- * When blur is unavailable or unwanted (API < 31, animations removed, high-contrast text) the
- * surface becomes genuinely opaque and gains a shadow to carry the depth the blur carried.
- *
- * The shape of the port follows React Bits' GlassSurface (reactbits.dev), rebuilt on Haze.
+ * Tokito Liquid Glass Engine:
+ * Combines Echo-Music's RenderEffect + AGSL lens refraction / chromatic dispersion / vibrancy
+ * pipeline (API 31+) with Haze fallback and opaque accessibility fallback.
  */
 
-enum class GlassDepth(val blur: Dp) {
-    /** Tab bar, sheets, voice overlay: blur 24dp standard. */
-    Regular(24.dp),
-    Thick(24.dp)
+internal const val LENS_MAX_DP = 48f
+internal const val PLAYER_BLUR_MULTIPLIER = 3.2f
+internal const val MIN_GLASS_RESOLUTION_SCALE = 0.33f
+internal const val FULL_QUALITY_BLUR_DP = 8f
+
+fun glassResolutionScale(blurRadiusDp: Float): Float {
+    val t = (blurRadiusDp / FULL_QUALITY_BLUR_DP).coerceIn(0f, 1f)
+    return 1f - t * (1f - MIN_GLASS_RESOLUTION_SCALE)
 }
 
-/** Where the specular edge is drawn. A full-width bar only has a bottom edge that meets content. */
+fun isGlassSupported(sdkInt: Int = Build.VERSION.SDK_INT): Boolean = sdkInt >= Build.VERSION_CODES.S
+
+fun glassSaturation(vibrancy: Float): Float = 1f + 0.5f * vibrancy.coerceIn(0f, 2f)
+
+enum class GlassDepth(val blur: Dp) {
+    Regular(16.dp),
+    Thick(28.dp)
+}
+
 enum class GlassEdge { Outline, Bottom }
 
-/**
- * The shared backdrop. Screens mark their scrolling content with [glassBackdrop]; every glass
- * surface samples from it. [suspended] turns bar glass off while the voice overlay is up, so no
- * more than two glass surfaces ever composite at once.
- */
 @Stable
-class GlassEnvironment(val state: HazeState) {
+class GlassEnvironment(
+    val state: HazeState,
+    val backdrop: LayerBackdrop
+) {
     var suspended by mutableStateOf(false)
 }
 
 val LocalGlass = staticCompositionLocalOf<GlassEnvironment?> { null }
 
-/** Marks content that glass surfaces may blur. Content only: never put this on a control. */
+/**
+ * Marks scrolling/content layers that floating Liquid Glass controls and headers sample from.
+ */
 fun Modifier.glassBackdrop(): Modifier = composed {
     val env = LocalGlass.current
-    if (env != null) hazeSource(env.state) else this
+    if (env != null) {
+        this.layerBackdrop(env.backdrop).hazeSource(env.state)
+    } else {
+        this
+    }
 }
 
-/**
- * Nested corners share a centre: a control inset [inset] inside a container with corner
- * [outer] gets `outer - inset`. Every nested radius in the app goes through this.
- */
 fun concentricRadius(outer: Dp, inset: Dp): Dp = (outer - inset).coerceAtLeast(0.dp)
 
 /**
- * A glass surface.
- *
- * @param progress how much of the material is present, 0..1. The nav bar drives it from scroll
- * offset and the overlay from its enter/drag progress; blur, tint, grain and edge all scale with
- * it together, so the material arrives rather than fades.
- * @param overlay true for the voice overlay: glass is never suspended for it.
- * @param elevation shadow for floating surfaces. In the opaque fallback every surface gets at
- * least a small shadow in its place.
+ * Echo-Music-inspired Liquid Glass modifier using RenderEffect + AGSL lens refraction & specular rim.
+ * Falls back cleanly when API < 31, reduced transparency is enabled, or [LocalGlass] is absent.
+ */
+@Composable
+fun Modifier.liquidGlass(
+    config: GlassEffectConfig = LocalThemeConfig.current.glass,
+    shape: CornerBasedShape = RoundedCornerShape(24.dp),
+    applyEdgeEffects: Boolean = true,
+    blurRadiusDp: Float = config.blurRadius,
+    progress: Float = 1f,
+    overlay: Boolean = false
+): Modifier {
+    val env = LocalGlass.current ?: return this
+    val colors = Tokito.colors
+    val reduced = rememberReducedTransparency()
+    val p = progress.coerceIn(0f, 1f)
+    if (p <= 0f) return this
+
+    val canUseBackdrop = isGlassSupported() && !reduced && config.globalEnabled && (overlay || !env.suspended)
+    if (!canUseBackdrop) {
+        return this
+            .clip(shape)
+            .background(colors.glassFallback.copy(alpha = (0.94f * p).coerceIn(0f, 1f)), shape)
+            .border(BorderStroke(0.5.dp, colors.cardBorder.copy(alpha = p)), shape)
+    }
+
+    val density = LocalDensity.current
+    val effectiveBlur = (blurRadiusDp * p).coerceAtLeast(0f)
+    val resolutionScale = glassResolutionScale(effectiveBlur.coerceAtLeast(1f))
+    val blurPx = with(density) { effectiveBlur.dp.toPx() } * resolutionScale
+    val saturation = 1f + (glassSaturation(config.vibrancy) - 1f) * p
+    val lensHeightPx = with(density) { (config.lensHeight * LENS_MAX_DP * p).dp.toPx() } * resolutionScale
+    val lensAmountPx = with(density) { (config.lensAmount * LENS_MAX_DP * p).dp.toPx() } * resolutionScale
+
+    val surfaceTintColor = if (!colors.isDark) Color(0xFFFCFDFF) else Color(0xFF252A38)
+
+    return this.drawBackdrop(
+        backdrop = env.backdrop,
+        shape = { shape },
+        effects = {
+            if (saturation != 1f) {
+                colorControls(saturation = saturation)
+            }
+            if (blurPx > 0f) {
+                blur(blurPx)
+            }
+            if (
+                applyEdgeEffects &&
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                (lensHeightPx > 0f || lensAmountPx > 0f)
+            ) {
+                lens(
+                    refractionHeight = lensHeightPx,
+                    refractionAmount = lensAmountPx,
+                    depthEffect = config.depthEffect,
+                    chromaticAberration = config.chromaticAberration
+                )
+            }
+        },
+        highlight = if (applyEdgeEffects) ({
+            Highlight.Default.copy(alpha = 0.75f * p)
+        }) else null,
+        shadow = if (applyEdgeEffects) ({
+            Shadow.Default
+        }) else null,
+        onDrawSurface = {
+            val opacity = (config.surfaceOpacity * p).coerceIn(0f, 0.95f)
+            if (opacity > 0f) {
+                drawRect(
+                    color = surfaceTintColor.copy(alpha = opacity),
+                    size = size
+                )
+            }
+        },
+        backdropScale = resolutionScale
+    )
+}
+
+/**
+ * Adaptive GlassSurface used by bars, overlays, and floating controls.
+ * Uses Liquid Glass (AGSL refraction + vibrancy + blur) when enabled on API 31+,
+ * Haze blur when Liquid Glass is toggled off on supported devices, and opaque elevated surface
+ * when reduced transparency or older Android is active.
  */
 @Composable
 fun GlassSurface(
@@ -98,18 +190,35 @@ fun GlassSurface(
     progress: Float = 1f,
     overlay: Boolean = false,
     elevation: Dp = 0.dp,
+    component: GlassComponent = if (overlay) GlassComponent.OVERLAY else GlassComponent.HEADER,
     content: @Composable BoxScope.() -> Unit = {}
 ) {
     val colors = Tokito.colors
+    val themeConfig = LocalThemeConfig.current
+    val glassConfig = themeConfig.glass
     val env = LocalGlass.current
     val reduced = rememberReducedTransparency()
     val p = progress.coerceIn(0f, 1f)
-    val useBlur = env != null && !reduced && (overlay || !env.suspended)
 
+    val useLiquidGlass = env != null &&
+        isGlassSupported() &&
+        !reduced &&
+        glassConfig.isEnabledFor(component) &&
+        (overlay || !env.suspended) &&
+        shape is CornerBasedShape
+
+    val useHaze = !useLiquidGlass && env != null && !reduced && (overlay || !env.suspended)
     val fallbackElevation = if (elevation > 0.dp) elevation else 6.dp
-    val shadowElevation = (if (useBlur) elevation else fallbackElevation) * p
+    val shadowElevation = when {
+        useLiquidGlass && edge == GlassEdge.Outline -> 0.dp // LiquidGlass renders its own physical shadow
+        useHaze -> elevation * p
+        else -> fallbackElevation * p
+    }
 
-    val surface = Modifier
+    val backgroundLayer = Modifier
+        .then(
+            if (p < 1f && useLiquidGlass) Modifier.graphicsLayer { alpha = p } else Modifier
+        )
         .then(
             if (shadowElevation > 0.dp) Modifier.shadow(
                 elevation = shadowElevation,
@@ -119,34 +228,61 @@ fun GlassSurface(
                 spotColor = colors.shadow
             ) else Modifier
         )
-        .clip(shape)
         .then(
-            if (useBlur) {
-                Modifier.hazeEffect(
-                    state = env.state,
-                    style = HazeStyle(
-                        backgroundColor = colors.background,
-                        tints = listOf(HazeTint(colors.glassTint)),
-                        blurRadius = depth.blur,
-                        noiseFactor = 0.06f
-                    )
-                ) {
-                    alpha = p
-                    blurRadius = depth.blur * p
+            when {
+                useLiquidGlass -> {
+                    val blur = if (overlay) glassConfig.blurRadius * PLAYER_BLUR_MULTIPLIER else glassConfig.blurRadius.coerceAtLeast(depth.blur.value * 0.65f)
+                    Modifier
+                        .liquidGlass(
+                            config = glassConfig,
+                            shape = shape,
+                            applyEdgeEffects = edge == GlassEdge.Outline && !overlay,
+                            blurRadiusDp = blur,
+                            progress = 1f,
+                            overlay = overlay
+                        )
+                        .then(
+                            if (edge == GlassEdge.Bottom) {
+                                Modifier.specularEdge(shape, edge, 1f, colors.specular, colors.separator, colors.isDark)
+                            } else Modifier
+                        )
                 }
-            } else {
-                Modifier.background(colors.glassFallback.copy(alpha = p), shape)
+                useHaze -> {
+                    Modifier
+                        .clip(shape)
+                        .hazeEffect(
+                            state = env.state,
+                            style = HazeStyle(
+                                backgroundColor = colors.background,
+                                tints = listOf(HazeTint(colors.glassTint)),
+                                blurRadius = depth.blur,
+                                noiseFactor = 0.05f
+                            )
+                        ) {
+                            alpha = p
+                            blurRadius = depth.blur * p
+                        }
+                        .specularEdge(shape, edge, p, colors.specular, colors.separator, colors.isDark)
+                }
+                else -> {
+                    Modifier
+                        .clip(shape)
+                        .background(colors.glassFallback.copy(alpha = p), shape)
+                        .specularEdge(shape, edge, p, colors.specular, colors.separator, colors.isDark)
+                }
             }
         )
-        .specularEdge(shape, edge, p, colors.specular, colors.separator, colors.isDark)
 
-    Box(modifier = modifier.then(surface), content = content)
+    // Keep background glass layer separate from foreground content so p=0 hides only the glass
+    // material and never hides top-bar actions or back buttons, while content drives sizing.
+    Box(modifier = modifier) {
+        if (p > 0.001f) {
+            Box(modifier = Modifier.matchParentSize().then(backgroundLayer))
+        }
+        content()
+    }
 }
 
-/**
- * The light-catching edge. On an outlined surface: brightest along the top, fading down the sides.
- * On a bar: a hairline along the bottom where it meets content, brightest in the middle.
- */
 private fun Modifier.specularEdge(
     shape: Shape,
     edge: GlassEdge,
@@ -156,7 +292,6 @@ private fun Modifier.specularEdge(
     dark: Boolean
 ): Modifier {
     if (progress <= 0f) return this
-    // White light reads on dark glass; on light glass the edge needs a faint darker rule under it.
     val top = specular.copy(alpha = (if (dark) 0.34f else 0.9f) * progress)
     val low = (if (dark) specular.copy(alpha = 0.06f) else separator.copy(alpha = 0.5f)).let { it.copy(alpha = it.alpha * progress) }
     return when (edge) {
@@ -168,7 +303,6 @@ private fun Modifier.specularEdge(
         GlassEdge.Bottom -> drawWithContent {
             drawContent()
             val y = size.height - 0.5.dp.toPx() / 2f
-            // Dark: white light, brightest mid-bar. Light: white would vanish, so a separator rule.
             val rule = if (dark) listOf(low, top, low) else List(3) { separator.copy(alpha = progress) }
             drawLine(
                 brush = Brush.horizontalGradient(rule),

@@ -9,18 +9,19 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 
 /**
- * Material 3 color scheme projection of Tokito Modern Fluid Flat Design System.
+ * Material 3 color scheme projection of Tokito's Glassmorphic Design System.
  */
 private fun TokitoColors.toScheme(): ColorScheme {
     val base = if (isDark) darkColorScheme() else lightColorScheme()
     return base.copy(
         primary = accentFill,
-        onPrimary = onAccent, // Ink #050508 on Yellow #F0B31C
+        onPrimary = onAccent,
         primaryContainer = accentWash,
-        onPrimaryContainer = onAccent,
+        onPrimaryContainer = textHigh,
         secondary = accent,
         onSecondary = onAccent,
         secondaryContainer = fill,
@@ -32,14 +33,14 @@ private fun TokitoColors.toScheme(): ColorScheme {
         onSurface = textHigh,
         surfaceVariant = surfaceRaised,
         onSurfaceVariant = textMid,
-        surfaceContainerLowest = surface,
+        surfaceContainerLowest = background,
         surfaceContainerLow = surface,
         surfaceContainer = surface,
-        surfaceContainerHigh = surface,
+        surfaceContainerHigh = surfaceRaised,
         surfaceContainerHighest = surfaceRaised,
         surfaceTint = surface,
         outline = separator,
-        outlineVariant = separator,
+        outlineVariant = cardBorder,
         error = danger,
         onError = onAccent,
         scrim = scrim
@@ -47,29 +48,40 @@ private fun TokitoColors.toScheme(): ColorScheme {
 }
 
 /**
- * Corner scale:
- *  - Buttons: 14dp radius
- *  - Grouped lists: 16dp radius
- *  - Cards: 20dp radius
+ * Corner scale aligned with Echo-Music's softer geometry:
+ *  - Chips / Badges: 10dp
+ *  - Buttons / Inputs: 16dp
+ *  - Grouped lists / Cards: 24dp
+ *  - Dialogs / Hero cards: 28dp
  */
 val TokitoShapes = Shapes(
-    extraSmall = RoundedCornerShape(8.dp),
-    small = RoundedCornerShape(10.dp),
-    medium = RoundedCornerShape(14.dp), // Buttons 50px tall with 14px radius
-    large = RoundedCornerShape(16.dp),  // Grouped lists 16px radius
-    extraLarge = RoundedCornerShape(20.dp)
+    extraSmall = RoundedCornerShape(10.dp),
+    small = RoundedCornerShape(14.dp),
+    medium = RoundedCornerShape(18.dp),
+    large = RoundedCornerShape(24.dp),
+    extraLarge = RoundedCornerShape(28.dp)
 )
 
 @Composable
 fun TokitoTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
+    config: TokitoThemeConfig = LocalThemeConfig.current,
+    darkTheme: Boolean = when (config.themeMode) {
+        ThemeMode.SYSTEM -> isSystemInDarkTheme()
+        ThemeMode.LIGHT -> false
+        ThemeMode.DARK -> true
+    },
     content: @Composable () -> Unit
 ) {
-    val colors = if (darkTheme) DarkTokitoColors else LightTokitoColors
-    CompositionLocalProvider(LocalTokitoColors provides colors) {
+    val context = LocalContext.current
+    val colors = resolveTokitoColors(darkTheme = darkTheme, config = config, context = context)
+    val typography = tokitoTypography(config.fontPreset)
+    CompositionLocalProvider(
+        LocalTokitoColors provides colors,
+        LocalThemeConfig provides config
+    ) {
         MaterialTheme(
             colorScheme = colors.toScheme(),
-            typography = TokitoTypography,
+            typography = typography,
             shapes = TokitoShapes,
             content = content
         )

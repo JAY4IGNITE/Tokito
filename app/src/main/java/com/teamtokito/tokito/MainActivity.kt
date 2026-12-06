@@ -18,8 +18,11 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
@@ -68,10 +71,14 @@ import com.teamtokito.tokito.ui.TabBarHeight
 import com.teamtokito.tokito.ui.components.GlassEnvironment
 import com.teamtokito.tokito.ui.components.LocalBottomChrome
 import com.teamtokito.tokito.ui.components.LocalGlass
+import com.teamtokito.tokito.ui.components.LocalTabBarScrollConnection
 import com.teamtokito.tokito.ui.components.Motion
 import com.teamtokito.tokito.ui.components.Space
 import com.teamtokito.tokito.ui.components.VoiceAssistantState
 import com.teamtokito.tokito.ui.components.VoiceOverlay
+import com.teamtokito.tokito.ui.components.backdrop.backdrops.rememberLayerBackdrop
+import com.teamtokito.tokito.ui.components.floatingtabbar.FloatingTabBarInlineBehavior
+import com.teamtokito.tokito.ui.components.floatingtabbar.rememberFloatingTabBarScrollConnection
 import com.teamtokito.tokito.ui.components.rememberReducedMotion
 import com.teamtokito.tokito.security.AppLock
 import com.teamtokito.tokito.ui.components.AppMenuActions
@@ -85,6 +92,7 @@ import com.teamtokito.tokito.ui.screens.BackupScreen
 import com.teamtokito.tokito.ui.screens.LockScreen
 import com.teamtokito.tokito.ui.settings.DocumentViewerScreen
 import androidx.compose.runtime.LaunchedEffect
+import com.teamtokito.tokito.ui.screens.AppearanceScreen
 import com.teamtokito.tokito.ui.screens.AskScreen
 import com.teamtokito.tokito.ui.screens.ClearActions
 import com.teamtokito.tokito.ui.screens.FoundScreen
@@ -100,8 +108,11 @@ import com.teamtokito.tokito.ui.screens.StoredCounts
 import com.teamtokito.tokito.ui.screens.TodayScreen
 import com.teamtokito.tokito.automation.PermissionChecker
 import com.teamtokito.tokito.ui.settings.ProfileScreen
+import com.teamtokito.tokito.ui.theme.LocalThemeController
+import com.teamtokito.tokito.ui.theme.ThemeMode
 import com.teamtokito.tokito.ui.theme.Tokito
 import com.teamtokito.tokito.ui.theme.TokitoTheme
+import com.teamtokito.tokito.ui.theme.rememberTokitoThemeController
 import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -113,6 +124,7 @@ object Routes {
     const val LIBRARY = "library"
     const val HISTORY = "today/history"
     const val SETTINGS = "settings"
+    const val APPEARANCE = "settings/appearance"
     const val PROFILE = "settings/profile"
     const val MODELS = "settings/models"
     const val SETUP_MODELS = "settings/sentry_setup"
@@ -152,7 +164,10 @@ class MainActivity : FragmentActivity() {
         ttsEngine = tts
 
         setContent {
-            TokitoTheme {
+            val themeController = rememberTokitoThemeController(this)
+            val themeConfig = themeController.config
+            CompositionLocalProvider(LocalThemeController provides themeController) {
+            TokitoTheme(config = themeConfig) {
                 val navController = rememberNavController()
                 val scope = rememberCoroutineScope()
                 val context = LocalContext.current
@@ -365,21 +380,35 @@ class MainActivity : FragmentActivity() {
                 // The app is composed only once the splash says so (see TokitoSplash).
                 var contentReady by rememberSaveable { mutableStateOf(!showSplash) }
                 // Light status-bar icons over the dark splash, then back to following the theme.
-                val darkTheme = androidx.compose.foundation.isSystemInDarkTheme()
+                val systemDark = androidx.compose.foundation.isSystemInDarkTheme()
+                val darkTheme = when (themeConfig.themeMode) {
+                    ThemeMode.SYSTEM -> systemDark
+                    ThemeMode.LIGHT -> false
+                    ThemeMode.DARK -> true
+                }
                 LaunchedEffect(showSplash, darkTheme) {
                     if (showSplash) {
                         enableEdgeToEdge(
                             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
                             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
                         )
+                    } else if (darkTheme) {
+                        enableEdgeToEdge(
+                            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+                            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+                        )
                     } else {
-                        enableEdgeToEdge()
+                        enableEdgeToEdge(
+                            statusBarStyle = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
+                            navigationBarStyle = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
+                        )
                     }
                 }
 
                 val menuActions = AppMenuActions(
                     onPersonalDetails = { navController.navigate(Routes.PROFILE) { launchSingleTop = true } },
                     onBackup = { navController.navigate(Routes.BACKUP) { launchSingleTop = true } },
+                    onAppearance = { navController.navigate(Routes.APPEARANCE) { launchSingleTop = true } },
                     onSettings = { navController.navigate(Routes.SETTINGS) { launchSingleTop = true } }
                 )
 
@@ -425,16 +454,29 @@ class MainActivity : FragmentActivity() {
                     )
                 }
 
-                // ----- Glass: one backdrop for the whole window. Bars stand down while the
-                // voice overlay is up, so at most two glass surfaces ever composite.
+                // ----- Glass: one backdrop + haze for the whole window.
                 val hazeState = rememberHazeState()
-                val glass = remember(hazeState) { GlassEnvironment(hazeState) }
+                val layerBackdrop = rememberLayerBackdrop()
+                val glass = remember(hazeState, layerBackdrop) { GlassEnvironment(hazeState, layerBackdrop) }
                 glass.suspended = voiceState != VoiceAssistantState.IDLE
 
-                val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-                val bottomChrome = if (onboarded && modelsOnboarded) navInset + TabBarHeight + Space.s else navInset
+                val tabScrollConnection = rememberFloatingTabBarScrollConnection(
+                    inlineBehavior = if (themeConfig.glass.floatingNavBar && themeConfig.glass.collapseNavBarOnScroll) {
+                        FloatingTabBarInlineBehavior.OnScrollDown
+                    } else {
+                        FloatingTabBarInlineBehavior.Never
+                    }
+                )
 
-                CompositionLocalProvider(LocalGlass provides glass, LocalBottomChrome provides bottomChrome, LocalAppMenu provides menuActions) {
+                val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+                val bottomChrome = if (onboarded && modelsOnboarded) navInset + TabBarHeight + Space.m else navInset
+
+                CompositionLocalProvider(
+                    LocalGlass provides glass,
+                    LocalBottomChrome provides bottomChrome,
+                    LocalTabBarScrollConnection provides tabScrollConnection,
+                    LocalAppMenu provides menuActions
+                ) {
                     Box(modifier = Modifier.fillMaxSize().background(Tokito.colors.background)) {
                         if (!contentReady) {
                             // Nothing yet: the splash covers the screen.
@@ -453,7 +495,9 @@ class MainActivity : FragmentActivity() {
                                         history = history,
                                         loading = eventsOrNull == null,
                                         onDone = { e -> scope.launch { db.eventDao().deleteEvent(e) } },
-                                        onOpenHistory = { navController.navigate(Routes.HISTORY) { launchSingleTop = true } }
+                                        onOpenHistory = { navController.navigate(Routes.HISTORY) { launchSingleTop = true } },
+                                        onOpenAsk = { navController.selectTab(Tab.Ask, Routes.TODAY) },
+                                        onOpenSettings = { navController.navigate(Routes.SETTINGS) { launchSingleTop = true } }
                                     )
                                 }
                                 composable(Routes.HISTORY) {
@@ -483,6 +527,7 @@ class MainActivity : FragmentActivity() {
                                         actions = libraryActions,
                                         onOpenFound = { navController.navigate(Routes.FOUND) { launchSingleTop = true } },
                                         onOpenKnows = { navController.navigate(Routes.KNOWS) { launchSingleTop = true } },
+                                        onOpenVault = { navController.navigate(Routes.PROFILE) { launchSingleTop = true } },
                                         loading = notificationsOrNull == null || memoriesOrNull == null
                                     )
                                 }
@@ -518,10 +563,14 @@ class MainActivity : FragmentActivity() {
                                         ttsEngine = tts,
                                         onOpenProfile = { navController.navigate(Routes.PROFILE) { launchSingleTop = true } },
                                         onOpenBackup = { navController.navigate(Routes.BACKUP) { launchSingleTop = true } },
+                                        onOpenAppearance = { navController.navigate(Routes.APPEARANCE) { launchSingleTop = true } },
                                         onOpenModels = { navController.navigate(Routes.MODELS) { launchSingleTop = true } },
                                         onOpenSentrySetup = { navController.navigate(Routes.SETUP_MODELS) { launchSingleTop = true } },
                                         onBack = { navController.popBackStack() }
                                     )
+                                }
+                                composable(Routes.APPEARANCE) {
+                                    AppearanceScreen(onBack = { navController.popBackStack() })
                                 }
                                 composable(Routes.PROFILE) {
                                     ProfileScreen(
@@ -557,8 +606,15 @@ class MainActivity : FragmentActivity() {
                             }
                             TokitoTabBar(
                                 selected = lastRootTab,
-                                onSelect = { tab -> navController.selectTab(tab, route) },
+                                onSelect = { tab ->
+                                    tabScrollConnection.expand()
+                                    navController.selectTab(tab, route)
+                                },
                                 onMic = { startVoiceInput() },
+                                onMicLongPress = {
+                                    toggleCamera()
+                                    startVoiceInput()
+                                },
                                 modifier = Modifier.align(Alignment.BottomCenter)
                             )
                         }
@@ -609,6 +665,7 @@ class MainActivity : FragmentActivity() {
                     lifecycleOwner.lifecycle.addObserver(observer)
                     onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
                 }
+            }
             }
         }
     }
@@ -667,24 +724,38 @@ private fun TokitoNavHost(
     builder: androidx.navigation.NavGraphBuilder.() -> Unit
 ) {
     val reduce = rememberReducedMotion()
+    val tabOrder = remember { listOf(Routes.TODAY, Routes.ASK, Routes.LIBRARY) }
+    val tabSpec = tween<androidx.compose.ui.unit.IntOffset>(280, easing = FastOutSlowInEasing)
     val enter: AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition = {
+        val fromIdx = tabOrder.indexOf(initialState.destination.route)
+        val toIdx = tabOrder.indexOf(targetState.destination.route)
         when {
-            reduce || (isRoot(initialState) && isRoot(targetState)) -> fadeIn(Motion.fade(160))
-            isRoot(targetState) -> fadeIn(Motion.fade(200))
+            reduce -> fadeIn(Motion.fade(140))
+            fromIdx >= 0 && toIdx >= 0 -> {
+                val dir = if (toIdx >= fromIdx) 1 else -1
+                slideInHorizontally(tabSpec) { dir * it / 12 } + fadeIn(tween(220, easing = FastOutSlowInEasing))
+            }
+            isRoot(targetState) -> fadeIn(tween(220, easing = FastOutSlowInEasing)) + scaleIn(Motion.standard(), initialScale = 0.985f)
             else -> slideInHorizontally(Motion.standard()) { it }
         }
     }
     val exit: AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition = {
+        val fromIdx = tabOrder.indexOf(initialState.destination.route)
+        val toIdx = tabOrder.indexOf(targetState.destination.route)
         when {
-            reduce || (isRoot(initialState) && isRoot(targetState)) -> fadeOut(Motion.fade(120))
-            isRoot(targetState) -> fadeOut(Motion.fade(150))
-            else -> slideOutHorizontally(Motion.standard()) { -it / 4 } + fadeOut(Motion.fade(300, easing = androidx.compose.animation.core.LinearEasing), 0.6f)
+            reduce -> fadeOut(Motion.fade(110))
+            fromIdx >= 0 && toIdx >= 0 -> {
+                val dir = if (toIdx >= fromIdx) -1 else 1
+                slideOutHorizontally(tabSpec) { dir * it / 12 } + fadeOut(tween(180, easing = FastOutSlowInEasing))
+            }
+            isRoot(targetState) -> fadeOut(tween(150))
+            else -> slideOutHorizontally(Motion.standard()) { -it / 4 } + fadeOut(Motion.fade(260, easing = FastOutSlowInEasing), 0.65f)
         }
     }
     val popEnter: AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition = {
         when {
             reduce || (isRoot(initialState) && isRoot(targetState)) -> fadeIn(Motion.fade(160))
-            else -> slideInHorizontally(Motion.standard()) { -it / 4 } + fadeIn(Motion.fade(300), 0.6f)
+            else -> slideInHorizontally(Motion.standard()) { -it / 4 } + fadeIn(Motion.fade(260, easing = FastOutSlowInEasing), 0.65f)
         }
     }
     val popExit: AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition = {

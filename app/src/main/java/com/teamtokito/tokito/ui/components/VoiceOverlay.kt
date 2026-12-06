@@ -40,7 +40,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Info
@@ -215,50 +214,51 @@ fun VoiceOverlay(
             Box(
                 modifier = Modifier
                     .padding(horizontal = 24.dp, vertical = 2.dp)
+                    .clip(RoundedCornerShape(24.dp))
                     .background(
-                        color = if (isCameraActive) colors.accent else colors.surface,
-                        shape = RoundedCornerShape(16.dp)
+                        color = if (isCameraActive) colors.accentFill else colors.cardTranslucent,
+                        shape = RoundedCornerShape(24.dp)
                     )
                     .border(
-                        width = 1.dp,
-                        color = if (isCameraActive) colors.accent else colors.separator,
-                        shape = RoundedCornerShape(16.dp)
+                        width = 0.5.dp,
+                        color = if (isCameraActive) colors.accent else colors.cardBorder,
+                        shape = RoundedCornerShape(24.dp)
                     )
                     .clickable { onToggleCamera() }
-                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
-                        imageVector = if (isCameraActive) Icons.Rounded.Videocam else Icons.Rounded.CameraAlt,
+                        imageVector = if (isCameraActive) AppleSymbols.Video else AppleSymbols.Camera,
                         contentDescription = "Toggle Live Camera",
-                        tint = if (isCameraActive) colors.onAccent else colors.textMid,
+                        tint = if (isCameraActive) colors.onAccent else colors.textHigh,
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(Modifier.width(6.dp))
                     Text(
                         text = if (isCameraActive) "Live Camera ON" else "Live Camera",
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = if (isCameraActive) colors.onAccent else colors.textMid
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = if (isCameraActive) colors.onAccent else colors.textHigh
                     )
                 }
             }
 
             if (isCameraActive) {
-                // Live Camera Viewfinder Card with Hairline Accent Border (20px rounded corners, flat fluid)
-                Spacer(Modifier.height(8.dp))
+                // Live Camera Viewfinder Card with Hairline Accent Border (24dp glass rounded corners)
+                Spacer(Modifier.height(10.dp))
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 20.dp)
                         .height(210.dp)
-                        .background(color = colors.surface, shape = RoundedCornerShape(20.dp))
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(color = colors.cardTranslucent, shape = RoundedCornerShape(24.dp))
                         .border(
                             width = 1.dp,
                             color = colors.accent.copy(alpha = 0.5f),
-                            shape = RoundedCornerShape(20.dp)
+                            shape = RoundedCornerShape(24.dp)
                         )
-                        .clip(RoundedCornerShape(20.dp))
                 ) {
                     LiveCameraPreview(
                         modifier = Modifier.fillMaxSize(),
@@ -396,7 +396,7 @@ fun VoiceOverlay(
                 )
             }
 
-            // AI Response Streaming Card (Flat #FFFFFF card, 20px radius, mini Tokito mascot)
+            // AI Response Streaming Card (Translucent 24dp card with specular hairline)
             val response = assistantResponse
             if (response != null && state != VoiceAssistantState.LISTENING && state != VoiceAssistantState.THINKING) {
                 Spacer(Modifier.height(18.dp))
@@ -404,8 +404,10 @@ fun VoiceOverlay(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp)
-                        .background(color = colors.surface, shape = RoundedCornerShape(20.dp))
-                        .padding(16.dp)
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(color = colors.cardTranslucent, shape = RoundedCornerShape(24.dp))
+                        .border(0.5.dp, colors.cardBorder, RoundedCornerShape(24.dp))
+                        .padding(18.dp)
                 ) {
                     Column {
                         Row(verticalAlignment = Alignment.Top) {
@@ -416,13 +418,15 @@ fun VoiceOverlay(
                             )
                             Spacer(Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
-                                val modelBadge = response.routedModelBadge ?: (response.actionLabel ?: "Tokito AI")
-                                Text(
-                                    text = modelBadge,
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                    color = colors.accent
-                                )
-                                Spacer(Modifier.height(4.dp))
+                                val modelBadge = response.routedModelBadge ?: response.actionLabel
+                                if (modelBadge != null) {
+                                    Text(
+                                        text = modelBadge,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                        color = colors.accentText
+                                    )
+                                    Spacer(Modifier.height(4.dp))
+                                }
                                 WordRevealText(
                                     text = response.message,
                                     animate = true,
@@ -431,22 +435,6 @@ fun VoiceOverlay(
                                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
                                 )
                             }
-                        }
-
-                        Spacer(Modifier.height(12.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Rounded.AutoAwesome,
-                                contentDescription = null,
-                                tint = colors.textLow,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                text = if (state == VoiceAssistantState.SPEAKING) "Streaming word-by-word..." else "Answer ready",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = colors.textLow
-                            )
                         }
                     }
                 }
@@ -525,19 +513,11 @@ private fun VoiceMascotHeader(
         val c = Offset(size.width / 2f, size.height / 2f)
         val bodyRadius = 34.1f * density
 
-        // ---- Outer ambient glow: radius ~100dp, fill #F0B31C opacity 0.14
-        val outerRadius = 100f * density * (1f + 0.08f * voice)
+        // Subtle single atmospheric ring around the mascot
+        val ringRadius = 52f * density * (1f + 0.08f * voice)
         drawCircle(
-            color = colors.accentFill.copy(alpha = 0.14f * (0.8f + 0.2f * voice)),
-            radius = outerRadius,
-            center = c
-        )
-
-        // ---- Mid ambient glow: radius ~75dp, fill #F0B31C opacity 0.22
-        val midRadius = 75f * density * (1f + 0.05f * voice)
-        drawCircle(
-            color = colors.accentFill.copy(alpha = 0.22f * (0.8f + 0.2f * voice)),
-            radius = midRadius,
+            color = colors.accentFill.copy(alpha = 0.10f * (0.8f + 0.2f * voice)),
+            radius = ringRadius,
             center = c
         )
 

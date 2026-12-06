@@ -2,6 +2,7 @@ package com.teamtokito.tokito.ui.components
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -19,8 +20,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -32,12 +31,14 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -45,54 +46,48 @@ import androidx.compose.ui.unit.dp
 import com.teamtokito.tokito.ui.theme.Tokito
 
 /*
- * Inset grouped lists, the structure of iOS Settings.
- *
- * Related rows share one rounded container; hierarchy comes from grouping, not from giving every
- * item its own card. Separators start where the text starts (16dp with no icon, 57dp past an
- * icon well), never at the container edge: a full-bleed rule would cut the group into pieces.
- * Groups that are not self-evident carry a one-sentence footer.
- *
- * Two ways in, same cells:
- *  - `LazyListScope.insetSection { ... }` inside a LazyColumn (each row is its own lazy item);
- *  - `InsetGroup { ... }` inside a plain Column.
+ * Grouped translucent card lists inspired by Echo-Music's Material3SettingsGroup & iOS Settings:
+ *  - Outer top/bottom corners: 24dp
+ *  - Inner row corners: 6dp with 2.5dp vertical separation for crisp layered depth
+ *  - Translucent surface fill (cardTranslucent) with subtle 0.5dp specular border
  */
 object Inset {
-    /** Grouped lists 16px radius standard. */
-    val corner = 16.dp
-    /** Standard iOS row height with comfortable touch target. */
-    val rowMinHeight = 48.dp
-    /** Standard Apple Settings icon well (29dp). */
-    val iconWell = 29.dp
-    /** Separator start when a row has no icon: where the text starts. */
+    /** Outer grouped card corner radius (Echo-Music 24dp standard). */
+    val corner = 24.dp
+    /** Inner segmented cell corner radius. */
+    val innerCorner = 6.dp
+    /** Gap between segmented cells in a group. */
+    val cellGap = 2.5.dp
+    /** Standard row touch target height. */
+    val rowMinHeight = 52.dp
+    /** Standard rounded-square icon well. */
+    val iconWell = 30.dp
+    /** Separator start when a row has no icon. */
     val textInset = 16.dp
-    /** Separator start past an icon well: 16 + 29 + 12 = 57dp. */
-    val iconInset = 57.dp
+    /** Separator start past an icon well: 16 + 30 + 12 = 58dp. */
+    val iconInset = 58.dp
 }
 
 enum class HeaderStyle {
-    /** Small uppercase caption, for Settings-style groups whose rows are the point. */
     Caption,
-    /** A bold state or question ("Needs you", "What Tokito did"), for content sections. */
     Prominent
 }
 
 private data class CellPosition(val first: Boolean, val last: Boolean) {
     fun shape(): Shape = RoundedCornerShape(
-        topStart = if (first) Inset.corner else 0.dp,
-        topEnd = if (first) Inset.corner else 0.dp,
-        bottomStart = if (last) Inset.corner else 0.dp,
-        bottomEnd = if (last) Inset.corner else 0.dp
+        topStart = if (first) Inset.corner else Inset.innerCorner,
+        topEnd = if (first) Inset.corner else Inset.innerCorner,
+        bottomStart = if (last) Inset.corner else Inset.innerCorner,
+        bottomEnd = if (last) Inset.corner else Inset.innerCorner
     )
 }
 
-/** The shape of the cell being drawn, for things that must clip to it (swipe backgrounds). */
 val LocalInsetCellShape = staticCompositionLocalOf<Shape> { RoundedCornerShape(Inset.corner) }
 
 class InsetSectionScope internal constructor() {
     internal class Cell(val key: Any, val separatorInset: Dp, val content: @Composable () -> Unit)
     internal val cells = mutableListOf<Cell>()
 
-    /** One row. [separatorInset] is [Inset.iconInset] for rows with an icon well. */
     fun row(key: Any, separatorInset: Dp = Inset.textInset, content: @Composable () -> Unit) {
         cells += Cell(key, separatorInset, content)
     }
@@ -107,7 +102,6 @@ class InsetSectionScope internal constructor() {
     }
 }
 
-/** A group inside a LazyColumn. Header, rows and footer are separate lazy items. */
 fun LazyListScope.insetSection(
     key: String,
     header: String? = null,
@@ -125,7 +119,10 @@ fun LazyListScope.insetSection(
     scope.cells.forEachIndexed { index, cell ->
         val position = CellPosition(first = index == 0, last = index == scope.cells.lastIndex)
         item(key = "$key:${cell.key}") {
-            InsetCell(position, cell.separatorInset, cell.content)
+            InsetCell(position, cell.content)
+            if (!position.last) {
+                Spacer(Modifier.height(Inset.cellGap))
+            }
         }
     }
     if (footer != null) {
@@ -133,7 +130,6 @@ fun LazyListScope.insetSection(
     }
 }
 
-/** The same group for a plain Column. */
 @Composable
 fun InsetGroup(
     modifier: Modifier = Modifier,
@@ -146,34 +142,38 @@ fun InsetGroup(
     Column(modifier = modifier.fillMaxWidth()) {
         if (header != null) SectionHeader(header, headerStyle, null) else Spacer(Modifier.height(Space.l))
         scope.cells.forEachIndexed { index, cell ->
-            InsetCell(CellPosition(index == 0, index == scope.cells.lastIndex), cell.separatorInset, cell.content)
+            val position = CellPosition(index == 0, index == scope.cells.lastIndex)
+            InsetCell(position, cell.content)
+            if (!position.last) {
+                Spacer(Modifier.height(Inset.cellGap))
+            }
         }
         if (footer != null) SectionFooter(footer)
     }
 }
 
 @Composable
-private fun InsetCell(position: CellPosition, separatorInset: Dp, content: @Composable () -> Unit) {
+private fun InsetCell(position: CellPosition, content: @Composable () -> Unit) {
     val colors = Tokito.colors
     val shape = position.shape()
+    val borderBrush = if (position.first) {
+        Brush.verticalGradient(
+            0f to colors.specular.copy(alpha = if (colors.isDark) 0.22f else 0.85f),
+            0.35f to colors.cardBorder,
+            1f to colors.cardBorder
+        )
+    } else {
+        Brush.verticalGradient(0f to colors.cardBorder, 1f to colors.cardBorder)
+    }
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = Space.gutter)
             .clip(shape)
-            .background(colors.surface)
+            .background(colors.cardTranslucent)
+            .border(0.75.dp, borderBrush, shape)
     ) {
         CompositionLocalProvider(LocalInsetCellShape provides shape) { content() }
-        if (!position.first) {
-            // Drawn over the cell's top edge, starting at the text.
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = separatorInset)
-                    .height(0.5.dp)
-                    .background(colors.separator)
-            )
-        }
     }
 }
 
@@ -185,7 +185,7 @@ private fun SectionHeader(text: String, style: HeaderStyle, action: Pair<String,
             .fillMaxWidth()
             .padding(horizontal = Space.gutter)
             .padding(
-                start = if (style == HeaderStyle.Caption) Inset.textInset else 0.dp,
+                start = if (style == HeaderStyle.Caption) 8.dp else 4.dp,
                 top = if (style == HeaderStyle.Prominent) Space.xxl else Space.xl,
                 bottom = Space.s
             ),
@@ -201,7 +201,7 @@ private fun SectionHeader(text: String, style: HeaderStyle, action: Pair<String,
         } else {
             Text(
                 text.uppercase(),
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                 color = colors.textMid,
                 modifier = Modifier.weight(1f).semantics { heading() }
             )
@@ -221,15 +221,10 @@ private fun SectionFooter(text: String) {
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = Space.gutter)
-            .padding(start = Inset.textInset, end = Inset.textInset, top = Space.s)
+            .padding(start = 8.dp, end = 8.dp, top = Space.s)
     )
 }
 
-/**
- * A row. Label on the left, current answer ([value]) right-aligned on the same line, so it reads
- * label -> answer. Rows that navigate show a chevron; destructive rows are red and centred.
- * Pressing highlights the whole row on touch-down.
- */
 @Composable
 fun InsetRow(
     title: String,
@@ -253,7 +248,6 @@ fun InsetRow(
     val pressed by interaction.collectIsPressedAsState()
     val highlight by animateColorAsState(
         if (pressed && onClick != null) colors.fill else Color.Transparent,
-        // Instant on press, a soft release: the highlight must never lag the finger.
         if (pressed) Motion.snappy() else Motion.standard(),
         label = "rowHighlight"
     )
@@ -271,7 +265,7 @@ fun InsetRow(
                     onClick = onClick
                 ) else Modifier
             )
-            .padding(horizontal = Inset.textInset, vertical = if (subtitle != null) 10.dp else Space.m),
+            .padding(horizontal = Inset.textInset, vertical = if (subtitle != null) 12.dp else 13.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = if (destructive && icon == null) Arrangement.Center else Arrangement.Start
     ) {
@@ -281,7 +275,7 @@ fun InsetRow(
                 Spacer(Modifier.width(Space.m))
             }
             icon != null -> {
-                IconWell(icon, iconTint)
+                IconWell(icon, iconTint, filled = false)
                 Spacer(Modifier.width(Space.m))
             }
         }
@@ -291,11 +285,18 @@ fun InsetRow(
             else -> colors.textHigh
         }
         if (destructive && icon == null && value == null && trailing == null) {
-            Text(title, style = MaterialTheme.typography.bodyLarge, color = titleColor, textAlign = TextAlign.Center)
+            Text(title, style = MaterialTheme.typography.titleMedium, color = titleColor, textAlign = TextAlign.Center)
         } else {
             Column(modifier = Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.bodyLarge, color = titleColor, maxLines = titleLines, overflow = TextOverflow.Ellipsis)
+                Text(
+                    title,
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
+                    color = titleColor,
+                    maxLines = titleLines,
+                    overflow = TextOverflow.Ellipsis
+                )
                 if (subtitle != null) {
+                    Spacer(Modifier.height(2.dp))
                     Text(
                         subtitle,
                         style = MaterialTheme.typography.bodySmall,
@@ -309,7 +310,7 @@ fun InsetRow(
                 Spacer(Modifier.width(Space.s))
                 Text(
                     value,
-                    style = MaterialTheme.typography.bodyLarge,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = valueColor,
                     maxLines = 1,
                     textAlign = TextAlign.End
@@ -322,36 +323,40 @@ fun InsetRow(
             if (chevron) {
                 Spacer(Modifier.width(Space.xs))
                 Icon(
-                    Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                    AppleSymbols.ChevronRight,
                     contentDescription = null,
                     tint = colors.textLow,
-                    modifier = Modifier.size(22.dp)
+                    modifier = Modifier.size(16.dp)
                 )
             }
         }
     }
 }
 
-/** Apple Settings style icon well: solid vibrant container with a crisp white glyph. */
+/** Tinted glass-style rounded-square icon well. */
 @Composable
 fun IconWell(
     icon: ImageVector,
     tint: Color,
     size: Dp = Inset.iconWell,
-    filled: Boolean = true
+    filled: Boolean = false
 ) {
+    val shape = RoundedCornerShape(size * 0.30f)
     Box(
         modifier = Modifier
             .size(size)
-            .clip(RoundedCornerShape(size * 0.24f))
-            .background(if (filled) tint else tint.copy(alpha = if (Tokito.colors.isDark) 0.22f else 0.14f)),
+            .clip(shape)
+            .background(if (filled) tint else tint.copy(alpha = if (Tokito.colors.isDark) 0.18f else 0.12f))
+            .then(
+                if (!filled) Modifier.border(0.5.dp, tint.copy(alpha = 0.25f), shape) else Modifier
+            ),
         contentAlignment = Alignment.Center
     ) {
         Icon(
             icon,
             contentDescription = null,
             tint = if (filled) Color.White else tint,
-            modifier = Modifier.size(size * 0.62f)
+            modifier = Modifier.size(size * 0.56f)
         )
     }
 }

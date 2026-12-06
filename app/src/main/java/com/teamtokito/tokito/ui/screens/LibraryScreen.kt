@@ -2,13 +2,19 @@ package com.teamtokito.tokito.ui.screens
 
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Badge
+import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.rounded.Inbox
 import androidx.compose.material.icons.rounded.Lightbulb
+import androidx.compose.material.icons.rounded.MarkEmailUnread
+import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -21,6 +27,7 @@ import androidx.compose.ui.Modifier
 import com.teamtokito.tokito.db.entities.Memory
 import com.teamtokito.tokito.db.entities.NotificationEntity
 import com.teamtokito.tokito.ui.components.AppMenuButton
+import com.teamtokito.tokito.ui.components.AppleSymbols
 import com.teamtokito.tokito.ui.components.BarIconButton
 import com.teamtokito.tokito.ui.components.EmptyState
 import com.teamtokito.tokito.ui.components.HeaderStyle
@@ -29,9 +36,11 @@ import com.teamtokito.tokito.ui.components.LargeTitleScaffold
 import com.teamtokito.tokito.ui.components.LargeTitleSubtitle
 import com.teamtokito.tokito.ui.components.SearchField
 import com.teamtokito.tokito.ui.components.SegmentedTabs
+import com.teamtokito.tokito.ui.components.ShortcutPillTile
 import com.teamtokito.tokito.ui.components.Space
 import com.teamtokito.tokito.ui.components.insetSection
 import com.teamtokito.tokito.ui.components.skeletonSection
+import com.teamtokito.tokito.ui.theme.Tokito
 
 private const val PreviewCount = 4
 
@@ -42,9 +51,8 @@ private fun Memory.matches(q: String) =
     key.contains(q, ignoreCase = true) || value.contains(q, ignoreCase = true) || category.contains(q, ignoreCase = true)
 
 /**
- * Library: everything Tokito has gathered, in two groups — what it found in your notifications,
- * and what it knows about you. One search covers both. Each group previews the latest few and
- * "See all" pushes the full list.
+ * Library: Echo-Music-inspired quick shortcut pill grid, capsule search bar, and translucent
+ * grouped lists for captured notifications ("What Tokito found") and personal facts ("What Tokito knows").
  */
 @Composable
 fun LibraryScreen(
@@ -54,8 +62,10 @@ fun LibraryScreen(
     actions: LibraryActions,
     onOpenFound: () -> Unit,
     onOpenKnows: () -> Unit,
+    onOpenVault: () -> Unit = {},
     loading: Boolean = false
 ) {
+    val colors = Tokito.colors
     var query by rememberSaveable { mutableStateOf("") }
     var editing by remember { mutableStateOf<Memory?>(null) }
     var adding by remember { mutableStateOf(false) }
@@ -63,6 +73,7 @@ fun LibraryScreen(
     val found = if (q.isEmpty()) notifications else notifications.filter { it.matches(q) }
     val known = if (q.isEmpty()) memories else memories.filter { it.matches(q) }
     val newCount = notifications.count { !it.processed }
+    val handledCount = notifications.size - newCount
 
     LargeTitleScaffold(
         title = "Library",
@@ -72,7 +83,12 @@ fun LibraryScreen(
             )
         },
         actions = {
-            BarIconButton(icon = Icons.Rounded.Add, contentDescription = "Add something Tokito should know", onClick = { adding = true })
+            BarIconButton(
+                icon = AppleSymbols.Plus,
+                contentDescription = "Add something Tokito should know",
+                tint = colors.textHigh,
+                onClick = { adding = true }
+            )
             AppMenuButton()
         }
     ) {
@@ -80,9 +96,64 @@ fun LibraryScreen(
             SearchField(
                 value = query,
                 onValueChange = { query = it },
-                placeholder = "Search",
-                modifier = Modifier.padding(horizontal = Space.gutter).padding(top = Space.m)
+                placeholder = "Search notifications, facts & apps",
+                modifier = Modifier.padding(horizontal = Space.gutter).padding(top = Space.s)
             )
+        }
+
+        if (q.isEmpty()) {
+            item(key = "quick-tiles") {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = Space.gutter)
+                        .padding(top = Space.m),
+                    verticalArrangement = Arrangement.spacedBy(Space.s)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(Space.s)
+                    ) {
+                        ShortcutPillTile(
+                            title = "New Alerts",
+                            count = "$newCount",
+                            icon = AppleSymbols.Bell,
+                            tint = if (newCount > 0) colors.accent else colors.textHigh,
+                            highlighted = newCount > 0,
+                            onClick = onOpenFound,
+                            modifier = Modifier.weight(1f)
+                        )
+                        ShortcutPillTile(
+                            title = "Handled",
+                            count = "$handledCount",
+                            icon = AppleSymbols.CheckCircle,
+                            tint = colors.textHigh,
+                            onClick = onOpenFound,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(Space.s)
+                    ) {
+                        ShortcutPillTile(
+                            title = "Saved Facts",
+                            count = "${memories.size}",
+                            icon = AppleSymbols.Bookmark,
+                            tint = colors.textHigh,
+                            onClick = onOpenKnows,
+                            modifier = Modifier.weight(1f)
+                        )
+                        ShortcutPillTile(
+                            title = "ID Vault",
+                            icon = AppleSymbols.PersonCard,
+                            tint = colors.textHigh,
+                            onClick = onOpenVault,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
         }
 
         if (loading) {
@@ -92,7 +163,7 @@ fun LibraryScreen(
         }
         if (q.isNotEmpty() && found.isEmpty() && known.isEmpty()) {
             item(key = "no-results") {
-                EmptyState(icon = Icons.Rounded.Search, title = "No results", message = "Nothing Tokito found or knows matches \"$q\".")
+                EmptyState(icon = AppleSymbols.Search, title = "No results", message = "Nothing Tokito found or knows matches \"$q\".")
             }
         }
 
@@ -108,7 +179,7 @@ fun LibraryScreen(
                 if (shown.isEmpty()) {
                     row("none") {
                         EmptyState(
-                            icon = Icons.Rounded.Inbox,
+                            icon = AppleSymbols.Tray,
                             title = "Nothing yet",
                             message = "Notifications from your apps collect here once Tokito has access."
                         )
@@ -131,7 +202,7 @@ fun LibraryScreen(
                 if (shown.isEmpty()) {
                     row("none") {
                         EmptyState(
-                            icon = Icons.Rounded.Lightbulb,
+                            icon = AppleSymbols.Bookmark,
                             title = "Nothing yet",
                             message = "Tap + to tell Tokito your branch, your college, the people you work with."
                         )
@@ -159,7 +230,6 @@ fun LibraryScreen(
 
 private val FoundFilters = listOf("All", "New", "Handled")
 
-/** Every notification Tokito found, grouped by day, filterable by whether you've dealt with it. */
 @Composable
 fun FoundScreen(notifications: List<NotificationEntity>, actions: LibraryActions, loading: Boolean = false, onBack: (() -> Unit)? = null) {
     var filter by rememberSaveable { mutableIntStateOf(0) }
@@ -191,7 +261,7 @@ fun FoundScreen(notifications: List<NotificationEntity>, actions: LibraryActions
         if (shown.isEmpty()) {
             item(key = "empty") {
                 EmptyState(
-                    icon = Icons.Rounded.Inbox,
+                    icon = AppleSymbols.Tray,
                     title = if (notifications.isEmpty()) "Nothing yet" else "Nothing here",
                     message = when (filter) {
                         1 -> "You've dealt with every notification Tokito found."
@@ -209,7 +279,6 @@ fun FoundScreen(notifications: List<NotificationEntity>, actions: LibraryActions
     }
 }
 
-/** Everything Tokito knows, grouped by kind. */
 @Composable
 fun KnowsScreen(memories: List<Memory>, categories: List<String>, actions: LibraryActions, loading: Boolean = false, onBack: (() -> Unit)? = null) {
     var kind by rememberSaveable { mutableStateOf<String?>(null) }
@@ -223,7 +292,7 @@ fun KnowsScreen(memories: List<Memory>, categories: List<String>, actions: Libra
         subtitle = { LargeTitleSubtitle(if (memories.isEmpty()) "Nothing yet" else "${memories.size} things about you") },
         onBack = onBack,
         actions = {
-            BarIconButton(icon = Icons.Rounded.Add, contentDescription = "Add something Tokito should know", onClick = { adding = true })
+            BarIconButton(icon = AppleSymbols.Plus, contentDescription = "Add something Tokito should know", onClick = { adding = true })
         }
     ) {
         if (categories.size > 1) {
@@ -246,7 +315,7 @@ fun KnowsScreen(memories: List<Memory>, categories: List<String>, actions: Libra
         if (shown.isEmpty()) {
             item(key = "empty") {
                 EmptyState(
-                    icon = Icons.Rounded.Lightbulb,
+                    icon = AppleSymbols.Bookmark,
                     title = "Nothing yet",
                     message = "Tap + to tell Tokito your branch, your college, the people you work with."
                 )

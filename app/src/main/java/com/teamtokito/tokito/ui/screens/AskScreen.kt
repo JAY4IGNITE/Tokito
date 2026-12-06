@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -52,7 +53,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.VolumeOff
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Bolt
@@ -63,8 +64,6 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Mic
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.TaskAlt
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -85,7 +84,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
@@ -94,33 +93,44 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.teamtokito.tokito.TokitoApp
 import com.teamtokito.tokito.automation.AssistantIntentDispatcher
-import com.teamtokito.tokito.models.ModelCatalog
 import com.teamtokito.tokito.db.CapturedEvent
 import com.teamtokito.tokito.db.entities.ChatHistoryEntity
 import com.teamtokito.tokito.db.entities.Memory
 import com.teamtokito.tokito.db.entities.NotificationEntity
-import com.teamtokito.tokito.services.TtsEngine
+import com.teamtokito.tokito.models.ModelCatalog
 import com.teamtokito.tokito.ui.components.AppMenuButton
+import com.teamtokito.tokito.ui.components.AppleSymbols
 import com.teamtokito.tokito.ui.components.BarIconButton
 import com.teamtokito.tokito.ui.components.ChipButton
+import com.teamtokito.tokito.ui.components.IconWell
 import com.teamtokito.tokito.ui.components.Inset
 import com.teamtokito.tokito.ui.components.InsetRow
 import com.teamtokito.tokito.ui.components.LargeTitleScaffold
 import com.teamtokito.tokito.ui.components.LargeTitleSubtitle
 import com.teamtokito.tokito.ui.components.LinkButton
 import com.teamtokito.tokito.ui.components.LocalBottomChrome
+import com.teamtokito.tokito.ui.components.LocalGlass
 import com.teamtokito.tokito.ui.components.Motion
+import com.teamtokito.tokito.ui.components.PrimaryButton
 import com.teamtokito.tokito.ui.components.Space
+import com.teamtokito.tokito.ui.components.StatusPill
 import com.teamtokito.tokito.ui.components.TokitoTextField
+import com.teamtokito.tokito.ui.components.TranslucentCard
 import com.teamtokito.tokito.ui.components.WordRevealText
 import com.teamtokito.tokito.ui.components.insetSection
+import com.teamtokito.tokito.ui.components.isGlassSupported
+import com.teamtokito.tokito.ui.components.liquidGlass
 import com.teamtokito.tokito.ui.components.pressScale
 import com.teamtokito.tokito.ui.components.rememberHaptics
 import com.teamtokito.tokito.ui.components.rememberReducedMotion
+import com.teamtokito.tokito.ui.components.rememberReducedTransparency
+import com.teamtokito.tokito.ui.theme.GlassComponent
+import com.teamtokito.tokito.ui.theme.LocalThemeConfig
 import com.teamtokito.tokito.ui.theme.Tokito
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -138,10 +148,6 @@ data class ChatMessage(
 
 private data class Suggestion(val label: String, val query: String)
 
-/**
- * Three prompts drawn from what the user actually has, each phrased the way the dispatcher
- * understands it. Falls back to plain capabilities only when there is no data to draw on.
- */
 private fun suggestionsFor(
     context: Context,
     events: List<CapturedEvent>,
@@ -170,19 +176,12 @@ private fun suggestionsFor(
 private data class Capability(val label: String, val detail: String, val icon: ImageVector, val query: String)
 
 private val Capabilities = listOf(
-    Capability("Open an app", "\"Open WhatsApp\"", Icons.AutoMirrored.Rounded.OpenInNew, "open whatsapp"),
-    Capability("Set a reminder", "\"Remind me to call mom in 30 minutes\"", Icons.Rounded.Alarm, "remind me to call mom in 30 minutes"),
-    Capability("Check what's pending", "\"What's pending?\"", Icons.Rounded.TaskAlt, "what's pending"),
-    Capability("Control the flashlight", "\"Turn on the flashlight\"", Icons.Rounded.FlashlightOn, "turn on the flashlight")
+    Capability("Open an app", "\"Open WhatsApp\"", AppleSymbols.OpenExternal, "open whatsapp"),
+    Capability("Set a reminder", "\"Remind me in 30m\"", AppleSymbols.Alarm, "remind me to call mom in 30 minutes"),
+    Capability("Check pending", "\"What's pending?\"", AppleSymbols.CheckCircle, "what's pending"),
+    Capability("Flashlight", "\"Turn on flashlight\"", AppleSymbols.Bolt, "turn on the flashlight")
 )
 
-/**
- * Ask: talk or type to Tokito.
- *
- * Idle is never empty: three suggestions from the user's own data, then what Tokito can do. A
- * reply reads in word by word as it arrives. If it arrives within 300ms nothing else is shown;
- * only a slower reply earns a "thinking" indicator, so on-device speed is visible, not hidden.
- */
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun AskScreen(
@@ -203,7 +202,7 @@ fun AskScreen(
     val haptics = rememberHaptics()
 
     var activeModelId by remember { mutableStateOf(ModelCatalog.getActiveModelId(context)) }
-    var showModelSwitcherDialog by remember { mutableStateOf(false) }
+    var showModelSwitcherSheet by remember { mutableStateOf(false) }
     var showChatHistorySheet by remember { mutableStateOf(false) }
     val activeModel = remember(activeModelId) {
         ModelCatalog.getModelById(activeModelId) ?: ModelCatalog.models.first()
@@ -224,7 +223,6 @@ fun AskScreen(
     var freshIndex by remember { mutableIntStateOf(-1) }
     var liveFrom by remember { mutableIntStateOf(Int.MAX_VALUE) }
 
-    // --- On-Device Speech-to-Text Dictation Engine ---
     var isListening by remember { mutableStateOf(false) }
     var speechRecognizer by remember { mutableStateOf<SpeechRecognizer?>(null) }
 
@@ -263,9 +261,7 @@ fun AskScreen(
                 override fun onBeginningOfSpeech() {}
                 override fun onRmsChanged(rmsdB: Float) {}
                 override fun onBufferReceived(buffer: ByteArray?) {}
-                override fun onEndOfSpeech() {
-                    isListening = false
-                }
+                override fun onEndOfSpeech() { isListening = false }
                 override fun onError(error: Int) {
                     isListening = false
                     runCatching { recognizer.destroy() }
@@ -285,9 +281,7 @@ fun AskScreen(
                 override fun onPartialResults(partialResults: Bundle?) {
                     val matches = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                     val partial = matches?.firstOrNull()?.trim()
-                    if (!partial.isNullOrEmpty()) {
-                        input = partial
-                    }
+                    if (!partial.isNullOrEmpty()) input = partial
                 }
                 override fun onEvent(eventType: Int, params: Bundle?) {}
             })
@@ -302,20 +296,12 @@ fun AskScreen(
     val audioPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { isGranted ->
-        if (isGranted) {
-            startDictation()
-        } else {
-            Toast.makeText(context, "Microphone permission is required for dictation.", Toast.LENGTH_SHORT).show()
-        }
+        if (isGranted) startDictation()
+        else Toast.makeText(context, "Microphone permission is required for dictation.", Toast.LENGTH_SHORT).show()
     }
 
-    DisposableEffect(Unit) {
-        onDispose {
-            stopDictation()
-        }
-    }
+    DisposableEffect(Unit) { onDispose { stopDictation() } }
 
-    // Only a reply slower than 300ms gets an indicator; a fast one simply appears.
     LaunchedEffect(thinking) {
         showThinking = false
         if (thinking) {
@@ -372,7 +358,7 @@ fun AskScreen(
         listState = listState,
         actions = {
             BarIconButton(
-                icon = Icons.Rounded.History,
+                icon = AppleSymbols.History,
                 contentDescription = "Chat History",
                 tint = colors.textHigh,
                 onClick = { showChatHistorySheet = true }
@@ -406,70 +392,66 @@ fun AskScreen(
                     .fillMaxWidth()
                     .padding(horizontal = Space.gutter)
                     .padding(top = Space.xs, bottom = Space.s),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 val chipInteraction = remember { MutableInteractionSource() }
-                Box(
+                Row(
                     modifier = Modifier
                         .pressScale(chipInteraction, 0.95f)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(colors.fill)
+                        .clip(CircleShape)
+                        .background(colors.cardTranslucent)
+                        .border(0.5.dp, colors.cardBorder, CircleShape)
                         .clickable(interactionSource = chipInteraction, indication = null) {
                             haptics.tick()
-                            showModelSwitcherDialog = true
+                            showModelSwitcherSheet = true
                         }
-                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(
-                            imageVector = if (activeModel.isRuleBased) Icons.Rounded.Bolt else Icons.Rounded.Memory,
-                            contentDescription = null,
-                            tint = colors.accent,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Text(
-                            text = activeModel.name,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = colors.textHigh
-                        )
-                        Icon(
-                            imageVector = Icons.Rounded.KeyboardArrowDown,
-                            contentDescription = "Switch model",
-                            tint = colors.textMid,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
+                    Icon(
+                        imageVector = if (activeModel.isRuleBased) AppleSymbols.Bolt else AppleSymbols.Cpu,
+                        contentDescription = null,
+                        tint = colors.textHigh,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = activeModel.name,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = colors.textHigh
+                    )
+                    Icon(
+                        imageVector = AppleSymbols.ChevronDown,
+                        contentDescription = "Switch model",
+                        tint = colors.textMid,
+                        modifier = Modifier.size(15.dp)
+                    )
                 }
-
-                Text(
-                    text = if (activeModel.isRuleBased) "Instant (<1ms)" else "On-Device AI",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.textMid
-                )
             }
         }
 
         if (idle) {
             item(key = "suggestions") {
                 FlowRow(
-                    modifier = Modifier.padding(horizontal = Space.gutter).padding(top = Space.l),
-                    horizontalArrangement = Arrangement.spacedBy(Space.s)
+                    modifier = Modifier
+                        .padding(horizontal = Space.gutter)
+                        .padding(top = Space.m),
+                    horizontalArrangement = Arrangement.spacedBy(Space.s),
+                    verticalArrangement = Arrangement.spacedBy(Space.xs)
                 ) {
                     suggestions.forEach { s -> ChipButton(label = s.label, onClick = { send(s.query) }) }
                 }
             }
-            insetSection(key = "can", header = "Tokito can", footer = "Say it with the mic, or type it below.") {
-                rows(Capabilities, key = { it.label }, separatorInset = Inset.iconInset) { c ->
+
+            insetSection(key = "examples", header = "Examples") {
+                rows(Capabilities, key = { it.label }, separatorInset = Inset.iconInset) { cap ->
                     InsetRow(
-                        title = c.label,
-                        subtitle = c.detail,
-                        icon = c.icon,
-                        iconTint = colors.accent,
-                        onClick = { send(c.query) }
+                        title = cap.label,
+                        subtitle = cap.detail,
+                        icon = cap.icon,
+                        iconTint = colors.textHigh,
+                        chevron = true,
+                        onClick = { send(cap.query) }
                     )
                 }
             }
@@ -492,115 +474,92 @@ fun AskScreen(
         }
     }
 
-    if (showModelSwitcherDialog) {
-        AlertDialog(
-            onDismissRequest = { showModelSwitcherDialog = false },
-            title = {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(Icons.Rounded.Memory, contentDescription = null, tint = colors.accent)
-                    Text("Switch AI Model")
+    if (showModelSwitcherSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showModelSwitcherSheet = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = colors.surface,
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = Space.gutter)
+                    .padding(bottom = Space.l),
+                verticalArrangement = Arrangement.spacedBy(Space.s)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    IconWell(icon = AppleSymbols.Cpu, tint = colors.accent, size = 36.dp)
+                    Column {
+                        Text("Switch AI Engine", style = MaterialTheme.typography.headlineSmall, color = colors.textHigh)
+                        Text("Select the on-device engine for your chat queries", style = MaterialTheme.typography.bodySmall, color = colors.textMid)
+                    }
                 }
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        "Select the engine that processes your chat queries:",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.textMid
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    ModelCatalog.models.forEach { model ->
-                        val isCurrent = model.id == activeModelId
-                        val isInstalled = ModelCatalog.isInstalled(context, model.id)
-                        val borderColor = if (isCurrent) colors.accent else colors.fill
-                        val bgColor = if (isCurrent) colors.accent.copy(alpha = 0.12f) else colors.surface
-
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .border(1.dp, borderColor, RoundedCornerShape(12.dp))
-                                .background(bgColor)
-                                .clickable {
-                                    if (isInstalled || model.isRuleBased) {
-                                        scope.launch {
-                                            val path = if (model.isRuleBased) null else ModelCatalog.getModelFile(context, model.id).absolutePath
-                                            app?.extractionEngine?.switchModel(path, model.name)
-                                            ModelCatalog.setActiveModelId(context, model.id)
-                                            activeModelId = model.id
-                                            haptics.confirm()
-                                            Toast.makeText(context, "Active model: ${model.name}", Toast.LENGTH_SHORT).show()
-                                        }
-                                        showModelSwitcherDialog = false
-                                    } else {
-                                        showModelSwitcherDialog = false
-                                        onOpenModelManager()
-                                    }
+                Spacer(Modifier.height(Space.xs))
+                ModelCatalog.models.forEach { model ->
+                    val isCurrent = model.id == activeModelId
+                    val isInstalled = ModelCatalog.isInstalled(context, model.id)
+                    TranslucentCard(
+                        containerColor = if (isCurrent) colors.accentWash else colors.surfaceRaised,
+                        borderColor = if (isCurrent) colors.accent.copy(alpha = 0.55f) else colors.cardBorder,
+                        shape = RoundedCornerShape(20.dp),
+                        padding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                        onClick = {
+                            if (isInstalled || model.isRuleBased) {
+                                scope.launch {
+                                    val path = if (model.isRuleBased) null else ModelCatalog.getModelFile(context, model.id).absolutePath
+                                    app?.extractionEngine?.switchModel(path, model.name)
+                                    ModelCatalog.setActiveModelId(context, model.id)
+                                    activeModelId = model.id
+                                    haptics.confirm()
+                                    Toast.makeText(context, "Active model: ${model.name}", Toast.LENGTH_SHORT).show()
                                 }
-                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                                showModelSwitcherSheet = false
+                            } else {
+                                showModelSwitcherSheet = false
+                                onOpenModelManager()
+                            }
+                        }
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text(
-                                            text = model.name,
-                                            style = MaterialTheme.typography.titleSmall,
-                                            color = colors.textHigh
-                                        )
-                                        if (isCurrent) {
-                                            Spacer(Modifier.width(6.dp))
-                                            Text(
-                                                text = "Active",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = colors.accent
-                                            )
-                                        }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(model.name, style = MaterialTheme.typography.titleMedium, color = colors.textHigh)
+                                    if (isCurrent) {
+                                        Spacer(Modifier.width(8.dp))
+                                        StatusPill(text = "Active", tint = colors.accent)
                                     }
-                                    Text(
-                                        text = if (model.isRuleBased) "Built-in • Instant actions" else "${model.formattedSize} • ${if (isInstalled) "Ready" else "Download required"}",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = if (isInstalled || model.isRuleBased) colors.textMid else colors.warning
-                                    )
                                 }
-                                if (isCurrent) {
-                                    Icon(
-                                        Icons.Rounded.CheckCircle,
-                                        contentDescription = "Active",
-                                        tint = colors.accent,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                } else if (!isInstalled && !model.isRuleBased) {
-                                    Text(
-                                        "Download",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = colors.accent
-                                    )
-                                }
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    text = if (model.isRuleBased) "Built-in · Instant actions" else "${model.formattedSize} · ${if (isInstalled) "Ready offline" else "Download required"}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (isInstalled || model.isRuleBased) colors.textMid else colors.warning
+                                )
+                            }
+                            if (isCurrent) {
+                                Icon(Icons.Rounded.CheckCircle, contentDescription = "Active", tint = colors.accent, modifier = Modifier.size(20.dp))
+                            } else if (!isInstalled && !model.isRuleBased) {
+                                Text("Download", style = MaterialTheme.typography.labelLarge, color = colors.accentText)
                             }
                         }
                     }
                 }
-            },
-            confirmButton = {
-                LinkButton(
-                    text = "Manage Models",
+                Spacer(Modifier.height(Space.xs))
+                PrimaryButton(
+                    text = "Manage Offline Models",
                     onClick = {
-                        showModelSwitcherDialog = false
+                        showModelSwitcherSheet = false
                         onOpenModelManager()
                     }
                 )
-            },
-            dismissButton = {
-                LinkButton(
-                    text = "Close",
-                    onClick = { showModelSwitcherDialog = false }
-                )
             }
-        )
+        }
     }
 
     if (showChatHistorySheet) {
@@ -612,16 +571,13 @@ fun AskScreen(
                 onClearChatHistory()
                 haptics.confirm()
             },
-            onSelectMessage = { selectedText ->
-                input = selectedText
-            }
+            onSelectMessage = { selectedText -> input = selectedText }
         )
     }
 }
 
 /**
- * The composer: one capsule holding the field, the mic and send. It floats above the tab bar and
- * rides up with the keyboard. Opaque content-layer material with a shadow, not glass.
+ * Floating Liquid Glass Composer Capsule above the floating tab bar.
  */
 @Composable
 private fun Composer(
@@ -633,24 +589,37 @@ private fun Composer(
     onMic: () -> Unit
 ) {
     val colors = Tokito.colors
+    val glassConfig = LocalThemeConfig.current.glass
+    val env = LocalGlass.current
+    val reduced = rememberReducedTransparency()
+    val useLiquidGlass = env != null && isGlassSupported() && !reduced && glassConfig.isEnabledFor(GlassComponent.COMPOSER) && !env.suspended
+
     val chrome = LocalBottomChrome.current
     val sendFill by animateColorAsState(if (canSend) colors.accentFill else colors.fill, Motion.standard(), label = "sendFill")
     val sendGlyph by animateColorAsState(if (canSend) colors.onAccent else colors.textLow, Motion.standard(), label = "sendGlyph")
+
+    val glassModifier = if (useLiquidGlass) {
+        Modifier.liquidGlass(config = glassConfig, shape = CircleShape, applyEdgeEffects = true)
+    } else {
+        Modifier
+            .clip(CircleShape)
+            .background(colors.glassFallback)
+            .border(0.5.dp, colors.cardBorder, CircleShape)
+    }
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .windowInsetsPadding(WindowInsets.ime.union(WindowInsets(bottom = chrome)))
-            .padding(horizontal = Space.gutter, vertical = Space.s)
-            .shadow(8.dp, CircleShape, ambientColor = colors.shadow, spotColor = colors.shadow)
-            .clip(CircleShape)
-            .background(colors.surface)
+            .padding(horizontal = Space.gutter, vertical = Space.xs)
+            .then(glassModifier)
             .padding(start = Space.l, end = Space.xs),
         verticalAlignment = Alignment.CenterVertically
     ) {
         BasicTextField(
             value = value,
             onValueChange = onValueChange,
-            modifier = Modifier.weight(1f).padding(vertical = 14.dp),
+            modifier = Modifier.weight(1f).padding(vertical = 13.dp),
             textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.textHigh),
             cursorBrush = SolidColor(colors.accent),
             maxLines = 4,
@@ -658,7 +627,13 @@ private fun Composer(
             keyboardActions = KeyboardActions(onSend = { if (canSend) onSend() }),
             decorationBox = { inner ->
                 Box {
-                    if (value.isEmpty()) Text(if (isListening) "Listening…" else "Ask Tokito", style = MaterialTheme.typography.bodyLarge, color = if (isListening) colors.accent else colors.textMid)
+                    if (value.isEmpty()) {
+                        Text(
+                            if (isListening) "Listening…" else "Ask Tokito",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = if (isListening) colors.accent else colors.textMid
+                        )
+                    }
                     inner()
                 }
             }
@@ -674,7 +649,7 @@ private fun Composer(
         } else {
             remember { mutableStateOf(1f) }
         }
-        val micBg by animateColorAsState(if (isListening) colors.accent.copy(alpha = 0.16f) else androidx.compose.ui.graphics.Color.Transparent, Motion.standard(), label = "micBg")
+        val micBg by animateColorAsState(if (isListening) colors.accent.copy(alpha = 0.16f) else Color.Transparent, Motion.standard(), label = "micBg")
         val micTint by animateColorAsState(if (isListening) colors.accent else colors.textMid, Motion.standard(), label = "micTint")
 
         Box(
@@ -690,36 +665,33 @@ private fun Composer(
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                imageVector = Icons.Rounded.Mic,
+                imageVector = AppleSymbols.Mic,
                 contentDescription = if (isListening) "Listening... tap to stop" else "Speak to text",
                 tint = micTint,
                 modifier = Modifier
-                    .size(22.dp)
+                    .size(20.dp)
                     .graphicsLayer(scaleX = micScale, scaleY = micScale)
             )
         }
         val interaction = remember { MutableInteractionSource() }
         Box(
             modifier = Modifier
-                .size(48.dp)
+                .size(46.dp)
                 .pressScale(interaction, 0.9f)
                 .clickable(interactionSource = interaction, indication = null, enabled = canSend, role = Role.Button, onClick = onSend)
                 .semantics { contentDescription = "Send" },
             contentAlignment = Alignment.Center
         ) {
             Box(
-                modifier = Modifier.size(36.dp).clip(CircleShape).background(sendFill),
+                modifier = Modifier.size(34.dp).clip(CircleShape).background(sendFill),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Rounded.ArrowUpward, contentDescription = null, tint = sendGlyph, modifier = Modifier.size(20.dp))
+                Icon(AppleSymbols.ArrowUp, contentDescription = null, tint = sendGlyph, modifier = Modifier.size(18.dp))
             }
         }
     }
 }
 
-/**
- * Apple-style Chat History Sheet for browsing and managing past conversations.
- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ChatHistorySheet(
@@ -740,7 +712,8 @@ private fun ChatHistorySheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = colors.background
+        containerColor = colors.surface,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     ) {
         Column(
             modifier = Modifier
@@ -803,17 +776,15 @@ private fun ChatHistorySheet(
                         val timeStr = remember(item.timestamp) {
                             SimpleDateFormat("d MMM, h:mm a", Locale.getDefault()).format(Date(item.timestamp))
                         }
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 6.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(colors.surface)
-                                .clickable {
-                                    onSelectMessage(item.message)
-                                    onDismiss()
-                                }
-                                .padding(12.dp)
+                        TranslucentCard(
+                            modifier = Modifier.padding(vertical = 4.dp),
+                            shape = RoundedCornerShape(18.dp),
+                            containerColor = colors.surfaceRaised,
+                            padding = PaddingValues(12.dp),
+                            onClick = {
+                                onSelectMessage(item.message)
+                                onDismiss()
+                            }
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -839,6 +810,8 @@ private fun ChatHistorySheet(
     if (confirmClearDialog) {
         AlertDialog(
             onDismissRequest = { confirmClearDialog = false },
+            shape = MaterialTheme.shapes.extraLarge,
+            containerColor = colors.surface,
             title = { Text("Clear Chat History?") },
             text = { Text("This will permanently delete all stored conversation records from your phone's database.") },
             confirmButton = {
@@ -852,17 +825,11 @@ private fun ChatHistorySheet(
                     }
                 )
             },
-            dismissButton = {
-                LinkButton(text = "Cancel", onClick = { confirmClearDialog = false })
-            }
+            dismissButton = { LinkButton(text = "Cancel", onClick = { confirmClearDialog = false }) }
         )
     }
 }
 
-/**
- * A message. Yours in the accent, on the right; Tokito's on a surface, on the left. Each grows out
- * of its own corner. A fresh reply reads in word by word.
- */
 @Composable
 private fun Bubble(
     msg: ChatMessage,
@@ -875,8 +842,10 @@ private fun Bubble(
     val reduce = rememberReducedMotion()
     val shown = remember { MutableTransitionState(reduce || !animateIn).apply { targetState = true } }
     val origin = if (msg.isUser) TransformOrigin(1f, 1f) else TransformOrigin(0f, 1f)
-    val big = 20.dp
+    val big = 22.dp
     val tail = 6.dp
+    val bubbleShape = RoundedCornerShape(big, big, if (msg.isUser) tail else big, if (msg.isUser) big else tail)
+
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -887,69 +856,52 @@ private fun Bubble(
             visibleState = shown,
             enter = fadeIn(Motion.fade(160)) + scaleIn(Motion.standard(), initialScale = 0.9f, transformOrigin = origin)
         ) {
-            Column {
-                Column(
-                    modifier = Modifier
-                        .widthIn(max = 300.dp)
-                        .clip(RoundedCornerShape(big, big, if (msg.isUser) tail else big, if (msg.isUser) big else tail))
-                        .background(if (msg.isUser) colors.accentFill else colors.surface)
-                        .padding(horizontal = 14.dp, vertical = 10.dp)
-                ) {
-                    if (!msg.isUser && msg.routedModelBadge != null) {
-                        Text(
-                            text = msg.routedModelBadge,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = colors.accent,
-                            modifier = Modifier.padding(bottom = 2.dp)
-                        )
-                    }
-                    if (!msg.isUser && msg.actionLabel != null) {
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = Space.xs)) {
-                            val tint = if (msg.failed) colors.warning else colors.success
-                            Icon(if (msg.failed) Icons.Rounded.Info else Icons.Rounded.CheckCircle, contentDescription = null, tint = tint, modifier = Modifier.size(14.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text(msg.actionLabel, style = MaterialTheme.typography.labelMedium, color = tint)
-                        }
-                    }
-                    WordRevealText(
-                        text = msg.text,
-                        animate = reveal && !msg.isUser,
-                        onRevealed = onRevealed,
-                        color = if (msg.isUser) colors.onAccent else colors.textHigh,
-                        style = MaterialTheme.typography.bodyLarge
+            Column(
+                modifier = Modifier
+                    .widthIn(max = 304.dp)
+                    .clip(bubbleShape)
+                    .background(if (msg.isUser) colors.accentFill else colors.cardTranslucent)
+                    .then(
+                        if (!msg.isUser) Modifier.border(0.5.dp, colors.cardBorder, bubbleShape) else Modifier
+                    )
+                    .padding(horizontal = 15.dp, vertical = 11.dp)
+            ) {
+                if (!msg.isUser && msg.routedModelBadge != null) {
+                    Text(
+                        text = msg.routedModelBadge,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.accentText,
+                        modifier = Modifier.padding(bottom = 3.dp)
                     )
                 }
+                if (!msg.isUser && msg.actionLabel != null) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = Space.xs)) {
+                        val tint = if (msg.failed) colors.warning else colors.success
+                        Icon(if (msg.failed) Icons.Rounded.Info else Icons.Rounded.CheckCircle, contentDescription = null, tint = tint, modifier = Modifier.size(14.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(msg.actionLabel, style = MaterialTheme.typography.labelMedium, color = tint)
+                    }
+                }
+                WordRevealText(
+                    text = msg.text,
+                    animate = reveal && !msg.isUser,
+                    onRevealed = onRevealed,
+                    color = if (msg.isUser) colors.onAccent else colors.textHigh,
+                    style = MaterialTheme.typography.bodyLarge
+                )
             }
         }
     }
 }
 
-/**
- * Calm Apple Messages style typing indicator:
- * Three subtle pulsing dots in a quiet system surface bubble.
- */
 @Composable
 private fun AppleTypingIndicator(modifier: Modifier = Modifier) {
     val colors = Tokito.colors
     val transition = rememberInfiniteTransition(label = "dotsTransition")
-    val dot1 by transition.animateFloat(
-        initialValue = 0.25f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(550, 0), RepeatMode.Reverse),
-        label = "dot1"
-    )
-    val dot2 by transition.animateFloat(
-        initialValue = 0.25f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(550, 180), RepeatMode.Reverse),
-        label = "dot2"
-    )
-    val dot3 by transition.animateFloat(
-        initialValue = 0.25f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(550, 360), RepeatMode.Reverse),
-        label = "dot3"
-    )
+    val dot1 by transition.animateFloat(0.25f, 1f, infiniteRepeatable(tween(550, 0), RepeatMode.Reverse), label = "dot1")
+    val dot2 by transition.animateFloat(0.25f, 1f, infiniteRepeatable(tween(550, 180), RepeatMode.Reverse), label = "dot2")
+    val dot3 by transition.animateFloat(0.25f, 1f, infiniteRepeatable(tween(550, 360), RepeatMode.Reverse), label = "dot3")
+    val shape = RoundedCornerShape(20.dp, 20.dp, 20.dp, 6.dp)
 
     Box(
         modifier = modifier
@@ -959,9 +911,10 @@ private fun AppleTypingIndicator(modifier: Modifier = Modifier) {
     ) {
         Row(
             modifier = Modifier
-                .clip(RoundedCornerShape(18.dp, 18.dp, 18.dp, 6.dp))
-                .background(colors.surface)
-                .padding(horizontal = 14.dp, vertical = 12.dp),
+                .clip(shape)
+                .background(colors.cardTranslucent)
+                .border(0.5.dp, colors.cardBorder, shape)
+                .padding(horizontal = 16.dp, vertical = 13.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {

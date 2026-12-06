@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -22,9 +23,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Done
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -47,11 +50,13 @@ import androidx.core.graphics.drawable.toBitmap
 import com.teamtokito.tokito.db.entities.Memory
 import com.teamtokito.tokito.db.entities.NotificationEntity
 import com.teamtokito.tokito.ui.components.TokitoTextField
+import com.teamtokito.tokito.ui.components.AppleSymbols
 import com.teamtokito.tokito.ui.components.Dot
 import com.teamtokito.tokito.ui.components.Inset
 import com.teamtokito.tokito.ui.components.InsetRow
 import com.teamtokito.tokito.ui.components.LinkButton
 import com.teamtokito.tokito.ui.components.Motion
+import com.teamtokito.tokito.ui.components.PrimaryButton
 import com.teamtokito.tokito.ui.components.Space
 import com.teamtokito.tokito.ui.components.SwipeAction
 import com.teamtokito.tokito.ui.components.SwipeActionBox
@@ -106,14 +111,14 @@ fun NotificationRow(notification: NotificationEntity, actions: LibraryActions, r
     SwipeActionBox(
         startAction = if (notification.processed) null else SwipeAction(
             label = "Handled",
-            icon = Icons.Rounded.Done,
+            icon = AppleSymbols.Checkmark,
             tint = colors.success,
             removes = removesWhenHandled,
             onCommit = { actions.onMarkHandled(notification) }
         ),
         endAction = SwipeAction(
             label = "Delete",
-            icon = Icons.Rounded.Delete,
+            icon = AppleSymbols.Trash,
             tint = colors.danger,
             removes = true,
             onCommit = { actions.onDeleteNotification(notification) }
@@ -171,7 +176,7 @@ fun MemoryRow(memory: Memory, actions: LibraryActions, onEdit: (Memory) -> Unit,
     SwipeActionBox(
         endAction = SwipeAction(
             label = "Forget",
-            icon = Icons.Rounded.Delete,
+            icon = AppleSymbols.Trash,
             tint = colors.danger,
             removes = true,
             onCommit = { actions.onDeleteMemory(memory) }
@@ -191,7 +196,8 @@ fun MemoryRow(memory: Memory, actions: LibraryActions, onEdit: (Memory) -> Unit,
 
 private val DefaultCategories = listOf("note", "person", "project", "college", "branch")
 
-/** Add or edit something Tokito knows. Save is the confirming action; it stays off until both fields have text. */
+/** Add or edit something Tokito knows in a spacious glass-styled bottom sheet. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MemoryEditor(
     initial: Memory?,
@@ -207,48 +213,57 @@ fun MemoryEditor(
     val options = (DefaultCategories + knownCategories).distinct()
     val canSave = key.isNotBlank() && value.isNotBlank()
 
-    AlertDialog(
+    ModalBottomSheet(
         onDismissRequest = onDismiss,
-        shape = MaterialTheme.shapes.extraLarge,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = colors.surface,
-        title = {
-            Text(
-                if (initial != null) "Edit" else "Something to know",
-                style = MaterialTheme.typography.titleLarge,
-                color = colors.textHigh
-            )
-        },
-        text = {
-            Column {
-                TokitoTextField(value = key, onValueChange = { key = it }, placeholder = "My branch", label = "What")
-                Spacer(Modifier.height(Space.m))
-                TokitoTextField(value = value, onValueChange = { value = it }, placeholder = "CSE - AIML", label = "Answer", singleLine = false)
-                Spacer(Modifier.height(Space.m))
-                Text("Kind", style = MaterialTheme.typography.labelMedium, color = colors.textMid, modifier = Modifier.padding(start = Space.xs))
-                Spacer(Modifier.height(Space.xs))
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(Space.s)
-                ) {
-                    options.forEach { option ->
-                        ChoiceCapsule(option.titleCase(), selected = option == category) { category = option }
-                    }
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = Space.gutter)
+                .padding(bottom = Space.l)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    if (initial != null) "Edit memory" else "Something to know",
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = colors.textHigh
+                )
+                LinkButton(text = "Cancel", color = colors.textMid, onClick = onDismiss)
+            }
+            Spacer(Modifier.height(Space.m))
+            TokitoTextField(value = key, onValueChange = { key = it }, placeholder = "My branch", label = "What")
+            Spacer(Modifier.height(Space.m))
+            TokitoTextField(value = value, onValueChange = { value = it }, placeholder = "CSE - AIML", label = "Answer", singleLine = false)
+            Spacer(Modifier.height(Space.m))
+            Text("Kind", style = MaterialTheme.typography.labelMedium, color = colors.textMid, modifier = Modifier.padding(start = Space.xs))
+            Spacer(Modifier.height(Space.xs))
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(Space.s)
+            ) {
+                options.forEach { option ->
+                    ChoiceCapsule(option.titleCase(), selected = option == category) { category = option }
                 }
             }
-        },
-        confirmButton = {
-            LinkButton(
-                text = "Save",
+            Spacer(Modifier.height(Space.xl))
+            PrimaryButton(
+                text = if (initial != null) "Save changes" else "Save fact",
                 enabled = canSave,
-                style = MaterialTheme.typography.titleLarge,
                 onClick = {
                     haptics.confirm()
                     onSave(key.trim(), value.trim(), category)
                 }
             )
-        },
-        dismissButton = { LinkButton(text = "Cancel", onClick = onDismiss) }
-    )
+        }
+    }
 }
 
 /** A selectable capsule: filled with the accent wash when chosen. */

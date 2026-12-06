@@ -1,183 +1,286 @@
 package com.teamtokito.tokito.ui.theme
 
+import android.content.Context
+import android.os.Build
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 
 /*
- * Tokito Modern Fluid Flat Design System:
- * Native iOS feel with flat surfaces, hairline separators, generous whitespace, no heavy shadows.
- *
- * Brand Palette (Yellow is the ONLY accent; no blue or purple accents):
- *  - Yellow #F0B31C: primary fills, active tab (dark), mascot, urgent badge, progress, toggles
- *  - Deep gold #B9860A: active tab (light), icons, large accents
- *  - Dark gold #8A6200: small accent text and links on light backgrounds
- *  - Ink #050508: dark background, and the label colour on every yellow fill (never white on yellow)
- *  - Yellow tint: #FCF1D0 (light) / #2A2208 (dark), for chips and badges
- *
- * Neutrals:
- *  - Light: background #F6F4EE, card #FFFFFF, raised #FBFAF6, separator #E6E3DA, text #0B0B0F, secondary #5C5C66, tertiary #8A8A93
- *  - Dark: background #050508, card #0F0F14, raised #17171E, separator #1F1F27, text #F5F5F7, secondary #A0A0AB, tertiary #6B6B76
- *
- * Status (used only for status, always with an icon or label):
- *  - Success #34C759 / #30D158
- *  - Warning #FF7A1A / #FF9F0A (red-orange, so it never reads as brand yellow)
- *  - Danger #FF3B30 / #FF453A
- *  - Info #007AFF / #0A84FF
- *
- * Ratio: about 85% neutrals, 10% yellow, 5% status.
+ * Tokito Glassmorphic Color System:
+ * Restrained architectural neutrals paired with a single rich signature accent (Ruby Crimson by
+ * default, replacing yellow), clean translucent surfaces, and subtle tonal backdrop depth.
  */
 
-// Brand Constants
-val BrandYellow = Color(0xFFF0B31C)
-val DeepGold = Color(0xFFB9860A)
-val DarkGold = Color(0xFF8A6200)
-val Ink = Color(0xFF050508)
-val YellowTintLight = Color(0xFFFCF1D0)
-val YellowTintDark = Color(0xFF2A2208)
+// Rich Signature Constants
+val RubyPrimaryLight = Color(0xFFD93B4E)
+val RubyDeepLight = Color(0xFFA82434)
+val RubyTextLight = Color(0xFFB52B3B)
+val RubyPrimaryDark = Color(0xFFEF5D6E)
+val RubyFillDark = Color(0xFFE0485A)
+val RubyDeepDark = Color(0xFFB83242)
 
-// Fluid Accent Gradient (#F7C948 > #F0B31C > #B9860A on ink)
-val GradientStart = Color(0xFFF7C948)
-val GradientMid = Color(0xFFF0B31C)
-val GradientEnd = Color(0xFFB9860A)
+// Legacy compatibility constants (used only by Splash/Amber preset)
+val BrandYellow = Color(0xFFD93B4E)
+val DeepGold = Color(0xFFA82434)
+val DarkGold = Color(0xFF8C1D2B)
+val Ink = Color(0xFF0A0B10)
+val GradientStart = Color(0xFFF2707E)
+val GradientMid = Color(0xFFD93B4E)
+val GradientEnd = Color(0xFFA82434)
 
 @Immutable
 data class TokitoColors(
     val isDark: Boolean,
-    /** Page background: Light #F6F4EE, Dark #050508 Ink. */
     val background: Color,
-    /** Cards and groups: Light #FFFFFF, Dark #0F0F14. */
     val surface: Color,
-    /** Inputs, chips and raised surfaces: Light #FBFAF6, Dark #17171E. */
     val surfaceRaised: Color,
-    /** Pressed-row highlight and quiet control fills. */
+    val cardTranslucent: Color,
+    val cardBorder: Color,
     val fill: Color,
-    /** 0.5px hairline separators: Light #E6E3DA, Dark #1F1F27. */
     val separator: Color,
-    /** High-emphasis text: Light #0B0B0F, Dark #F5F5F7. */
     val textHigh: Color,
-    /** Mid-emphasis / secondary text: Light #5C5C66, Dark #A0A0AB. */
     val textMid: Color,
-    /** Low-emphasis / tertiary text: Light #8A8A93, Dark #6B6B76. */
     val textLow: Color,
-    /** Active tab and icons: Deep gold #B9860A in light, Yellow #F0B31C in dark. */
     val accent: Color,
-    /** Primary fills: Yellow #F0B31C. */
     val accentFill: Color,
-    /** Pressed shade / large accent: Dark gold #8A6200 in light, Deep gold #B9860A in dark. */
     val accentDeep: Color,
-    /** Accent text & links: Dark gold #8A6200 on light, Yellow #F0B31C on dark. */
     val accentText: Color,
-    /** Label on yellow fill: ALWAYS Ink #050508 (never white on yellow). */
     val onAccent: Color,
-    /** Yellow tint for chips, badges, secondary button: #FCF1D0 light, #2A2208 dark. */
     val accentTint: Color,
-    /** Yellow tint wash for selections. */
     val accentWash: Color,
-    /** Status Success: #34C759 light / #30D158 dark. */
     val success: Color,
-    /** Status Warning: #FF7A1A light / #FF9F0A dark (red-orange). */
     val warning: Color,
-    /** Status Danger: #FF3B30 light / #FF453A dark. */
     val danger: Color,
-    /** Status Info: #007AFF light / #0A84FF dark (used only for status). */
     val info: Color,
-    /** Compatibility alias pointing to Deep Gold / Yellow (no purple accents). */
     val purple: Color,
-    /** Frosted material tint: 72% surface. */
     val glassTint: Color,
-    /** Opaque fallback when blur is unavailable. */
     val glassFallback: Color,
-    /** Secondary text on glass with high contrast. */
     val glassTextMid: Color,
-    /** Specular 0.5px hairline highlight. */
     val specular: Color,
-    /** Flat style: transparent shadow. */
+    val ambientPrimary: Color,
+    val ambientSecondary: Color,
     val shadow: Color,
     val scrim: Color
 )
 
 val LightTokitoColors = TokitoColors(
     isDark = false,
-    background = Color(0xFFF6F4EE),
+    background = Color(0xFFECEFF5),
     surface = Color(0xFFFFFFFF),
-    surfaceRaised = Color(0xFFFBFAF6),
-    fill = Color(0x140B0B0F), // ~8% neutral wash
-    separator = Color(0xFFE6E3DA),
-    textHigh = Color(0xFF0B0B0F),
-    textMid = Color(0xFF5C5C66),
-    textLow = Color(0xFF8A8A93),
-    accent = DeepGold, // Active tab light, icons, large accents (#B9860A)
-    accentFill = BrandYellow, // Primary fill (#F0B31C)
-    accentDeep = DarkGold, // Pressed shade (#8A6200)
-    accentText = DarkGold, // Small accent text and links on light (#8A6200)
-    onAccent = Ink, // Ink #050508 on every yellow fill (never white on yellow)
-    accentTint = YellowTintLight, // #FCF1D0
-    accentWash = YellowTintLight,
-    success = Color(0xFF34C759),
-    warning = Color(0xFFFF7A1A), // Red-orange so it never reads as brand yellow
-    danger = Color(0xFFFF3B30),
-    info = Color(0xFF007AFF),
-    purple = DeepGold, // Aligned to brand gold
-    glassTint = Color(0xB8FFFFFF), // 72% white surface
-    glassFallback = Color(0xFFFFFFFF),
-    glassTextMid = Color(0xFF5C5C66),
-    specular = Color(0x66E6E3DA),
-    shadow = Color(0x00000000), // Flat, no heavy shadows
-    scrim = Color(0x4D050508)
+    surfaceRaised = Color(0xFFF4F6FA),
+    cardTranslucent = Color(0xEBFFFFFF),
+    cardBorder = Color(0x220F1117),
+    fill = Color(0x140F1117),
+    separator = Color(0xFFE0E4EC),
+    textHigh = Color(0xFF0E1117),
+    textMid = Color(0xFF525A68),
+    textLow = Color(0xFF868F9E),
+    accent = RubyPrimaryLight,
+    accentFill = RubyPrimaryLight,
+    accentDeep = RubyDeepLight,
+    accentText = RubyTextLight,
+    onAccent = Color.White,
+    accentTint = Color(0xFFFBE9EC),
+    accentWash = Color(0xFFF8DCE1),
+    success = Color(0xFF1F9D55),
+    warning = Color(0xFFD97706),
+    danger = Color(0xFFDC2626),
+    info = Color(0xFF2563EB),
+    purple = RubyPrimaryLight,
+    glassTint = Color(0xD9FFFFFF),
+    glassFallback = Color(0xF7FFFFFF),
+    glassTextMid = Color(0xFF474E5B),
+    specular = Color(0xCCFFFFFF),
+    ambientPrimary = Color(0x1AD93B4E),
+    ambientSecondary = Color(0x143B82F6),
+    shadow = Color(0x1A090B10),
+    scrim = Color(0x4D0A0B10)
 )
 
 val DarkTokitoColors = TokitoColors(
     isDark = true,
-    background = Ink, // #050508 Ink
-    surface = Color(0xFF0F0F14), // #0F0F14 card
-    surfaceRaised = Color(0xFF17171E), // #17171E raised
-    fill = Color(0x1FF5F5F7), // ~12% neutral wash
-    separator = Color(0xFF1F1F27), // #1F1F27 separator
-    textHigh = Color(0xFFF5F5F7), // #F5F5F7 text
-    textMid = Color(0xFFA0A0AB), // #A0A0AB secondary
-    textLow = Color(0xFF6B6B76), // #6B6B76 tertiary
-    accent = BrandYellow, // Active tab dark, mascot, urgent badge, progress, toggles (#F0B31C)
-    accentFill = BrandYellow, // Primary fill (#F0B31C)
-    accentDeep = DeepGold, // Pressed shade (#B9860A)
-    accentText = BrandYellow, // Accent text and links on dark
-    onAccent = Ink, // Ink #050508 on every yellow fill (never white on yellow)
-    accentTint = YellowTintDark, // #2A2208
-    accentWash = YellowTintDark,
+    background = Color(0xFF0B0D13),
+    surface = Color(0xFF141822),
+    surfaceRaised = Color(0xFF1C2130),
+    cardTranslucent = Color(0xCC161A25),
+    cardBorder = Color(0x24FFFFFF),
+    fill = Color(0x21F4F5F7),
+    separator = Color(0xFF222736),
+    textHigh = Color(0xFFF5F6FA),
+    textMid = Color(0xFFA0A8B8),
+    textLow = Color(0xFF697182),
+    accent = RubyPrimaryDark,
+    accentFill = RubyFillDark,
+    accentDeep = RubyDeepDark,
+    accentText = RubyPrimaryDark,
+    onAccent = Color.White,
+    accentTint = Color(0xFF2A1419),
+    accentWash = Color(0xFF361920),
     success = Color(0xFF30D158),
-    warning = Color(0xFFFF9F0A), // Red-orange dark
+    warning = Color(0xFFF59E0B),
     danger = Color(0xFFFF453A),
-    info = Color(0xFF0A84FF),
-    purple = BrandYellow, // Aligned to brand yellow
-    glassTint = Color(0xB80F0F14), // 72% dark surface
-    glassFallback = Color(0xFF0F0F14),
-    glassTextMid = Color(0xFFA0A0AB),
-    specular = Color(0x26F5F5F7),
-    shadow = Color(0x00000000), // Flat, no heavy shadows
-    scrim = Color(0x80050508)
+    info = Color(0xFF3B82F6),
+    purple = RubyPrimaryDark,
+    glassTint = Color(0xCC171B26),
+    glassFallback = Color(0xF5151924),
+    glassTextMid = Color(0xFFB8C0CE),
+    specular = Color(0x42FFFFFF),
+    ambientPrimary = Color(0x26E0485A),
+    ambientSecondary = Color(0x241E2B45),
+    shadow = Color(0x66000000),
+    scrim = Color(0x80050608)
 )
+
+fun resolveTokitoColors(
+    darkTheme: Boolean,
+    config: TokitoThemeConfig,
+    context: Context
+): TokitoColors {
+    val base = if (darkTheme) DarkTokitoColors else LightTokitoColors
+
+    val accented = when (config.accentPreset) {
+        AccentPreset.RUBY_CRIMSON -> base
+        AccentPreset.DEEP_SAPPHIRE -> {
+            val fill = if (darkTheme) Color(0xFF3B82F6) else Color(0xFF2563EB)
+            val deep = if (darkTheme) Color(0xFF2563EB) else Color(0xFF1D4ED8)
+            val text = if (darkTheme) Color(0xFF60A5FA) else Color(0xFF1E40AF)
+            val tint = if (darkTheme) Color(0xFF12213B) else Color(0xFFDBEAFE)
+            base.copy(
+                accent = text,
+                accentFill = fill,
+                accentDeep = deep,
+                accentText = text,
+                onAccent = Color.White,
+                accentTint = tint,
+                accentWash = tint,
+                purple = fill,
+                ambientPrimary = fill.copy(alpha = if (darkTheme) 0.14f else 0.08f)
+            )
+        }
+        AccentPreset.EMERALD_PINE -> {
+            val fill = if (darkTheme) Color(0xFF10B981) else Color(0xFF0E9F6E)
+            val deep = Color(0xFF047857)
+            val text = if (darkTheme) Color(0xFF34D399) else Color(0xFF065F46)
+            val tint = if (darkTheme) Color(0xFF0C2920) else Color(0xFFD1FAE5)
+            base.copy(
+                accent = text,
+                accentFill = fill,
+                accentDeep = deep,
+                accentText = text,
+                onAccent = if (darkTheme) Ink else Color.White,
+                accentTint = tint,
+                accentWash = tint,
+                purple = fill,
+                ambientPrimary = fill.copy(alpha = if (darkTheme) 0.14f else 0.08f)
+            )
+        }
+        AccentPreset.DYNAMIC_SYSTEM -> {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val dyn = if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+                val onPri = if (dyn.primary.luminance() > 0.55f) Ink else Color.White
+                base.copy(
+                    background = dyn.background,
+                    surface = dyn.surfaceContainerLow,
+                    surfaceRaised = dyn.surfaceContainerHigh,
+                    cardTranslucent = dyn.surfaceContainer.copy(alpha = if (darkTheme) 0.72f else 0.80f),
+                    cardBorder = dyn.outlineVariant.copy(alpha = 0.45f),
+                    separator = dyn.outlineVariant,
+                    textHigh = dyn.onBackground,
+                    textMid = dyn.onSurfaceVariant,
+                    accent = dyn.primary,
+                    accentFill = dyn.primary,
+                    accentDeep = dyn.secondary,
+                    accentText = dyn.primary,
+                    onAccent = onPri,
+                    accentTint = dyn.primaryContainer,
+                    accentWash = dyn.primaryContainer.copy(alpha = if (darkTheme) 0.55f else 0.75f),
+                    purple = dyn.primary,
+                    ambientPrimary = dyn.primary.copy(alpha = if (darkTheme) 0.14f else 0.08f)
+                )
+            } else {
+                base
+            }
+        }
+        AccentPreset.MONOCHROME -> {
+            val fill = if (darkTheme) Color(0xFFE4E6EB) else Color(0xFF1A1D24)
+            val onFill = if (darkTheme) Ink else Color.White
+            val tint = if (darkTheme) Color(0xFF232630) else Color(0xFFE5E7EB)
+            base.copy(
+                accent = fill,
+                accentFill = fill,
+                accentDeep = if (darkTheme) Color(0xFFC5C9D3) else Color(0xFF333842),
+                accentText = fill,
+                onAccent = onFill,
+                accentTint = tint,
+                accentWash = tint,
+                purple = fill,
+                ambientPrimary = Color(0xFF6B7280).copy(alpha = if (darkTheme) 0.10f else 0.06f)
+            )
+        }
+        AccentPreset.TOKITO_GOLD -> {
+            val fill = Color(0xFFD49714)
+            val deep = Color(0xFFA67308)
+            val text = if (darkTheme) Color(0xFFEAB33B) else Color(0xFF8A5E00)
+            val tint = if (darkTheme) Color(0xFF2A210B) else Color(0xFFFCF1D0)
+            base.copy(
+                accent = text,
+                accentFill = fill,
+                accentDeep = deep,
+                accentText = text,
+                onAccent = Ink,
+                accentTint = tint,
+                accentWash = tint,
+                purple = fill,
+                ambientPrimary = fill.copy(alpha = if (darkTheme) 0.14f else 0.08f)
+            )
+        }
+    }
+
+    val withPureBlack = if (darkTheme && config.pureBlack) {
+        accented.copy(
+            background = Color.Black,
+            surface = Color(0xFF0A0A0E),
+            surfaceRaised = Color(0xFF14141A),
+            cardTranslucent = Color(0xB80E0E14),
+            separator = Color(0xFF1B1C22),
+            glassTint = Color(0xB80A0A0E),
+            glassFallback = Color(0xF50A0A0E),
+            ambientSecondary = Color(0xFF12131A)
+        )
+    } else {
+        accented
+    }
+
+    return if (!config.glass.translucentCards) {
+        withPureBlack.copy(cardTranslucent = withPureBlack.surface)
+    } else {
+        withPureBlack
+    }
+}
 
 val LocalTokitoColors = staticCompositionLocalOf { DarkTokitoColors }
 
-/** Entry point for design tokens: `Tokito.colors.textHigh`. */
 object Tokito {
     val colors: TokitoColors
         @Composable @ReadOnlyComposable get() = LocalTokitoColors.current
 }
 
-/** Semantic helpers so every screen maps data to colour the same way without purple or blue accents. */
 fun TokitoColors.category(category: String?): Color = when (category?.lowercase()) {
-    "work", "office", "project" -> accent
-    "academic", "college", "branch", "study" -> accentText
+    "work", "office", "project" -> accentText
+    "academic", "college", "branch", "study" -> info
     "personal", "person", "family" -> success
     "finance", "payment", "bill" -> warning
     else -> textMid
 }
 
 fun TokitoColors.urgency(urgency: String?): Color = when (urgency?.lowercase()) {
-    "high" -> accentFill // Brand Yellow #F0B31C for urgent badge
+    "high" -> danger
     "medium" -> warning
     else -> success
 }

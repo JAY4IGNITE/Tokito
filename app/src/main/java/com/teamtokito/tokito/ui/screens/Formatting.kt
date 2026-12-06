@@ -80,14 +80,31 @@ fun outcomeOf(result: String): Outcome {
     }
 }
 
-/** The quiet second line of an action: what the result said beyond its status word, then the parameters. */
+/** Clean human-readable detail line for an executed action (strips raw JSON keys). */
 fun actionDetail(item: AutomationHistory): String? {
     val result = item.result.indexOf(':').takeIf { it >= 0 }?.let { item.result.substring(it + 1).trim() }?.takeIf { it.isNotEmpty() }
     var params = item.parameters.trim()
     if (params.isEmpty() || params == "{}" || params == "[]" || params.equals("null", ignoreCase = true)) params = ""
     if (params.startsWith("{") && params.endsWith("}")) params = params.substring(1, params.length - 1)
-    params = params.replace("\"", "").replace(",", " · ").replace(":", ": ").replace(Regex("\\s+"), " ").trim()
-    return listOfNotNull(result, params.takeIf { it.isNotEmpty() }).joinToString(" · ").takeIf { it.isNotEmpty() }
+    val pairs = params.split(',').mapNotNull { segment ->
+        val clean = segment.replace("\"", "").trim()
+        if (clean.isEmpty()) return@mapNotNull null
+        val colon = clean.indexOf(':')
+        if (colon >= 0) {
+            val k = clean.substring(0, colon).trim().lowercase()
+            val v = clean.substring(colon + 1).trim()
+            if (v.isEmpty()) null
+            else if (k in setOf("app", "query", "target", "package", "message", "text")) v
+            else "$k: $v"
+        } else {
+            clean
+        }
+    }.distinctBy { it.lowercase() }
+    val formattedParams = pairs.joinToString(" · ")
+    return listOfNotNull(result, formattedParams.takeIf { it.isNotEmpty() })
+        .distinctBy { it.lowercase() }
+        .joinToString(" · ")
+        .takeIf { it.isNotEmpty() }
 }
 
 fun String.titleCase(): String = replaceFirstChar { it.uppercase() }

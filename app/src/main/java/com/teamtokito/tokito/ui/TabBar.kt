@@ -1,7 +1,9 @@
 package com.teamtokito.tokito.ui
 
+import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -14,16 +16,10 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.LibraryBooks
-import androidx.compose.material.icons.automirrored.rounded.LibraryBooks
-import androidx.compose.material.icons.outlined.ChatBubbleOutline
-import androidx.compose.material.icons.outlined.Today
-import androidx.compose.material.icons.rounded.ChatBubble
-import androidx.compose.material.icons.rounded.Mic
-import androidx.compose.material.icons.rounded.Today
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -33,6 +29,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -40,33 +37,201 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.teamtokito.tokito.Routes
+import com.teamtokito.tokito.ui.components.AppleSymbols
 import com.teamtokito.tokito.ui.components.GlassEdge
 import com.teamtokito.tokito.ui.components.GlassSurface
+import com.teamtokito.tokito.ui.components.LocalGlass
+import com.teamtokito.tokito.ui.components.LocalTabBarScrollConnection
 import com.teamtokito.tokito.ui.components.Motion
+import com.teamtokito.tokito.ui.components.Space
+import com.teamtokito.tokito.ui.components.floatingtabbar.FloatingTabBar
+import com.teamtokito.tokito.ui.components.floatingtabbar.FloatingTabBarDefaults
+import com.teamtokito.tokito.ui.components.floatingtabbar.FloatingTabBarInlineBehavior
+import com.teamtokito.tokito.ui.components.floatingtabbar.rememberFloatingTabBarScrollConnection
+import com.teamtokito.tokito.ui.components.isGlassSupported
+import com.teamtokito.tokito.ui.components.liquidGlass
 import com.teamtokito.tokito.ui.components.pressScale
 import com.teamtokito.tokito.ui.components.rememberHaptics
+import com.teamtokito.tokito.ui.components.rememberReducedTransparency
+import com.teamtokito.tokito.ui.theme.GlassComponent
+import com.teamtokito.tokito.ui.theme.LocalThemeConfig
 import com.teamtokito.tokito.ui.theme.Tokito
 
 enum class Tab(val route: String, val label: String, val icon: ImageVector, val activeIcon: ImageVector) {
-    Today(Routes.TODAY, "Today", Icons.Outlined.Today, Icons.Rounded.Today),
-    Ask(Routes.ASK, "Ask", Icons.Outlined.ChatBubbleOutline, Icons.Rounded.ChatBubble),
-    Library(Routes.LIBRARY, "Library", Icons.AutoMirrored.Outlined.LibraryBooks, Icons.AutoMirrored.Rounded.LibraryBooks)
+    Today(Routes.TODAY, "Today", AppleSymbols.Calendar, AppleSymbols.CalendarFill),
+    Ask(Routes.ASK, "Ask", AppleSymbols.ChatBubble, AppleSymbols.ChatBubbleFill),
+    Library(Routes.LIBRARY, "Library", AppleSymbols.Stack, AppleSymbols.StackFill)
 }
 
-val TabBarHeight = 50.dp
+val TabBarHeight = 66.dp
 
 /**
- * Native iOS-style Tab Bar:
- *  - Docked to bottom of the viewport, full-width, with content scrolling underneath.
- *  - Frosted glass translucent material (Apple Thin Material) with a 0.5dp top hairline separator.
- *  - Equal distribution of tabs with standard iOS typography (10sp captions) and SF-style glyphs.
- *  - Integrated Voice Assistant action styled as a native Apple intelligence action.
+ * Floating iOS 26 Liquid Glass Tab Bar with SF-Symbol icons, zero-jitter icon-above-label
+ * alignment, GPU-interpolated sliding active pill, and standalone circular Voice Orb.
  */
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun TokitoTabBar(
+    selected: Tab,
+    onSelect: (Tab) -> Unit,
+    onMic: () -> Unit,
+    modifier: Modifier = Modifier,
+    onMicLongPress: (() -> Unit)? = null
+) {
+    val colors = Tokito.colors
+    val themeConfig = LocalThemeConfig.current
+    val glassConfig = themeConfig.glass
+    val haptics = rememberHaptics()
+    val env = LocalGlass.current
+    val reduced = rememberReducedTransparency()
+
+    val useLiquidGlass = env != null &&
+        isGlassSupported() &&
+        !reduced &&
+        glassConfig.isEnabledFor(GlassComponent.NAV_BAR) &&
+        !env.suspended
+
+    if (!glassConfig.floatingNavBar) {
+        DockedGlassTabBar(
+            selected = selected,
+            onSelect = onSelect,
+            onMic = onMic,
+            modifier = modifier
+        )
+        return
+    }
+
+    val scrollConnection = LocalTabBarScrollConnection.current ?: rememberFloatingTabBarScrollConnection(
+        inlineBehavior = if (glassConfig.collapseNavBarOnScroll) {
+            FloatingTabBarInlineBehavior.OnScrollDown
+        } else {
+            FloatingTabBarInlineBehavior.Never
+        }
+    )
+
+    val pillShape = RoundedCornerShape(percent = 50)
+    val tabBarContentModifier = if (useLiquidGlass) {
+        Modifier.liquidGlass(
+            config = glassConfig,
+            shape = pillShape,
+            applyEdgeEffects = true
+        )
+    } else {
+        Modifier.border(0.5.dp, colors.cardBorder, pillShape)
+    }
+
+    val backgroundColor = if (useLiquidGlass) Color.Transparent else colors.glassFallback
+    val selectedColor = colors.accent
+    val unselectedColor = colors.textMid
+    val indicatorColor = if (colors.isDark) {
+        colors.accent.copy(alpha = 0.18f)
+    } else {
+        colors.accent.copy(alpha = 0.14f)
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = Space.gutter, vertical = Space.s),
+        contentAlignment = Alignment.BottomCenter
+    ) {
+        FloatingTabBar(
+            selectedTabKey = selected.route,
+            scrollConnection = scrollConnection,
+            tabBarContentModifier = tabBarContentModifier,
+            colors = FloatingTabBarDefaults.colors(
+                backgroundColor = backgroundColor,
+                accessoryBackgroundColor = backgroundColor,
+                selectedIndicatorColor = indicatorColor
+            ),
+            elevations = if (useLiquidGlass) {
+                FloatingTabBarDefaults.elevations(inlineElevation = 0.dp, expandedElevation = 0.dp)
+            } else {
+                FloatingTabBarDefaults.elevations(inlineElevation = 6.dp, expandedElevation = 10.dp)
+            },
+            contentKey = listOf(
+                selected.route,
+                useLiquidGlass,
+                colors.isDark,
+                colors.accent,
+                colors.textMid,
+                colors.glassFallback
+            )
+        ) {
+            Tab.entries.forEach { tab ->
+                val isSelected = tab == selected
+                val targetTint = if (isSelected) selectedColor else unselectedColor
+                tab(
+                    key = tab.route,
+                    title = {
+                        val tint by animateColorAsState(targetTint, Motion.snappy(), label = "tabLabelTint")
+                        Text(
+                            text = tab.label,
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp, lineHeight = 12.sp),
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                            color = tint,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
+                    icon = {
+                        val tint by animateColorAsState(targetTint, Motion.snappy(), label = "tabIconTint")
+                        Icon(
+                            imageVector = if (isSelected) tab.activeIcon else tab.icon,
+                            contentDescription = tab.label,
+                            tint = tint,
+                            modifier = Modifier.size(21.dp)
+                        )
+                    },
+                    onClick = {
+                        if (!isSelected) {
+                            haptics.tick()
+                            onSelect(tab)
+                        }
+                    }
+                )
+            }
+
+            standaloneTab(
+                key = "voice_orb",
+                icon = {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(colors.accentWash),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = AppleSymbols.Mic,
+                            contentDescription = "Voice Assistant",
+                            tint = colors.accent,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                },
+                onClick = {
+                    haptics.press()
+                    onMic()
+                },
+                onLongClick = onMicLongPress?.let { cb ->
+                    {
+                        haptics.confirm()
+                        cb()
+                    }
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun DockedGlassTabBar(
     selected: Tab,
     onSelect: (Tab) -> Unit,
     onMic: () -> Unit,
@@ -74,32 +239,29 @@ fun TokitoTabBar(
 ) {
     val colors = Tokito.colors
     val haptics = rememberHaptics()
-    val tabs = Tab.entries
-
     Column(modifier = modifier.fillMaxWidth()) {
-        // iOS 0.5dp top hairline separator
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(0.5.dp)
                 .background(colors.separator)
         )
-
         GlassSurface(
             modifier = Modifier.fillMaxWidth(),
-            edge = GlassEdge.Outline
+            edge = GlassEdge.Outline,
+            component = GlassComponent.NAV_BAR
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .navigationBarsPadding()
-                    .height(TabBarHeight),
+                    .height(54.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceAround
             ) {
-                tabs.forEach { tab ->
+                Tab.entries.forEach { tab ->
                     val isSelected = tab == selected
-                    TabItem(
+                    DockedTabItem(
                         tab = tab,
                         selected = isSelected,
                         onClick = {
@@ -111,9 +273,7 @@ fun TokitoTabBar(
                         modifier = Modifier.weight(1f)
                     )
                 }
-
-                // Dedicated Apple-style Voice Assistant tab action
-                VoiceTabItem(
+                DockedVoiceTabItem(
                     onClick = {
                         haptics.press()
                         onMic()
@@ -126,7 +286,7 @@ fun TokitoTabBar(
 }
 
 @Composable
-private fun TabItem(
+private fun DockedTabItem(
     tab: Tab,
     selected: Boolean,
     onClick: () -> Unit,
@@ -164,9 +324,9 @@ private fun TabItem(
             imageVector = if (selected) tab.activeIcon else tab.icon,
             contentDescription = null,
             tint = tint,
-            modifier = Modifier.size(24.dp)
+            modifier = Modifier.size(22.dp)
         )
-        Spacer(Modifier.height(3.dp))
+        Spacer(Modifier.height(2.dp))
         Text(
             text = tab.label,
             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, lineHeight = 12.sp),
@@ -177,7 +337,7 @@ private fun TabItem(
 }
 
 @Composable
-private fun VoiceTabItem(
+private fun DockedVoiceTabItem(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -211,10 +371,10 @@ private fun VoiceTabItem(
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                imageVector = Icons.Rounded.Mic,
+                imageVector = AppleSymbols.Mic,
                 contentDescription = null,
                 tint = tint,
-                modifier = Modifier.size(18.dp)
+                modifier = Modifier.size(16.dp)
             )
         }
         Spacer(Modifier.height(2.dp))
