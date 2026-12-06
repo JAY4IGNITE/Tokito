@@ -120,7 +120,11 @@ fun LargeTitleScaffold(
             ArchitecturalBackdrop(
                 topWash = colors.ambientPrimary,
                 secondaryWash = colors.ambientSecondary,
-                background = colors.background
+                background = colors.background,
+                scrollProgressProvider = { progress },
+                scrollOffsetPxProvider = {
+                    (listState.firstVisibleItemIndex * titleHeightPx + listState.firstVisibleItemScrollOffset).toFloat()
+                }
             )
             LazyColumn(
                 state = listState,
@@ -228,43 +232,67 @@ fun LargeTitleScaffold(
 private fun ArchitecturalBackdrop(
     topWash: Color,
     secondaryWash: Color,
-    background: Color
+    background: Color,
+    scrollProgressProvider: () -> Float,
+    scrollOffsetPxProvider: () -> Float
 ) {
     val isDark = Tokito.colors.isDark
-    val baseMid = if (isDark) Color(0xFF10141E) else Color(0xFFF6F7FB)
-    val baseDeep = if (isDark) Color(0xFF07090E) else Color(0xFFE7EBF3)
+    val baseTop = if (isDark) Color(0xFF0A0E16) else Color(0xFFF6F8FC)
+    val baseDeep = if (isDark) Color(0xFF05070B) else Color(0xFFE5EAF2)
+    val dotTint = if (isDark) Color.White else Color(0xFF0F172A)
+
     Canvas(modifier = Modifier.fillMaxSize()) {
-        // 1. Full-height smooth architectural gradient (no harsh horizontal band at the status bar)
+        val scrollProgress = scrollProgressProvider().coerceIn(0f, 1f)
+        val scrollPx = scrollOffsetPxProvider().coerceAtLeast(0f)
+
+        // 1. Clean architectural slate / porcelain depth canvas
         drawRect(
             brush = Brush.verticalGradient(
-                0f to baseMid,
-                0.45f to background,
+                0f to baseTop,
+                0.42f to background,
                 1f to baseDeep
             )
         )
-        // 2. Wide, deeply diffused studio mesh accents so Liquid Glass surfaces refract real tonal depth
-        drawCircle(
-            brush = Brush.radialGradient(
-                0f to secondaryWash.copy(alpha = if (isDark) 0.55f else 0.35f),
-                0.55f to secondaryWash.copy(alpha = if (isDark) 0.18f else 0.10f),
+
+        // 2. Scroll-responsive top skylight plane (condenses and settles smoothly under scrolled content)
+        val washStrength = 1f - 0.45f * scrollProgress
+        val washHeight = size.height * (0.38f - 0.10f * scrollProgress)
+        drawRect(
+            brush = Brush.verticalGradient(
+                0f to topWash.copy(alpha = (topWash.alpha * 1.15f * washStrength).coerceIn(0f, 0.35f)),
+                0.55f to secondaryWash.copy(alpha = (secondaryWash.alpha * 0.65f * washStrength).coerceIn(0f, 0.25f)),
                 1f to Color.Transparent,
-                center = Offset(size.width * 0.18f, size.height * 0.22f),
-                radius = size.width * 0.95f
+                startY = 0f,
+                endY = washHeight
             ),
-            radius = size.width * 0.95f,
-            center = Offset(size.width * 0.18f, size.height * 0.22f)
+            size = androidx.compose.ui.geometry.Size(size.width, washHeight)
         )
-        drawCircle(
-            brush = Brush.radialGradient(
-                0f to topWash.copy(alpha = if (isDark) 0.48f else 0.32f),
-                0.5f to topWash.copy(alpha = if (isDark) 0.14f else 0.08f),
-                1f to Color.Transparent,
-                center = Offset(size.width * 0.88f, size.height * 0.62f),
-                radius = size.width * 0.9f
-            ),
-            radius = size.width * 0.9f,
-            center = Offset(size.width * 0.88f, size.height * 0.62f)
-        )
+
+        // 3. Precision parallax dot matrix in the header zone (gives Liquid Glass crisp refraction without AI blobs)
+        val stepPx = 22.dp.toPx()
+        val dotRadiusPx = 1.dp.toPx()
+        val parallaxShiftY = -(scrollPx * 0.22f) % stepPx
+        val matrixLimitY = size.height * 0.56f
+        val startX = stepPx * 0.6f
+        var y = parallaxShiftY
+        while (y < matrixLimitY) {
+            if (y >= 0f) {
+                val verticalFade = (1f - (y / matrixLimitY)).coerceIn(0f, 1f)
+                val dotAlpha = (if (isDark) 0.065f else 0.075f) * verticalFade * (1f - 0.35f * scrollProgress)
+                if (dotAlpha > 0.004f) {
+                    var x = startX
+                    while (x < size.width) {
+                        drawCircle(
+                            color = dotTint.copy(alpha = dotAlpha),
+                            radius = dotRadiusPx,
+                            center = Offset(x, y)
+                        )
+                        x += stepPx
+                    }
+                }
+            }
+            y += stepPx
+        }
     }
 }
 

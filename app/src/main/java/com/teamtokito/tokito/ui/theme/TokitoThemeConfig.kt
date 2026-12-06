@@ -18,11 +18,11 @@ enum class ThemeMode(val label: String) {
 }
 
 enum class AccentPreset(val label: String, val swatch: Color) {
-    RUBY_CRIMSON("Ruby Crimson", Color(0xFFD93B4E)),
-    DEEP_SAPPHIRE("Deep Sapphire", Color(0xFF2B6CB0)),
+    DEEP_SAPPHIRE("Deep Sapphire", Color(0xFF2563EB)),
     EMERALD_PINE("Emerald Pine", Color(0xFF0E9F6E)),
-    DYNAMIC_SYSTEM("System Dynamic", Color(0xFF6750A4)),
     MONOCHROME("Monochrome", Color(0xFF6E7681)),
+    DYNAMIC_SYSTEM("System Dynamic", Color(0xFF6750A4)),
+    RUBY_CRIMSON("Ruby Crimson", Color(0xFFD93B4E)),
     TOKITO_GOLD("Amber Gold", Color(0xFFC98A12))
 }
 
@@ -76,7 +76,7 @@ data class GlassEffectConfig(
 data class TokitoThemeConfig(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val pureBlack: Boolean = false,
-    val accentPreset: AccentPreset = AccentPreset.RUBY_CRIMSON,
+    val accentPreset: AccentPreset = AccentPreset.DEEP_SAPPHIRE,
     val fontPreset: FontPreset = FontPreset.INTER,
     val glass: GlassEffectConfig = GlassEffectConfig()
 )
@@ -101,7 +101,7 @@ class TokitoThemeController(private val prefs: SharedPreferences) {
     companion object {
         private const val KEY_THEME_MODE = "ui_theme_mode"
         private const val KEY_PURE_BLACK = "ui_pure_black"
-        private const val KEY_ACCENT_PRESET = "ui_accent_preset_v2"
+        private const val KEY_ACCENT_PRESET = "ui_accent_preset_v3"
         private const val KEY_FONT_PRESET = "ui_font_preset"
         private const val KEY_GLASS_GLOBAL = "ui_glass_global"
         private const val KEY_GLASS_VIBRANCY = "ui_glass_vibrancy"
@@ -120,7 +120,7 @@ class TokitoThemeController(private val prefs: SharedPreferences) {
 
         fun load(prefs: SharedPreferences): TokitoThemeConfig {
             val mode = ThemeMode.entries.getOrElse(prefs.getInt(KEY_THEME_MODE, ThemeMode.SYSTEM.ordinal)) { ThemeMode.SYSTEM }
-            val accent = AccentPreset.entries.getOrElse(prefs.getInt(KEY_ACCENT_PRESET, AccentPreset.RUBY_CRIMSON.ordinal)) { AccentPreset.RUBY_CRIMSON }
+            val accent = AccentPreset.entries.getOrElse(prefs.getInt(KEY_ACCENT_PRESET, AccentPreset.DEEP_SAPPHIRE.ordinal)) { AccentPreset.DEEP_SAPPHIRE }
             val font = FontPreset.entries.getOrElse(prefs.getInt(KEY_FONT_PRESET, FontPreset.INTER.ordinal)) { FontPreset.INTER }
             return TokitoThemeConfig(
                 themeMode = mode,

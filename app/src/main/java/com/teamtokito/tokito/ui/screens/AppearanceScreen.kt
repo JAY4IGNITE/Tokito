@@ -480,10 +480,24 @@ private fun AppearancePreviewCard(modifier: Modifier = Modifier) {
             drawRect(
                 brush = Brush.verticalGradient(
                     0f to colors.ambientPrimary,
-                    0.45f to colors.ambientSecondary.copy(alpha = 0.3f),
+                    0.55f to colors.ambientSecondary.copy(alpha = 0.35f),
                     1f to Color.Transparent
                 )
             )
+            val step = 16.dp.toPx()
+            val dotR = 0.9.dp.toPx()
+            val dotColor = (if (colors.isDark) Color.White else Color(0xFF0F172A))
+            var y = step * 0.5f
+            while (y < size.height * 0.72f) {
+                val fade = (1f - y / (size.height * 0.72f)).coerceIn(0f, 1f)
+                val a = (if (colors.isDark) 0.06f else 0.07f) * fade
+                var x = step * 0.5f
+                while (x < size.width) {
+                    drawCircle(color = dotColor.copy(alpha = a), radius = dotR, center = Offset(x, y))
+                    x += step
+                }
+                y += step
+            }
         }
 
         Column(
