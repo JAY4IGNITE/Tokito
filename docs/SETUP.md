@@ -2,7 +2,7 @@
 
 ## Prerequisites
 
-- **Android**: JDK 17, Android SDK (Compile SDK 37, Target SDK 36, Min SDK 26), Gradle wrapper (`./gradlew` / `.\gradlew.bat`).
+- **Android**: JDK 17, Android SDK (Compile SDK 37, Target SDK 36, Min SDK 26), Gradle wrapper (`./gradlew` / `.\gradlew.bat`). Current app version is defined in `gradle.properties` (`tokito.versionName=1.1.0`, deriving `versionCode=10100`).
 - **Backend (optional, for encrypted backups)**: Node.js 22.x and a MongoDB instance.
 
 ## Android Configuration
@@ -56,7 +56,7 @@ npm start
 
 ### Environment Variables
 
-See [backend/.env.example](file:///d:/Hackathons/HackWithAditya/Tokito/backend/.env.example) and [backend/render.yaml](file:///d:/Hackathons/HackWithAditya/Tokito/backend/render.yaml):
+See [backend/.env.example](../backend/.env.example) and [backend/render.yaml](../backend/render.yaml):
 
 - `MONGODB_URI`: MongoDB connection string (required for `npm start`).
 - `PORT`: HTTP port (defaults to `3000`).

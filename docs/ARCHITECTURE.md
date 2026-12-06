@@ -1,6 +1,6 @@
-# Tokito Architecture
+# Tokito Architecture (v1.1.0)
 
-Tokito is an on-device Android personal assistant and security sentry (API 26+) paired with an optional zero-knowledge encrypted backup service.
+Tokito is an on-device Android personal assistant and security sentry (API 26+) built with Jetpack Compose, Room, TFLite, MediaPipe GenAI, and Google Tink, paired with an optional zero-knowledge encrypted backup service.
 
 ## Repository Layout
 
@@ -10,16 +10,22 @@ Tokito/
 │   └── src/main/
 │       ├── assets/models/       Bundled Model2Vec weights/vocab and TFLite guard model
 │       └── java/com/teamtokito/tokito/
+│           ├── MainActivity.kt  Compose host, TokitoNavHost, VoiceUiHolder, AppMenuActions
+│           ├── TokitoApp.kt     Async database, ModelCatalog, embedder, and LLM warmup
 │           ├── account/         HTTP client for the backup service (Backend.kt)
 │           ├── automation/      Action registry/executor, app launcher, intent dispatcher, reminders
 │           ├── backup/          Client-side STREAM AES-GCM crypto and backup orchestration
 │           ├── cactus/          On-device model file checks and wrappers (CactusEngine, MirageVLM, WhistleSTT)
 │           ├── db/              Room AppDatabase (v6), entities, and DAOs
 │           ├── documents/       OCR document intake, IdParser (Verhoeff), encrypted IdentityStore
-│           ├── models/          ModelCatalog, ModelDownloadManager, SmartModelRouter, LAYA engine
+│           ├── models/          ModelCatalog (O(1) cached lookup), ModelDownloadManager, SmartModelRouter, LAYA
 │           ├── security/        LinkScanner, SafeBrowsingClient, PromptInjectionGuard, ThreatVectorClassifier, Vault, AppLock
-│           ├── services/        NotificationCaptureService, ExtractionEngine, ImportanceScorer, STT/TTS, Accessibility, Autofill
-│           ├── ui/              Compose screens, components, and theme
+│           ├── services/        NotificationCaptureService, ExtractionEngine, ImportanceScorer, SpeechToTextManager, TtsEngine, Accessibility, Autofill
+│           ├── ui/              Compose screens, Liquid Glass components, floating tab bar, voice overlay, theme
+│           │   ├── components/  Design tokens, LargeTitleScaffold, InsetList, AppMenu, Glass, VoiceOverlay, VoiceWaveVisuals, backdrop/, floatingtabbar/
+│           │   ├── screens/     TodayScreen, AskScreen, LibraryScreen, HistoryScreen, SettingsScreen, AppearanceScreen, ModelManagerScreen, ModelSetupScreen, PermissionsOnboardingScreen, BackupScreen, LockScreen, SplashScreen
+│           │   ├── settings/    ProfileScreen, DocumentViewerScreen
+│           │   └── theme/       TokitoColors (Deep Sapphire / Obsidian Dark), TokitoThemeConfig, Type, Theme
 │           └── vision/          VisualContextExtractor for camera OCR queries
 ├── backend/                     Node.js / Express 5 encrypted backup server (MongoDB GridFS)
 ├── branding/                    Tokito SVG and PNG icon assets
@@ -38,6 +44,22 @@ Tokito/
    - `LayaDecisionEngine` classifies category and urgency using Model2Vec similarity and conformal prediction sets.
    - `ExtractionEngine` extracts structured tasks (`what`, `when`, `who`, `category`, `urgency`) via an installed MediaPipe `LlmInference` model or the built-in `ruleBased` extractor.
    - `ImportanceScorer` ranks actionable items and persists `CapturedEvent` and `Task` rows.
+
+## UI, Liquid Glass & Voice Architecture
+
+- **Navigation & Predictive Back (`TokitoNavHost`)**:
+  - Uses explicit `enter`, `exit`, `popEnter`, `popExit`, `predictivePopEnterTransition`, and `predictivePopExitTransition` cubic-bezier glides with `sizeTransform = { null }`, avoiding `DefaultNavTransitions` page-shrinking (`scaleOut`) on system back presses.
+  - Sub-screens use `NavHostController.safePopFrom(entry)` and rely directly on `NavHost`'s back stack handler instead of nested `BackHandler` overrides.
+- **Liquid Glass & Scaffolds**:
+  - `LargeTitleScaffold` isolates per-screen `HazeState` and `LayerBackdrop` inside `LocalGlass` (`onDetach` guarded in `LayerBackdropModifier`), renders a cached dot-matrix `ArchitecturalBackdrop`, aligns top bar chrome on a `16.dp` horizontal gutter, and supports sticky docked footers (`PermissionsOnboardingScreen`, `ModelSetupScreen`) above system navigation bars.
+  - `AppMenuButton` renders the user's `Avatar` initial (or `AppleSymbols.Person` profile glyph) in the top-right bar across `Today`, `Ask`, and `Library`, opening `Personal details`, `Backup`, `Appearance & Glass`, and `Settings`.
+  - `DarkTokitoColors` uses deep OLED obsidian surfaces (`#04060A` / `#090D15`) paired with Deep Sapphire cobalt (`#1E56D9` / `#4B89EB`) and optional presets (`Ruby Crimson`, `Emerald Pine`, `Monochrome`, `Amber Gold`, `System Dynamic`).
+- **Voice Assistant Overlay & Single-Tap STT**:
+  - `VoiceOverlay` pairs a dark floating Gemini-style dock pill (`[ +  Ask Tokito  (🎙)  |||| ]`) and Live Camera preview with `VoiceWaveVisuals.kt`.
+  - `GeminiWavyEdgeCanvas` precomputes rounded `42.dp` U-perimeter geometry (`PerimeterGeometry`) and caches rotating `SweepGradient` + `RadialGradient` shaders with `BlendMode.DstIn` top alpha feathering for zero-allocation 60/120fps motion. Waves animate as a calm, autonomous ambient sapphire-indigo-violet aura decoupled from live speech or transcript text.
+  - `SpeechToTextManager` uses a single explicit session per mic tap (`currentSessionId` guard, 6500 ms initial window, zero auto-restart chime loops) and `VoiceUiHolder` isolates 60 Hz RMS/transcript updates from `TokitoNavHost`.
+- **Startup Warmup & Memory Management**:
+  - `TokitoApp.onCreate` asynchronously warms Room, `ModelCatalog`, `Model2VecEmbedder`, and `ExtractionEngine` off the main thread, and `onTrimMemory` unloads inference weights at `ComponentCallbacks2.TRIM_MEMORY_BACKGROUND`.
 
 ## Identity Vault & Autofill
 
