@@ -13,11 +13,19 @@ import androidx.compose.ui.graphics.luminance
 
 /*
  * Tokito Glassmorphic Color System:
- * Restrained architectural neutrals paired with a single rich signature accent (Ruby Crimson by
- * default, replacing yellow), clean translucent surfaces, and subtle tonal backdrop depth.
+ * Authoritative architectural graphite/porcelain neutrals paired with Deep Sapphire cobalt by default,
+ * crisp hairline surfaces, and calibrated tonal depth (no synthetic neon blobs).
  */
 
-// Rich Signature Constants
+// Rich Signature Constants (Sapphire Cobalt default)
+val SapphirePrimaryLight = Color(0xFF1D5CE5)
+val SapphireDeepLight = Color(0xFF1442B0)
+val SapphireTextLight = Color(0xFF1749BF)
+val SapphirePrimaryDark = Color(0xFF5E9BFF)
+val SapphireFillDark = Color(0xFF2F7CF6)
+val SapphireDeepDark = Color(0xFF1E5FD9)
+
+// Optional Ruby Crimson constants
 val RubyPrimaryLight = Color(0xFFD93B4E)
 val RubyDeepLight = Color(0xFFA82434)
 val RubyTextLight = Color(0xFFB52B3B)
@@ -71,68 +79,68 @@ data class TokitoColors(
 
 val LightTokitoColors = TokitoColors(
     isDark = false,
-    background = Color(0xFFECEFF5),
+    background = Color(0xFFEEF1F6),
     surface = Color(0xFFFFFFFF),
-    surfaceRaised = Color(0xFFF4F6FA),
+    surfaceRaised = Color(0xFFF5F7FB),
     cardTranslucent = Color(0xEBFFFFFF),
-    cardBorder = Color(0x220F1117),
-    fill = Color(0x140F1117),
-    separator = Color(0xFFE0E4EC),
-    textHigh = Color(0xFF0E1117),
-    textMid = Color(0xFF525A68),
-    textLow = Color(0xFF868F9E),
-    accent = RubyPrimaryLight,
-    accentFill = RubyPrimaryLight,
-    accentDeep = RubyDeepLight,
-    accentText = RubyTextLight,
+    cardBorder = Color(0x240E131D),
+    fill = Color(0x140E131D),
+    separator = Color(0xFFDDE2EC),
+    textHigh = Color(0xFF0C1018),
+    textMid = Color(0xFF4E5766),
+    textLow = Color(0xFF838C9C),
+    accent = SapphirePrimaryLight,
+    accentFill = SapphirePrimaryLight,
+    accentDeep = SapphireDeepLight,
+    accentText = SapphireTextLight,
     onAccent = Color.White,
-    accentTint = Color(0xFFFBE9EC),
-    accentWash = Color(0xFFF8DCE1),
+    accentTint = Color(0xFFE6EEFE),
+    accentWash = Color(0xFFDCE7FD),
     success = Color(0xFF1F9D55),
     warning = Color(0xFFD97706),
     danger = Color(0xFFDC2626),
-    info = Color(0xFF2563EB),
-    purple = RubyPrimaryLight,
+    info = SapphirePrimaryLight,
+    purple = SapphirePrimaryLight,
     glassTint = Color(0xD9FFFFFF),
     glassFallback = Color(0xF7FFFFFF),
-    glassTextMid = Color(0xFF474E5B),
+    glassTextMid = Color(0xFF454D5C),
     specular = Color(0xCCFFFFFF),
-    ambientPrimary = Color(0x1AD93B4E),
-    ambientSecondary = Color(0x143B82F6),
+    ambientPrimary = Color(0x181D5CE5),
+    ambientSecondary = Color(0x1264748B),
     shadow = Color(0x1A090B10),
     scrim = Color(0x4D0A0B10)
 )
 
 val DarkTokitoColors = TokitoColors(
     isDark = true,
-    background = Color(0xFF0B0D13),
-    surface = Color(0xFF141822),
-    surfaceRaised = Color(0xFF1C2130),
-    cardTranslucent = Color(0xCC161A25),
-    cardBorder = Color(0x24FFFFFF),
+    background = Color(0xFF07090D),
+    surface = Color(0xFF10141C),
+    surfaceRaised = Color(0xFF181E2B),
+    cardTranslucent = Color(0xCC131822),
+    cardBorder = Color(0x26FFFFFF),
     fill = Color(0x21F4F5F7),
-    separator = Color(0xFF222736),
-    textHigh = Color(0xFFF5F6FA),
-    textMid = Color(0xFFA0A8B8),
-    textLow = Color(0xFF697182),
-    accent = RubyPrimaryDark,
-    accentFill = RubyFillDark,
-    accentDeep = RubyDeepDark,
-    accentText = RubyPrimaryDark,
+    separator = Color(0xFF202634),
+    textHigh = Color(0xFFF4F6FA),
+    textMid = Color(0xFF9EA7B8),
+    textLow = Color(0xFF677082),
+    accent = SapphirePrimaryDark,
+    accentFill = SapphireFillDark,
+    accentDeep = SapphireDeepDark,
+    accentText = SapphirePrimaryDark,
     onAccent = Color.White,
-    accentTint = Color(0xFF2A1419),
-    accentWash = Color(0xFF361920),
+    accentTint = Color(0xFF13233D),
+    accentWash = Color(0xFF192F52),
     success = Color(0xFF30D158),
     warning = Color(0xFFF59E0B),
     danger = Color(0xFFFF453A),
-    info = Color(0xFF3B82F6),
-    purple = RubyPrimaryDark,
-    glassTint = Color(0xCC171B26),
-    glassFallback = Color(0xF5151924),
-    glassTextMid = Color(0xFFB8C0CE),
-    specular = Color(0x42FFFFFF),
-    ambientPrimary = Color(0x26E0485A),
-    ambientSecondary = Color(0x241E2B45),
+    info = SapphirePrimaryDark,
+    purple = SapphirePrimaryDark,
+    glassTint = Color(0xCC141923),
+    glassFallback = Color(0xF5121620),
+    glassTextMid = Color(0xFFB6C0D0),
+    specular = Color(0x44FFFFFF),
+    ambientPrimary = Color(0x242F7CF6),
+    ambientSecondary = Color(0x1A1E293B),
     shadow = Color(0x66000000),
     scrim = Color(0x80050608)
 )
@@ -145,12 +153,12 @@ fun resolveTokitoColors(
     val base = if (darkTheme) DarkTokitoColors else LightTokitoColors
 
     val accented = when (config.accentPreset) {
-        AccentPreset.RUBY_CRIMSON -> base
-        AccentPreset.DEEP_SAPPHIRE -> {
-            val fill = if (darkTheme) Color(0xFF3B82F6) else Color(0xFF2563EB)
-            val deep = if (darkTheme) Color(0xFF2563EB) else Color(0xFF1D4ED8)
-            val text = if (darkTheme) Color(0xFF60A5FA) else Color(0xFF1E40AF)
-            val tint = if (darkTheme) Color(0xFF12213B) else Color(0xFFDBEAFE)
+        AccentPreset.DEEP_SAPPHIRE -> base
+        AccentPreset.RUBY_CRIMSON -> {
+            val fill = if (darkTheme) RubyFillDark else RubyPrimaryLight
+            val deep = if (darkTheme) RubyDeepDark else RubyDeepLight
+            val text = if (darkTheme) RubyPrimaryDark else RubyTextLight
+            val tint = if (darkTheme) Color(0xFF2A1419) else Color(0xFFF8DCE1)
             base.copy(
                 accent = text,
                 accentFill = fill,

@@ -53,10 +53,10 @@ class GlassAndThemeTest {
     }
 
     @Test
-    fun defaultThemeConfig_preservesRubyCrimsonAndFloatingGlass() {
+    fun defaultThemeConfig_preservesDeepSapphireAndFloatingGlass() {
         val defaults = TokitoThemeConfig()
         assertEquals(ThemeMode.SYSTEM, defaults.themeMode)
-        assertEquals(AccentPreset.RUBY_CRIMSON, defaults.accentPreset)
+        assertEquals(AccentPreset.DEEP_SAPPHIRE, defaults.accentPreset)
         assertEquals(FontPreset.INTER, defaults.fontPreset)
         assertFalse(defaults.pureBlack)
         assertTrue(defaults.glass.globalEnabled)
