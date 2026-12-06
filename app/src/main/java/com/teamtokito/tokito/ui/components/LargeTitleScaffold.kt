@@ -1,7 +1,9 @@
 package com.teamtokito.tokito.ui.components
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -25,13 +27,11 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -41,7 +41,11 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -53,34 +57,22 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.teamtokito.tokito.ui.components.floatingtabbar.FloatingTabBarScrollConnection
+import com.teamtokito.tokito.ui.theme.GlassComponent
 import com.teamtokito.tokito.ui.theme.Tokito
 
-/**
- * Space the floating chrome occupies at the bottom of the window (tab bar, its margin, the system
- * navigation inset). Screens pad their scrolling content by this so the last row can scroll clear
- * of the bar instead of hiding under it.
- */
 val LocalBottomChrome = staticCompositionLocalOf { 0.dp }
+val LocalTabBarScrollConnection = staticCompositionLocalOf<FloatingTabBarScrollConnection?> { null }
 
-/** Height of the navigation bar row under the status bar. */
-private val NavBarHeight = 52.dp
+private val NavBarHeight = 56.dp
 
 /**
- * The large-title pattern.
- *
- * The large title is item 0 of the list, not a header above it, so it scrolls with the content
- * and the content scrolls under the nav bar. Everything about the collapse is a function of scroll
- * offset, not a threshold-triggered animation: drag halfway and it sits halfway.
- *
- *  - progress 0..1 = how much of the large-title block has scrolled away;
- *  - the large title fades out over 0.35..0.75 while it passes under the bar;
- *  - the inline title fades in over 0.75..1, so the two are never legible at the same time;
- *  - the bar's glass materialises over 0.25..1 on the same progress, and is fully absent at rest,
- *    because until something has scrolled under the bar there is nothing to separate.
- *
- * [actions] live in the bar at all times (they are controls, not content).
- * [bottomBar] (Ask's composer) floats above the tab bar; content is padded to clear it.
- * Tokito floats faintly behind the content, so space the rows don't fill isn't a void.
+ * Tokito's Glassmorphic LargeTitleScaffold:
+ * - Renders an ambient multi-radial atmospheric glow behind the living Tokito mascot so Liquid
+ *   Glass controls refract rich color depth instead of flat solid backgrounds.
+ * - Samples content via [glassBackdrop] and propagates scroll delta to [LocalTabBarScrollConnection]
+ *   so the floating tab bar morphs cleanly on scroll.
+ * - Materializes a Liquid Glass top navigation bar smoothly as the large title scrolls beneath it.
  */
 @Composable
 fun LargeTitleScaffold(
@@ -103,6 +95,7 @@ fun LargeTitleScaffold(
     val density = LocalDensity.current
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val bottomChrome = LocalBottomChrome.current
+    val tabScrollConnection = LocalTabBarScrollConnection.current
     var titleHeightPx by remember { mutableIntStateOf(1) }
     var bottomBarHeightPx by remember { mutableIntStateOf(0) }
     val bottomBarHeight: Dp = with(density) { bottomBarHeightPx.toDp() }
@@ -114,61 +107,82 @@ fun LargeTitleScaffold(
         }
     }
 
+    // Always expand the floating tab pill cleanly when at the top of a screen.
+    LaunchedEffect(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset) {
+        if (listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset <= 4) {
+            tabScrollConnection?.expand()
+        }
+    }
+
     Box(modifier = modifier.fillMaxSize().background(colors.background)) {
-        // Dynamic living cyber sentinel mascot in the background, reactive to scroll progress
-        TokitoAmbient(lift = { progress })
-        LazyColumn(
-            state = listState,
-            modifier = Modifier
-                .fillMaxSize()
-                .glassBackdrop(),
-            contentPadding = PaddingValues(
-                top = statusTop + NavBarHeight,
-                // The composer already sits above the chrome, so its height is the whole bottom clearance.
-                bottom = (if (bottomBar != null) bottomBarHeight else bottomChrome) + Space.xxl
+        // Unified backdrop layer sampled by all Liquid Glass controls (nav bar, floating tab bar, composer).
+        Box(modifier = Modifier.fillMaxSize().glassBackdrop()) {
+            ArchitecturalBackdrop(
+                topWash = colors.ambientPrimary,
+                secondaryWash = colors.ambientSecondary,
+                background = colors.background
             )
-        ) {
-            item(key = "large-title") {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .onSizeChanged { titleHeightPx = it.height.coerceAtLeast(1) }
-                        .graphicsLayer { alpha = 1f - smoothStep(0.35f, 0.75f, progress) }
-                        .padding(horizontal = Space.gutter)
-                        .padding(bottom = Space.xs)
-                ) {
-                    if (eyebrow != null) {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(
+                        if (tabScrollConnection != null) Modifier.nestedScroll(tabScrollConnection)
+                        else Modifier
+                    ),
+                contentPadding = PaddingValues(
+                    top = statusTop + NavBarHeight,
+                    bottom = (if (bottomBar != null) bottomBarHeight else bottomChrome) + Space.xxl
+                )
+            ) {
+                item(key = "large-title") {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .onSizeChanged { titleHeightPx = it.height.coerceAtLeast(1) }
+                            .graphicsLayer { alpha = 1f - smoothStep(0.35f, 0.78f, progress) }
+                            .padding(horizontal = Space.gutter)
+                            .padding(top = Space.xs, bottom = Space.s)
+                    ) {
+                        if (eyebrow != null) {
+                            Text(
+                                eyebrow.uppercase(),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.accentText
+                            )
+                            Spacer(Modifier.height(2.dp))
+                        }
                         Text(
-                            eyebrow.uppercase(),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = colors.textMid
+                            title,
+                            style = MaterialTheme.typography.displayLarge,
+                            color = colors.textHigh,
+                            modifier = Modifier.semantics { heading() }
                         )
+                        if (subtitle != null) {
+                            Spacer(Modifier.height(Space.xs))
+                            subtitle()
+                        }
                     }
-                    Text(
-                        title,
-                        style = MaterialTheme.typography.displayLarge,
-                        color = colors.textHigh,
-                        modifier = Modifier.semantics { heading() }
-                    )
-                    if (subtitle != null) subtitle()
                 }
+                content()
             }
-            content()
         }
 
+        // Top Liquid Glass navigation bar that materializes as content scrolls underneath.
         GlassSurface(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(statusTop + NavBarHeight),
             edge = GlassEdge.Bottom,
-            progress = smoothStep(0.25f, 1f, progress)
+            progress = smoothStep(0.20f, 1f, progress),
+            component = GlassComponent.HEADER
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = statusTop)
                     .height(NavBarHeight)
-                    .padding(horizontal = Space.xs)
+                    .padding(horizontal = Space.m)
             ) {
                 if (onBack != null) {
                     NavBarBackButton(
@@ -185,8 +199,7 @@ fun LargeTitleScaffold(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
                         .align(Alignment.Center)
-                        .padding(horizontal = if (onBack != null) 72.dp else 96.dp)
-                        // The large title already announces the screen; this copy is visual only.
+                        .padding(horizontal = if (onBack != null) 82.dp else 96.dp)
                         .clearAndSetSemantics { }
                         .graphicsLayer { alpha = smoothStep(0.75f, 1f, progress) }
                 )
@@ -211,10 +224,50 @@ fun LargeTitleScaffold(
     }
 }
 
-/**
- * Apple-style navigation bar back button with instant touch-down visual feedback,
- * tactile haptic tick, and spring physics.
- */
+@Composable
+private fun ArchitecturalBackdrop(
+    topWash: Color,
+    secondaryWash: Color,
+    background: Color
+) {
+    val isDark = Tokito.colors.isDark
+    val baseMid = if (isDark) Color(0xFF10141E) else Color(0xFFF6F7FB)
+    val baseDeep = if (isDark) Color(0xFF07090E) else Color(0xFFE7EBF3)
+    Canvas(modifier = Modifier.fillMaxSize()) {
+        // 1. Full-height smooth architectural gradient (no harsh horizontal band at the status bar)
+        drawRect(
+            brush = Brush.verticalGradient(
+                0f to baseMid,
+                0.45f to background,
+                1f to baseDeep
+            )
+        )
+        // 2. Wide, deeply diffused studio mesh accents so Liquid Glass surfaces refract real tonal depth
+        drawCircle(
+            brush = Brush.radialGradient(
+                0f to secondaryWash.copy(alpha = if (isDark) 0.55f else 0.35f),
+                0.55f to secondaryWash.copy(alpha = if (isDark) 0.18f else 0.10f),
+                1f to Color.Transparent,
+                center = Offset(size.width * 0.18f, size.height * 0.22f),
+                radius = size.width * 0.95f
+            ),
+            radius = size.width * 0.95f,
+            center = Offset(size.width * 0.18f, size.height * 0.22f)
+        )
+        drawCircle(
+            brush = Brush.radialGradient(
+                0f to topWash.copy(alpha = if (isDark) 0.48f else 0.32f),
+                0.5f to topWash.copy(alpha = if (isDark) 0.14f else 0.08f),
+                1f to Color.Transparent,
+                center = Offset(size.width * 0.88f, size.height * 0.62f),
+                radius = size.width * 0.9f
+            ),
+            radius = size.width * 0.9f,
+            center = Offset(size.width * 0.88f, size.height * 0.62f)
+        )
+    }
+}
+
 @Composable
 fun NavBarBackButton(
     onClick: () -> Unit,
@@ -228,9 +281,9 @@ fun NavBarBackButton(
 
     Row(
         modifier = modifier
-            .height(NavBarHeight)
+            .height(44.dp)
             .pressScale(interaction, pressed = 0.94f)
-            .clip(RoundedCornerShape(20.dp))
+            .clip(CircleShape)
             .clickable(
                 interactionSource = interaction,
                 indication = null,
@@ -243,31 +296,22 @@ fun NavBarBackButton(
             .padding(horizontal = Space.xs),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(
-            modifier = Modifier
-                .size(32.dp)
-                .clip(CircleShape)
-                .background(colors.fill.copy(alpha = if (pressed) 0.35f else 0.15f)),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                Icons.AutoMirrored.Rounded.ArrowBack,
-                contentDescription = null,
-                tint = colors.accent,
-                modifier = Modifier.size(18.dp)
-            )
-        }
-        Spacer(Modifier.width(Space.xs))
+        Icon(
+            AppleSymbols.ChevronLeft,
+            contentDescription = null,
+            tint = colors.accent.copy(alpha = if (pressed) 0.55f else 1f),
+            modifier = Modifier.size(20.dp)
+        )
+        Spacer(Modifier.width(2.dp))
         Text(
             text = label,
-            style = MaterialTheme.typography.bodyMedium,
-            color = colors.accent,
-            fontWeight = FontWeight.SemiBold
+            style = MaterialTheme.typography.bodyLarge,
+            color = colors.accent.copy(alpha = if (pressed) 0.55f else 1f),
+            fontWeight = FontWeight.Medium
         )
     }
 }
 
-/** Subtitle line under a large title: secondary text, same gutter. */
 @Composable
 fun LargeTitleSubtitle(text: String) {
     Text(text, style = MaterialTheme.typography.bodyMedium, color = Tokito.colors.textMid)

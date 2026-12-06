@@ -31,6 +31,7 @@ import androidx.fragment.app.FragmentActivity
 import com.teamtokito.tokito.security.AppLock
 import com.teamtokito.tokito.security.SecureScreen
 import com.teamtokito.tokito.security.findActivity
+import com.teamtokito.tokito.ui.components.AppleSymbols
 import com.teamtokito.tokito.ui.components.PrimaryButton
 import com.teamtokito.tokito.ui.components.Space
 import com.teamtokito.tokito.ui.theme.Tokito
@@ -73,10 +74,10 @@ fun LockScreen(onUnlocked: () -> Unit) {
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                imageVector = Icons.Rounded.Lock,
+                imageVector = AppleSymbols.Lock,
                 contentDescription = null,
                 tint = colors.accent,
-                modifier = Modifier.size(36.dp)
+                modifier = Modifier.size(34.dp)
             )
         }
         Spacer(Modifier.height(Space.l))

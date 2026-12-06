@@ -1,20 +1,13 @@
 package com.teamtokito.tokito.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Logout
-import androidx.compose.material.icons.rounded.Badge
-import androidx.compose.material.icons.rounded.CloudUpload
-import androidx.compose.material.icons.rounded.MoreHoriz
-import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -38,19 +31,18 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.teamtokito.tokito.ui.theme.Tokito
 
-/** What the menu can do; provided once by MainActivity and read by every tab's menu button. */
+/** Actions exposed in the top-right glass menu across root tabs. */
 class AppMenuActions(
     val onPersonalDetails: () -> Unit,
     val onBackup: () -> Unit,
+    val onAppearance: () -> Unit,
     val onSettings: () -> Unit
 )
 
 val LocalAppMenu = staticCompositionLocalOf<AppMenuActions?> { null }
 
 /**
- * The menu in the top-right of each tab: a round "more" button that opens a short list of
- * everything that isn't a tab (Personal details, Backup, Settings), anchored to the
- * button it came from.
+ * Circular glass-styled menu button (inspired by Echo-Music's outlined circular settings/more button).
  */
 @Composable
 fun AppMenuButton() {
@@ -59,23 +51,28 @@ fun AppMenuButton() {
     val haptics = rememberHaptics()
     val interaction = remember { MutableInteractionSource() }
     var open by remember { mutableStateOf(false) }
+
     Box {
         Box(
             modifier = Modifier
-                .size(48.dp)
+                .size(40.dp)
                 .pressScale(interaction, pressed = 0.92f)
                 .clickable(interactionSource = interaction, indication = null, role = Role.Button) {
                     haptics.tick()
                     open = true
                 }
-                .semantics { contentDescription = "Menu" },
+                .semantics { contentDescription = "Settings & Menu" },
             contentAlignment = Alignment.Center
         ) {
             Box(
-                modifier = Modifier.size(34.dp).clip(CircleShape).background(colors.fill),
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(colors.cardTranslucent)
+                    .border(0.5.dp, colors.cardBorder, CircleShape),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Rounded.MoreHoriz, contentDescription = null, tint = colors.accent, modifier = Modifier.size(22.dp))
+                Icon(AppleSymbols.Gear, contentDescription = null, tint = colors.textHigh, modifier = Modifier.size(18.dp))
             }
         }
         DropdownMenu(
@@ -83,11 +80,13 @@ fun AppMenuButton() {
             onDismissRequest = { open = false },
             shape = MaterialTheme.shapes.large,
             containerColor = colors.surface,
-            modifier = Modifier.widthIn(min = 220.dp)
+            modifier = Modifier.widthIn(min = 230.dp)
         ) {
-            MenuItem("Personal details", Icons.Rounded.Badge, colors.accent) { open = false; actions.onPersonalDetails() }
-            MenuItem("Backup", Icons.Rounded.CloudUpload, colors.accent) { open = false; actions.onBackup() }
-            MenuItem("Settings", Icons.Rounded.Settings, colors.accent) { open = false; actions.onSettings() }
+            MenuItem("Personal details", AppleSymbols.PersonCard, colors.textHigh) { open = false; actions.onPersonalDetails() }
+            MenuItem("Backup", AppleSymbols.Cloud, colors.textHigh) { open = false; actions.onBackup() }
+            MenuItem("Appearance & Glass", AppleSymbols.Appearance, colors.textHigh) { open = false; actions.onAppearance() }
+            HorizontalDivider(color = colors.separator, thickness = 0.5.dp)
+            MenuItem("Settings", AppleSymbols.Gear, colors.textHigh) { open = false; actions.onSettings() }
         }
     }
 }

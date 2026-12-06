@@ -5,6 +5,7 @@ import androidx.compose.material.icons.rounded.History
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import com.teamtokito.tokito.db.entities.AutomationHistory
+import com.teamtokito.tokito.ui.components.AppleSymbols
 import com.teamtokito.tokito.ui.components.EmptyState
 import com.teamtokito.tokito.ui.components.Inset
 import com.teamtokito.tokito.ui.components.LargeTitleScaffold
@@ -43,7 +44,7 @@ fun HistoryScreen(history: List<AutomationHistory>, loading: Boolean = false, on
         if (history.isEmpty()) {
             item(key = "empty") {
                 EmptyState(
-                    icon = Icons.Rounded.History,
+                    icon = AppleSymbols.History,
                     title = "Nothing yet",
                     message = "When Tokito opens an app, sets a reminder or sends something for you, it shows up here."
                 )

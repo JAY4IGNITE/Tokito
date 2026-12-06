@@ -121,7 +121,8 @@ fun ModelManagerScreen(onBack: () -> Unit) {
                     .fillMaxWidth()
                     .padding(horizontal = Space.gutter, vertical = Space.xs)
                     .clip(RoundedCornerShape(Inset.corner))
-                    .background(colors.surface)
+                    .background(colors.cardTranslucent)
+                    .border(0.5.dp, colors.cardBorder, RoundedCornerShape(Inset.corner))
             ) {
                 Column(
                     modifier = Modifier
@@ -306,7 +307,8 @@ private fun ModelCard(
             .fillMaxWidth()
             .padding(horizontal = Space.gutter)
             .clip(RoundedCornerShape(Inset.corner))
-            .background(colors.surface)
+            .background(colors.cardTranslucent)
+            .border(0.5.dp, if (isActive) colors.accent.copy(alpha = 0.45f) else colors.cardBorder, RoundedCornerShape(Inset.corner))
     ) {
         Column(
             modifier = Modifier

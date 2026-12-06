@@ -8,6 +8,7 @@ import android.provider.CalendarContract
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -29,12 +30,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Reply
-import androidx.compose.material.icons.automirrored.rounded.Send
-import androidx.compose.material.icons.rounded.Alarm
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -66,7 +61,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** Where a commitment's text starts (past the completion circle); its separator starts here too. */
-val CommitmentTextInset = 49.dp
+val CommitmentTextInset = 52.dp
 
 private fun toast(context: Context, message: String) {
     Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
@@ -149,7 +144,7 @@ fun CommitmentRow(
     ).joinToString(" · ")
 
     val rowInteraction = remember { MutableInteractionSource() }
-    Column(modifier = modifier.fillMaxWidth()) {
+    Column(modifier = modifier.fillMaxWidth().animateContentSize(Motion.standard())) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -210,7 +205,7 @@ fun CommitmentRow(
                 ) {
                     SecondaryButton(
                         text = if (drafting) "Drafting…" else "Reply",
-                        icon = Icons.AutoMirrored.Rounded.Reply,
+                        icon = AppleSymbols.Reply,
                         enabled = !drafting,
                         modifier = Modifier.weight(1f),
                         onClick = {
@@ -229,13 +224,13 @@ fun CommitmentRow(
                     )
                     SecondaryButton(
                         text = "Calendar",
-                        icon = Icons.Rounded.Event,
+                        icon = AppleSymbols.Calendar,
                         modifier = Modifier.weight(1f),
                         onClick = { addToCalendar(context, event) }
                     )
                     SecondaryButton(
                         text = "Remind",
-                        icon = Icons.Rounded.Alarm,
+                        icon = AppleSymbols.Alarm,
                         modifier = Modifier.weight(1f),
                         onClick = { launchReminder(context, event) }
                     )
@@ -274,7 +269,7 @@ fun CommitmentRow(
                             Spacer(Modifier.height(Space.xs))
                             PrimaryButton(
                                 text = "Send",
-                                icon = Icons.AutoMirrored.Rounded.Send,
+                                icon = AppleSymbols.Paperplane,
                                 fill = false,
                                 onClick = {
                                     val send = Intent(Intent.ACTION_SEND).apply {
@@ -326,7 +321,7 @@ private fun CompletionCircle(done: Boolean, ring: androidx.compose.ui.graphics.C
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                Icons.Rounded.Check,
+                AppleSymbols.Checkmark,
                 contentDescription = null,
                 tint = colors.onAccent,
                 modifier = Modifier

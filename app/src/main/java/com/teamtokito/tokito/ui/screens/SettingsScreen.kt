@@ -37,10 +37,12 @@ import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.OpenInBrowser
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.RecordVoiceOver
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -75,14 +77,18 @@ import com.teamtokito.tokito.security.findActivity
 import com.teamtokito.tokito.services.TtsEngine
 import com.teamtokito.tokito.services.VoiceManager
 import com.teamtokito.tokito.services.VoiceModel
+import com.teamtokito.tokito.ui.components.AppleSymbols
 import com.teamtokito.tokito.ui.components.Avatar
+import com.teamtokito.tokito.ui.components.EmptyState
 import com.teamtokito.tokito.ui.components.Inset
 import com.teamtokito.tokito.ui.components.InsetRow
 import com.teamtokito.tokito.ui.components.LargeTitleScaffold
 import com.teamtokito.tokito.ui.components.LinkButton
+import com.teamtokito.tokito.ui.components.SearchField
 import com.teamtokito.tokito.ui.components.Space
 import com.teamtokito.tokito.ui.components.insetSection
 import com.teamtokito.tokito.ui.components.rememberHaptics
+import com.teamtokito.tokito.ui.theme.LocalThemeConfig
 import com.teamtokito.tokito.ui.theme.Tokito
 
 /** How much of each kind of thing is stored, and how to clear it. */
@@ -116,13 +122,18 @@ fun SettingsScreen(
     ttsEngine: TtsEngine? = null,
     onOpenProfile: () -> Unit,
     onOpenBackup: () -> Unit,
+    onOpenAppearance: () -> Unit = {},
     onOpenModels: () -> Unit,
     onOpenSentrySetup: () -> Unit = onOpenModels,
     onBack: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val colors = Tokito.colors
+    val themeConfig = LocalThemeConfig.current
     val haptics = rememberHaptics()
+    var searchQuery by remember { mutableStateOf("") }
+    val q = searchQuery.trim().lowercase()
+    fun matches(vararg terms: String): Boolean = q.isEmpty() || terms.any { it.lowercase().contains(q) }
     var confirm by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
     var appLock by remember { mutableStateOf(AppLock.isEnabled(context)) }
     var lockAfter by remember { mutableStateOf(AppLock.lockAfterMs(context)) }
@@ -180,227 +191,289 @@ fun SettingsScreen(
         title = "Settings",
         onBack = onBack
     ) {
-        insetSection(key = "profile") {
-            row("profile", separatorInset = Inset.iconInset) {
-                InsetRow(
-                    title = profileName?.takeIf { it.isNotBlank() } ?: "Personal Profile",
-                    subtitle = "Local account",
-                    leading = { Avatar(initial = profileName, size = 44.dp, fallback = Icons.Rounded.Person) }
-                )
+        item(key = "settings-search") {
+            SearchField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                placeholder = "Search settings",
+                modifier = Modifier.padding(horizontal = Space.gutter).padding(top = Space.xs, bottom = Space.xs)
+            )
+        }
+
+        if (matches("profile", "personal", "details", "id", "autofill", "backup", "appearance", "theme", "glass", "liquid", "font")) {
+            insetSection(key = "profile") {
+                if (matches("profile", "local account", profileName.orEmpty())) {
+                    row("profile", separatorInset = Inset.iconInset) {
+                        InsetRow(
+                            title = profileName?.takeIf { it.isNotBlank() } ?: "Personal Profile",
+                            subtitle = "Local account",
+                            leading = { Avatar(initial = profileName, size = 44.dp, fallback = Icons.Rounded.Person) }
+                        )
+                    }
+                }
+                if (matches("appearance", "theme", "liquid glass", "glass", "dark", "oled", "font", "color")) {
+                    row("appearance", separatorInset = Inset.iconInset) {
+                        InsetRow(
+                            title = "Appearance & Liquid Glass",
+                            subtitle = "${themeConfig.accentPreset.label} · ${if (themeConfig.glass.globalEnabled) "Glass On" else "Solid"}",
+                            icon = AppleSymbols.Appearance,
+                            iconTint = colors.accent,
+                            value = themeConfig.themeMode.label,
+                            chevron = true,
+                            onClick = onOpenAppearance
+                        )
+                    }
+                }
+                if (matches("personal", "details", "id", "documents", "autofill")) {
+                    row("personal", separatorInset = Inset.iconInset) {
+                        InsetRow(
+                            title = "Personal details",
+                            subtitle = "ID documents and details for autofill",
+                            icon = AppleSymbols.PersonCard,
+                            iconTint = colors.accent,
+                            chevron = true,
+                            onClick = onOpenProfile
+                        )
+                    }
+                }
+                if (matches("backup", "encrypted", "restore", "cloud")) {
+                    row("backup", separatorInset = Inset.iconInset) {
+                        val last = remember(refresh) { BackupManager.status(context).lastBackupAt }
+                        InsetRow(
+                            title = "Backup",
+                            subtitle = "End-to-end encrypted",
+                            icon = AppleSymbols.Cloud,
+                            iconTint = colors.info,
+                            value = if (last == 0L) "Never" else relativeTime(last),
+                            chevron = true,
+                            onClick = onOpenBackup
+                        )
+                    }
+                }
             }
-            row("personal", separatorInset = Inset.iconInset) {
-                InsetRow(
-                    title = "Personal details",
-                    subtitle = "ID documents and details for autofill",
-                    icon = Icons.Rounded.Badge,
-                    iconTint = colors.accent,
-                    chevron = true,
-                    onClick = onOpenProfile
-                )
-            }
-            row("backup", separatorInset = Inset.iconInset) {
-                val last = remember(refresh) { BackupManager.status(context).lastBackupAt }
-                InsetRow(
-                    title = "Backup",
-                    subtitle = "End-to-end encrypted",
-                    icon = Icons.Rounded.CloudUpload,
-                    iconTint = colors.info,
-                    value = if (last == 0L) "Never" else relativeTime(last),
-                    chevron = true,
-                    onClick = onOpenBackup
+        }
+
+        val showSecurity = matches("security", "app lock", "lock", "fingerprint", "biometric", "timer")
+        val showAccess = matches("access", "notifications", "microphone", "calendar", "permissions")
+        val showLinks = matches("links", "linkguard", "browser", "safe browsing", "google")
+        val showModels = matches("on this phone", "sentry", "whistle", "mirage", "language model", "llm", "listening", "voice", "tts", "stt", activeModelName)
+        val showStored = matches("stored", "clear", "commitments", "tasks", "found", "knows", "did", "conversation")
+        val showErase = matches("erase", "delete", "reset", "wipe")
+        val showAbout = matches("about", "tokito", "version", "sentinel")
+        val showProfile = matches("profile", "personal", "details", "id", "autofill", "backup", "appearance", "theme", "glass", "liquid", "font")
+
+        if (q.isNotEmpty() && !showProfile && !showSecurity && !showAccess && !showLinks && !showModels && !showStored && !showErase && !showAbout) {
+            item(key = "settings-empty") {
+                EmptyState(
+                    icon = Icons.Rounded.Search,
+                    title = "No matching settings",
+                    message = "Nothing in Settings matches \"$searchQuery\"."
                 )
             }
         }
 
-        insetSection(
-            key = "security",
-            header = "Security",
-            footer = if (lockAvailable)
-                "Personal details always ask for your fingerprint. App lock also asks when you open Tokito."
-            else
-                "Set a screen lock on your phone (PIN, pattern or fingerprint) to use app lock."
-        ) {
-            row("applock", Inset.iconInset) {
-                InsetRow(
-                    title = "App lock",
-                    icon = Icons.Rounded.Lock,
-                    iconTint = colors.accent,
-                    enabled = lockAvailable,
-                    trailing = {
-                        androidx.compose.material3.Switch(
-                            checked = appLock,
-                            enabled = lockAvailable,
-                            onCheckedChange = { on ->
-                                AppLock.setEnabled(context, on)
-                                appLock = on
-                                haptics.tick()
+        if (showSecurity) {
+            insetSection(
+                key = "security",
+                header = "Security",
+                footer = if (lockAvailable)
+                    "Personal details always ask for your fingerprint. App lock also asks when you open Tokito."
+                else
+                    "Set a screen lock on your phone (PIN, pattern or fingerprint) to use app lock."
+            ) {
+                row("applock", Inset.iconInset) {
+                    InsetRow(
+                        title = "App lock",
+                        icon = AppleSymbols.Lock,
+                        iconTint = colors.accent,
+                        enabled = lockAvailable,
+                        trailing = {
+                            androidx.compose.material3.Switch(
+                                checked = appLock,
+                                enabled = lockAvailable,
+                                onCheckedChange = { on ->
+                                    AppLock.setEnabled(context, on)
+                                    appLock = on
+                                    haptics.tick()
+                                }
+                            )
+                        }
+                    )
+                }
+                if (appLock) {
+                    row("lockafter", Inset.iconInset) {
+                        InsetRow(
+                            title = "Lock",
+                            icon = Icons.Rounded.Timer,
+                            iconTint = colors.textMid,
+                            value = lockAfterLabel(lockAfter),
+                            chevron = true,
+                            onClick = {
+                                val next = when (lockAfter) { 0L -> 60_000L; 60_000L -> 300_000L; else -> 0L }
+                                AppLock.setLockAfterMs(context, next)
+                                lockAfter = next
                             }
                         )
                     }
-                )
+                }
             }
-            if (appLock) {
-                row("lockafter", Inset.iconInset) {
+        }
+
+        if (showAccess) {
+            insetSection(
+                key = "access",
+                header = "Access",
+                footer = "Tokito only reads what these allow. You can turn any of them off in Android settings."
+            ) {
+                row("listener", Inset.iconInset) {
+                    PermissionRow("Notifications", "Read what arrives, to find things you need to do", AppleSymbols.Bell, listener) {
+                        PermissionChecker.openSettingsSafely(context, Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+                    }
+                }
+                row("mic", Inset.iconInset) {
+                    PermissionRow("Microphone", "Hear you when you tap the mic", AppleSymbols.Mic, mic) { request(android.Manifest.permission.RECORD_AUDIO) }
+                }
+                row("calendar", Inset.iconInset) {
+                    PermissionRow("Calendar", "Add what it finds to your calendar", AppleSymbols.Calendar, calendar) { request(android.Manifest.permission.WRITE_CALENDAR) }
+                }
+            }
+        }
+
+        if (showLinks) {
+            insetSection(
+                key = "links",
+                header = "Links",
+                footer = "When on, every link you tap in any app opens in Tokito first. It checks the link on this phone and with Google Safe Browsing, opens safe links in your browser, and tells you why when a link is unsafe. Only the link is sent to Google."
+            ) {
+                row("guard", Inset.iconInset) {
                     InsetRow(
-                        title = "Lock",
-                        icon = Icons.Rounded.Timer,
-                        iconTint = colors.textMid,
-                        value = lockAfterLabel(lockAfter),
-                        chevron = true,
+                        title = "Check links before they open",
+                        icon = AppleSymbols.Shield,
+                        iconTint = if (linkOpener) colors.accent else colors.textMid,
+                        value = if (linkOpener) "On" else null,
                         onClick = {
-                            val next = when (lockAfter) { 0L -> 60_000L; 60_000L -> 300_000L; else -> 0L }
-                            AppLock.setLockAfterMs(context, next)
-                            lockAfter = next
+                            roleLauncher.launch(
+                                if (linkOpener) BrowserRouter.defaultAppsSettingsIntent() else BrowserRouter.becomeLinkOpenerIntent(context)
+                            )
+                        },
+                        trailing = if (linkOpener) null else {
+                            { LinkButton(text = "Turn on", onClick = { roleLauncher.launch(BrowserRouter.becomeLinkOpenerIntent(context)) }) }
                         }
+                    )
+                }
+                row("browser", Inset.iconInset) {
+                    InsetRow(
+                        title = "Open safe links in",
+                        icon = Icons.Rounded.OpenInBrowser,
+                        iconTint = colors.info,
+                        value = safeBrowser?.label ?: "No browser found",
+                        chevron = browsers.size > 1,
+                        onClick = if (browsers.size > 1) ({ pickingBrowser = true }) else null
+                    )
+                }
+                row("google", Inset.iconInset) {
+                    InsetRow(
+                        title = "Google Safe Browsing",
+                        icon = AppleSymbols.Globe,
+                        iconTint = colors.success,
+                        value = if (SafeBrowsingClient.isConfigured) "On" else "Not set up"
                     )
                 }
             }
         }
 
-        insetSection(
-            key = "access",
-            header = "Access",
-            footer = "Tokito only reads what these allow. You can turn any of them off in Android settings."
-        ) {
-            row("listener", Inset.iconInset) {
-                PermissionRow("Notifications", "Read what arrives, to find things you need to do", Icons.Rounded.Notifications, listener) {
-                    PermissionChecker.openSettingsSafely(context, Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+        if (showModels) {
+            insetSection(
+                key = "models",
+                header = "On this phone",
+                footer = "Every model runs on this device. Nothing you capture, say or store leaves it."
+            ) {
+                row("sentry", Inset.iconInset) {
+                    val sentryArmed = com.teamtokito.tokito.models.ModelCatalog.isSentryBundleInstalled(context)
+                    InsetRow(
+                        title = "Air-Gapped Sentry",
+                        subtitle = if (sentryArmed) "Armed · Whistle STT + Mirage VLM" else "Tap to download offline models (~39 MB)",
+                        icon = AppleSymbols.Shield,
+                        iconTint = if (sentryArmed) colors.success else colors.accent,
+                        value = if (sentryArmed) "Armed" else "Ready",
+                        chevron = true,
+                        onClick = onOpenSentrySetup
+                    )
+                }
+                row("llm", Inset.iconInset) {
+                    InsetRow(
+                        title = "Language model",
+                        subtitle = "Tap to switch or install offline models",
+                        icon = AppleSymbols.Cpu,
+                        iconTint = colors.accent,
+                        value = activeModelName,
+                        chevron = true,
+                        onClick = onOpenModels
+                    )
+                }
+                row("stt", Inset.iconInset) {
+                    val isWhistle = com.teamtokito.tokito.cactus.CactusEngine.isWhistleAvailable(context)
+                    InsetRow(
+                        title = "Listening",
+                        subtitle = if (isWhistle) "Whistle STT (Air-Gapped)" else "Android Recognizer",
+                        icon = AppleSymbols.Waveform,
+                        iconTint = if (isWhistle) colors.success else colors.info,
+                        value = if (isWhistle) "Whistle" else "Android"
+                    )
+                }
+                row("tts", Inset.iconInset) {
+                    InsetRow(
+                        title = "Speaking Voice",
+                        subtitle = "${activeVoice.name} · ${activeVoice.persona}",
+                        icon = AppleSymbols.Speaker,
+                        iconTint = colors.success,
+                        value = activeVoice.name,
+                        chevron = true,
+                        onClick = { showVoiceSheet = true }
+                    )
                 }
             }
-            row("mic", Inset.iconInset) {
-                PermissionRow("Microphone", "Hear you when you tap the mic", Icons.Rounded.Mic, mic) { request(android.Manifest.permission.RECORD_AUDIO) }
-            }
-            row("calendar", Inset.iconInset) {
-                PermissionRow("Calendar", "Add what it finds to your calendar", Icons.Rounded.CalendarMonth, calendar) { request(android.Manifest.permission.WRITE_CALENDAR) }
+        }
+
+        if (showStored) {
+            insetSection(
+                key = "stored",
+                header = "Stored on this phone",
+                footer = "Tap a kind of data to clear just that."
+            ) {
+                row("commitments") { InsetRow(title = "Things that need you", value = "${counts.commitments}") }
+                row("tasks") { InsetRow(title = "Tasks and reminders", value = "${counts.tasks}") }
+                row("found") { StoredRow("What Tokito found", counts.found) { confirm = "Clear what Tokito found?" to clear.found } }
+                row("known") { StoredRow("What Tokito knows", counts.known) { confirm = "Clear what Tokito knows?" to clear.known } }
+                row("did") { StoredRow("What Tokito did", counts.did) { confirm = "Clear what Tokito did?" to clear.did } }
+                row("messages") { StoredRow("Conversation", counts.messages) { confirm = "Clear the conversation?" to clear.messages } }
             }
         }
 
-        insetSection(
-            key = "links",
-            header = "Links",
-            footer = "When on, every link you tap in any app opens in Tokito first. It checks the link on this phone and with Google Safe Browsing, opens safe links in your browser, and tells you why when a link is unsafe. Only the link is sent to Google."
-        ) {
-            row("guard", Inset.iconInset) {
-                InsetRow(
-                    title = "Check links before they open",
-                    icon = Icons.Rounded.GppGood,
-                    iconTint = if (linkOpener) colors.accent else colors.textMid,
-                    value = if (linkOpener) "On" else null,
-                    // Handing the role back is done in Android's default-apps screen.
-                    onClick = {
-                        roleLauncher.launch(
-                            if (linkOpener) BrowserRouter.defaultAppsSettingsIntent() else BrowserRouter.becomeLinkOpenerIntent(context)
-                        )
-                    },
-                    trailing = if (linkOpener) null else {
-                        { LinkButton(text = "Turn on", onClick = { roleLauncher.launch(BrowserRouter.becomeLinkOpenerIntent(context)) }) }
-                    }
-                )
-            }
-            row("browser", Inset.iconInset) {
-                InsetRow(
-                    title = "Open safe links in",
-                    icon = Icons.Rounded.OpenInBrowser,
-                    iconTint = colors.info,
-                    value = safeBrowser?.label ?: "No browser found",
-                    chevron = browsers.size > 1,
-                    onClick = if (browsers.size > 1) ({ pickingBrowser = true }) else null
-                )
-            }
-            row("google", Inset.iconInset) {
-                InsetRow(
-                    title = "Google Safe Browsing",
-                    icon = Icons.Rounded.Public,
-                    iconTint = colors.success,
-                    value = if (SafeBrowsingClient.isConfigured) "On" else "Not set up"
-                )
+        if (showErase) {
+            insetSection(key = "erase", footer = "Deletes everything Tokito has stored on this phone. This can't be undone.") {
+                row("erase") {
+                    InsetRow(title = "Erase all data", destructive = true, onClick = { confirm = "Erase all data?" to clear.everything })
+                }
             }
         }
 
-        insetSection(
-            key = "models",
-            header = "On this phone",
-            footer = "Every model runs on this device. Nothing you capture, say or store leaves it."
-        ) {
-            row("sentry", Inset.iconInset) {
-                val sentryArmed = com.teamtokito.tokito.models.ModelCatalog.isSentryBundleInstalled(context)
-                InsetRow(
-                    title = "Air-Gapped Sentry",
-                    subtitle = if (sentryArmed) "Armed · Whistle STT + Mirage VLM" else "Tap to download offline models (~39 MB)",
-                    icon = Icons.Rounded.GppGood,
-                    iconTint = if (sentryArmed) colors.success else colors.accent,
-                    value = if (sentryArmed) "Armed" else "Ready",
-                    chevron = true,
-                    onClick = onOpenSentrySetup
-                )
-            }
-            row("llm", Inset.iconInset) {
-                InsetRow(
-                    title = "Language model",
-                    subtitle = "Tap to switch or install offline models",
-                    icon = Icons.Rounded.Memory,
-                    iconTint = colors.accent,
-                    value = activeModelName,
-                    chevron = true,
-                    onClick = onOpenModels
-                )
-            }
-            row("stt", Inset.iconInset) {
-                val isWhistle = com.teamtokito.tokito.cactus.CactusEngine.isWhistleAvailable(context)
-                InsetRow(
-                    title = "Listening",
-                    subtitle = if (isWhistle) "Whistle STT (Air-Gapped)" else "Android Recognizer",
-                    icon = Icons.Rounded.GraphicEq,
-                    iconTint = if (isWhistle) colors.success else colors.info,
-                    value = if (isWhistle) "Whistle" else "Android"
-                )
-            }
-            row("tts", Inset.iconInset) {
-                InsetRow(
-                    title = "Speaking Voice",
-                    subtitle = "${activeVoice.name} · ${activeVoice.persona}",
-                    icon = Icons.Rounded.RecordVoiceOver,
-                    iconTint = colors.success,
-                    value = activeVoice.name,
-                    chevron = true,
-                    onClick = { showVoiceSheet = true }
-                )
-            }
-        }
-
-        insetSection(
-            key = "stored",
-            header = "Stored on this phone",
-            footer = "Tap a kind of data to clear just that."
-        ) {
-            row("commitments") { InsetRow(title = "Things that need you", value = "${counts.commitments}") }
-            row("tasks") { InsetRow(title = "Tasks and reminders", value = "${counts.tasks}") }
-            row("found") { StoredRow("What Tokito found", counts.found) { confirm = "Clear what Tokito found?" to clear.found } }
-            row("known") { StoredRow("What Tokito knows", counts.known) { confirm = "Clear what Tokito knows?" to clear.known } }
-            row("did") { StoredRow("What Tokito did", counts.did) { confirm = "Clear what Tokito did?" to clear.did } }
-            row("messages") { StoredRow("Conversation", counts.messages) { confirm = "Clear the conversation?" to clear.messages } }
-        }
-
-        insetSection(key = "erase", footer = "Deletes everything Tokito has stored on this phone. This can't be undone.") {
-            row("erase") {
-                InsetRow(title = "Erase all data", destructive = true, onClick = { confirm = "Erase all data?" to clear.everything })
-            }
-        }
-
-        insetSection(key = "about", header = "About") {
-            row("version") {
-                InsetRow(
-                    title = "Tokito",
-                    subtitle = "teamtokito · Autonomous Cyber Sentinel",
-                    leading = {
-                        androidx.compose.foundation.Image(
-                            painter = androidx.compose.ui.res.painterResource(com.teamtokito.tokito.R.drawable.tokito_logo),
-                            contentDescription = null,
-                            modifier = Modifier.size(44.dp)
-                        )
-                    },
-                    value = "Version 1.0"
-                )
+        if (showAbout) {
+            insetSection(key = "about", header = "About") {
+                row("version") {
+                    InsetRow(
+                        title = "Tokito",
+                        subtitle = "teamtokito · Autonomous Cyber Sentinel",
+                        leading = {
+                            androidx.compose.foundation.Image(
+                                painter = androidx.compose.ui.res.painterResource(com.teamtokito.tokito.R.drawable.tokito_logo),
+                                contentDescription = null,
+                                modifier = Modifier.size(44.dp)
+                            )
+                        },
+                        value = "Version 1.0"
+                    )
+                }
             }
         }
     }
