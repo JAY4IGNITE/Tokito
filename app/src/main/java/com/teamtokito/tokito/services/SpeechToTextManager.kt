@@ -5,7 +5,6 @@ import android.content.Intent
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.os.SystemClock
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -34,22 +33,18 @@ class SpeechToTextManager(
     // Android 16 with the Google recognizer). Keep the last partial as a fallback.
     private var lastPartialText = ""
 
-    // The recognizer gives up after about a second of silence before any speech (ERROR_NO_MATCH),
-    // which is less time than it takes to start talking after tapping the mic. Until something
-    // is recognised (a partial result with words), those give-ups restart it quietly, for up to
-    // LISTEN_WINDOW_MS.
+    // Single-tap listening session guard: prevents stale recognizer callbacks or auto-restart chimes.
     private var sessionActive = false
-    private var sessionStartedAt = 0L
     private var heardSpeech = false
-    private var listenIntent: Intent? = null
-    private val restartRunnable = Runnable { if (sessionActive && !heardSpeech) listenAgain() }
+    private var currentSessionId = 0L
 
     enum class SpeechState {
         IDLE, READY, LISTENING, PROCESSING, ERROR
     }
 
-    private val recognitionListener = object : RecognitionListener {
+    private fun createRecognitionListener(sessionId: Long): RecognitionListener = object : RecognitionListener {
         override fun onReadyForSpeech(params: Bundle?) {
+            if (sessionId != currentSessionId || !sessionActive) return
             Log.d(tag, "onReadyForSpeech")
             isListening = true
             hasTriggeredFinal = false
@@ -58,12 +53,14 @@ class SpeechToTextManager(
         }
 
         override fun onBeginningOfSpeech() {
+            if (sessionId != currentSessionId || !sessionActive) return
             // Not proof of words: room noise triggers this too, then ends in ERROR_NO_MATCH.
             Log.d(tag, "onBeginningOfSpeech")
             onStateChange(SpeechState.LISTENING)
         }
 
         override fun onRmsChanged(rmsdB: Float) {
+            if (sessionId != currentSessionId || !sessionActive) return
             // NOTE: must not be named like the override below, otherwise the call recurses into itself (StackOverflowError).
             val normalized = ((rmsdB + 2f) / 12f).coerceIn(0.05f, 1f)
             onRmsLevel(normalized)
@@ -72,22 +69,32 @@ class SpeechToTextManager(
         override fun onBufferReceived(buffer: ByteArray?) {}
 
         override fun onEndOfSpeech() {
+            if (sessionId != currentSessionId || !sessionActive || hasTriggeredFinal) return
             Log.d(tag, "onEndOfSpeech")
             onStateChange(SpeechState.PROCESSING)
         }
 
         override fun onError(error: Int) {
-            if (hasTriggeredFinal) return
+            if (sessionId != currentSessionId || !sessionActive || hasTriggeredFinal) return
             isListening = false
-            val nothingYet = error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT
-            if (nothingYet && sessionActive && !heardSpeech &&
-                SystemClock.uptimeMillis() - sessionStartedAt < LISTEN_WINDOW_MS
-            ) {
-                Log.d(tag, "Nothing heard yet (code $error); still listening")
-                mainHandler.postDelayed(restartRunnable, RESTART_DELAY_MS)
+            sessionActive = false
+
+            if (lastPartialText.isNotBlank()) {
+                val fallback = lastPartialText
+                hasTriggeredFinal = true
+                onStateChange(SpeechState.IDLE)
+                onFinalResult(fallback)
                 return
             }
-            sessionActive = false
+
+            val nothingYet = error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT
+            if (nothingYet && !heardSpeech) {
+                // Never auto-restart SpeechRecognizer: restarting replays the Android mic activation chime.
+                Log.d(tag, "No speech in single listening window (code $error); pausing calmly")
+                onStateChange(SpeechState.IDLE)
+                return
+            }
+
             val message = when (error) {
                 SpeechRecognizer.ERROR_NO_MATCH -> "No speech detected. Tap mic to speak."
                 SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "Listening timed out. Tap mic to try again."
@@ -108,7 +115,7 @@ class SpeechToTextManager(
         }
 
         override fun onResults(results: Bundle?) {
-            if (hasTriggeredFinal) return
+            if (sessionId != currentSessionId || !sessionActive || hasTriggeredFinal) return
             isListening = false
             sessionActive = false
             val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
@@ -125,7 +132,7 @@ class SpeechToTextManager(
         }
 
         override fun onPartialResults(partialResults: Bundle?) {
-            if (hasTriggeredFinal) return
+            if (sessionId != currentSessionId || !sessionActive || hasTriggeredFinal) return
             val matches = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
             val partialText = matches?.firstOrNull()?.trim() ?: ""
             if (partialText.isNotBlank()) {
@@ -157,6 +164,7 @@ class SpeechToTextManager(
     }
 
     private fun cleanupRecognizer() {
+        currentSessionId++
         try {
             speechRecognizer?.let { recognizer ->
                 recognizer.stopListening()
@@ -173,8 +181,8 @@ class SpeechToTextManager(
 
     fun startListening() {
         runOnMain {
+            if (sessionActive && isListening) return@runOnMain
             sessionActive = true
-            sessionStartedAt = SystemClock.uptimeMillis()
             heardSpeech = false
             beginRecognizer()
         }
@@ -196,9 +204,10 @@ class SpeechToTextManager(
 
                 cleanupRecognizer()
                 hasTriggeredFinal = false
+                val sessionId = ++currentSessionId
 
                 val recognizer = SpeechRecognizer.createSpeechRecognizer(context).apply {
-                    setRecognitionListener(recognitionListener)
+                    setRecognitionListener(createRecognitionListener(sessionId))
                 }
                 speechRecognizer = recognizer
 
@@ -213,12 +222,11 @@ class SpeechToTextManager(
                     putExtra(RecognizerIntent.EXTRA_LANGUAGE, langTag)
                     putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, langTag)
                     // Note: Integer values required by Android speech recognition service
-                    putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 2000)
-                    putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1500)
-                    putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 1000)
+                    putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 2500)
+                    putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1800)
+                    putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 6500)
                 }
 
-                listenIntent = intent
                 recognizer.startListening(intent)
                 Log.d(tag, "Speech recognition successfully started with locale $langTag")
             } catch (e: Exception) {
@@ -229,31 +237,9 @@ class SpeechToTextManager(
         }
     }
 
-    /**
-     * Another run on the same recognizer. Replacing it instead would make the old one report
-     * ERROR_SERVER_DISCONNECTED as it is destroyed, which ends the session.
-     */
-    private fun listenAgain() {
-        val recognizer = speechRecognizer
-        val intent = listenIntent
-        if (recognizer == null || intent == null) {
-            beginRecognizer()
-            return
-        }
-        try {
-            hasTriggeredFinal = false
-            recognizer.startListening(intent)
-            Log.d(tag, "Listening again")
-        } catch (e: Exception) {
-            Log.w(tag, "Couldn't listen again, starting over: ${e.message}")
-            beginRecognizer()
-        }
-    }
-
     fun stopListening() {
         runOnMain {
             sessionActive = false
-            mainHandler.removeCallbacks(restartRunnable)
             cleanupRecognizer()
             Log.d(tag, "Stopped speech listening")
         }
@@ -269,11 +255,5 @@ class SpeechToTextManager(
         } else {
             mainHandler.post(block)
         }
-    }
-
-    private companion object {
-        /** How long a tap on the mic waits for the first word. */
-        const val LISTEN_WINDOW_MS = 8_000L
-        const val RESTART_DELAY_MS = 120L
     }
 }

@@ -31,8 +31,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.teamtokito.tokito.ui.theme.Tokito
 
-/** Actions exposed in the top-right glass menu across root tabs. */
+/** Actions exposed in the top-right profile & settings menu across root tabs. */
 class AppMenuActions(
+    val profileName: String? = null,
     val onPersonalDetails: () -> Unit,
     val onBackup: () -> Unit,
     val onAppearance: () -> Unit,
@@ -61,18 +62,23 @@ fun AppMenuButton() {
                     haptics.tick()
                     open = true
                 }
-                .semantics { contentDescription = "Settings & Menu" },
+                .semantics { contentDescription = "Profile & Menu" },
             contentAlignment = Alignment.Center
         ) {
-            Box(
-                modifier = Modifier
-                    .size(34.dp)
-                    .clip(CircleShape)
-                    .background(colors.cardTranslucent)
-                    .border(0.5.dp, colors.cardBorder, CircleShape),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(AppleSymbols.Gear, contentDescription = null, tint = colors.textHigh, modifier = Modifier.size(18.dp))
+            val initial = actions.profileName?.trim()?.takeIf { it.isNotEmpty() }
+            if (initial != null) {
+                Avatar(initial = initial, size = 34.dp, fallback = AppleSymbols.Person)
+            } else {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(colors.cardTranslucent)
+                        .border(0.5.dp, colors.cardBorder, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(AppleSymbols.Person, contentDescription = null, tint = colors.textHigh, modifier = Modifier.size(18.dp))
+                }
             }
         }
         DropdownMenu(

@@ -1,12 +1,11 @@
 package com.teamtokito.tokito.ui.components
 
-import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -31,6 +30,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -41,9 +41,13 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PointMode
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
@@ -57,9 +61,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.teamtokito.tokito.ui.components.backdrop.backdrops.layerBackdrop
+import com.teamtokito.tokito.ui.components.backdrop.backdrops.rememberLayerBackdrop
 import com.teamtokito.tokito.ui.components.floatingtabbar.FloatingTabBarScrollConnection
 import com.teamtokito.tokito.ui.theme.GlassComponent
 import com.teamtokito.tokito.ui.theme.Tokito
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 
 val LocalBottomChrome = staticCompositionLocalOf { 0.dp }
 val LocalTabBarScrollConnection = staticCompositionLocalOf<FloatingTabBarScrollConnection?> { null }
@@ -87,10 +95,6 @@ fun LargeTitleScaffold(
     bottomBar: (@Composable () -> Unit)? = null,
     content: LazyListScope.() -> Unit
 ) {
-    if (onBack != null) {
-        BackHandler(onBack = onBack)
-    }
-
     val colors = Tokito.colors
     val density = LocalDensity.current
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
@@ -107,6 +111,14 @@ fun LargeTitleScaffold(
         }
     }
 
+    val parentGlass = LocalGlass.current
+    val localHazeState = rememberHazeState()
+    val localBackdrop = rememberLayerBackdrop()
+    val localGlass = remember(localHazeState, localBackdrop) {
+        GlassEnvironment(localHazeState, localBackdrop)
+    }
+    localGlass.suspended = parentGlass?.suspended == true
+
     // Always expand the floating tab pill cleanly when at the top of a screen.
     LaunchedEffect(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset) {
         if (listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset <= 4) {
@@ -115,8 +127,13 @@ fun LargeTitleScaffold(
     }
 
     Box(modifier = modifier.fillMaxSize().background(colors.background)) {
-        // Unified backdrop layer sampled by all Liquid Glass controls (nav bar, floating tab bar, composer).
-        Box(modifier = Modifier.fillMaxSize().glassBackdrop()) {
+        // Screen-local backdrop layer so TopNavBar and bottomBar never collide across page transitions.
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .layerBackdrop(localBackdrop)
+                .hazeSource(localHazeState)
+        ) {
             ArchitecturalBackdrop(
                 topWash = colors.ambientPrimary,
                 secondaryWash = colors.ambientSecondary,
@@ -172,57 +189,60 @@ fun LargeTitleScaffold(
             }
         }
 
-        // Top Liquid Glass navigation bar that materializes as content scrolls underneath.
-        GlassSurface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(statusTop + NavBarHeight),
-            edge = GlassEdge.Bottom,
-            progress = smoothStep(0.20f, 1f, progress),
-            component = GlassComponent.HEADER
-        ) {
-            Box(
+        // Top & Bottom Liquid Glass chrome bound strictly to this screen's local backdrop.
+        CompositionLocalProvider(LocalGlass provides localGlass) {
+            GlassSurface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = statusTop)
-                    .height(NavBarHeight)
-                    .padding(horizontal = Space.m)
+                    .height(statusTop + NavBarHeight),
+                edge = GlassEdge.Bottom,
+                progress = smoothStep(0.20f, 1f, progress),
+                component = GlassComponent.HEADER
             ) {
-                if (onBack != null) {
-                    NavBarBackButton(
-                        onClick = onBack,
-                        label = backLabel,
-                        modifier = Modifier.align(Alignment.CenterStart)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = statusTop)
+                        .height(NavBarHeight)
+                        .padding(start = Space.gutter, end = 13.dp)
+                ) {
+                    if (onBack != null) {
+                        NavBarBackButton(
+                            onClick = onBack,
+                            label = backLabel,
+                            modifier = Modifier.align(Alignment.CenterStart)
+                        )
+                    }
+                    Text(
+                        title,
+                        style = MaterialTheme.typography.titleLarge,
+                        color = colors.textHigh,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .padding(horizontal = if (onBack != null) 96.dp else 104.dp)
+                            .clearAndSetSemantics { }
+                            .graphicsLayer { alpha = smoothStep(0.75f, 1f, progress) }
+                    )
+                    Row(
+                        modifier = Modifier.align(Alignment.CenterEnd),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(Space.xs),
+                        content = actions
                     )
                 }
-                Text(
-                    title,
-                    style = MaterialTheme.typography.titleLarge,
-                    color = colors.textHigh,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .padding(horizontal = if (onBack != null) 82.dp else 96.dp)
-                        .clearAndSetSemantics { }
-                        .graphicsLayer { alpha = smoothStep(0.75f, 1f, progress) }
-                )
-                Row(
-                    modifier = Modifier.align(Alignment.CenterEnd),
-                    verticalAlignment = Alignment.CenterVertically,
-                    content = actions
-                )
             }
-        }
 
-        if (bottomBar != null) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .onSizeChanged { bottomBarHeightPx = it.height }
-            ) {
-                bottomBar()
+            if (bottomBar != null) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .onSizeChanged { bottomBarHeightPx = it.height }
+                ) {
+                    bottomBar()
+                }
             }
         }
     }
@@ -237,63 +257,81 @@ private fun ArchitecturalBackdrop(
     scrollOffsetPxProvider: () -> Float
 ) {
     val isDark = Tokito.colors.isDark
-    val baseTop = if (isDark) Color(0xFF0A0E16) else Color(0xFFF6F8FC)
-    val baseDeep = if (isDark) Color(0xFF05070B) else Color(0xFFE5EAF2)
+    val baseTop = if (isDark) Color(0xFF080B12) else Color(0xFFF6F8FC)
+    val baseDeep = if (isDark) Color(0xFF04060A) else Color(0xFFE5EAF2)
     val dotTint = if (isDark) Color.White else Color(0xFF0F172A)
 
-    Canvas(modifier = Modifier.fillMaxSize()) {
-        val scrollProgress = scrollProgressProvider().coerceIn(0f, 1f)
-        val scrollPx = scrollOffsetPxProvider().coerceAtLeast(0f)
-
-        // 1. Clean architectural slate / porcelain depth canvas
-        drawRect(
-            brush = Brush.verticalGradient(
-                0f to baseTop,
-                0.42f to background,
-                1f to baseDeep
-            )
-        )
-
-        // 2. Scroll-responsive top skylight plane (condenses and settles smoothly under scrolled content)
-        val washStrength = 1f - 0.45f * scrollProgress
-        val washHeight = size.height * (0.38f - 0.10f * scrollProgress)
-        drawRect(
-            brush = Brush.verticalGradient(
-                0f to topWash.copy(alpha = (topWash.alpha * 1.15f * washStrength).coerceIn(0f, 0.35f)),
-                0.55f to secondaryWash.copy(alpha = (secondaryWash.alpha * 0.65f * washStrength).coerceIn(0f, 0.25f)),
-                1f to Color.Transparent,
-                startY = 0f,
-                endY = washHeight
-            ),
-            size = androidx.compose.ui.geometry.Size(size.width, washHeight)
-        )
-
-        // 3. Precision parallax dot matrix in the header zone (gives Liquid Glass crisp refraction without AI blobs)
-        val stepPx = 22.dp.toPx()
-        val dotRadiusPx = 1.dp.toPx()
-        val parallaxShiftY = -(scrollPx * 0.22f) % stepPx
-        val matrixLimitY = size.height * 0.56f
-        val startX = stepPx * 0.6f
-        var y = parallaxShiftY
-        while (y < matrixLimitY) {
-            if (y >= 0f) {
-                val verticalFade = (1f - (y / matrixLimitY)).coerceIn(0f, 1f)
-                val dotAlpha = (if (isDark) 0.065f else 0.075f) * verticalFade * (1f - 0.35f * scrollProgress)
-                if (dotAlpha > 0.004f) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .drawWithCache {
+                val canvasW = this.size.width
+                val canvasH = this.size.height
+                val baseBrush = Brush.verticalGradient(
+                    0f to baseTop,
+                    0.42f to background,
+                    1f to baseDeep
+                )
+                val stepPx = 22.dp.toPx()
+                val dotDiameterPx = 2.dp.toPx()
+                val matrixLimitY = canvasH * 0.56f
+                val startX = stepPx * 0.6f
+                val rowXs = buildList {
                     var x = startX
-                    while (x < size.width) {
-                        drawCircle(
-                            color = dotTint.copy(alpha = dotAlpha),
-                            radius = dotRadiusPx,
-                            center = Offset(x, y)
-                        )
+                    while (x < canvasW) {
+                        add(x)
                         x += stepPx
                     }
                 }
+                // Precompute immutable Offset points per horizontal row once per layout size.
+                val cachedRows = buildList {
+                    var y = 0f
+                    while (y < matrixLimitY) {
+                        val fade = (1f - (y / matrixLimitY)).coerceIn(0f, 1f)
+                        val rowPoints = rowXs.map { x -> Offset(x, y) }
+                        add(fade to rowPoints)
+                        y += stepPx
+                    }
+                }
+
+                onDrawBehind {
+                    val scrollProgress = scrollProgressProvider().coerceIn(0f, 1f)
+                    val scrollPx = scrollOffsetPxProvider().coerceAtLeast(0f)
+
+                    drawRect(brush = baseBrush)
+
+                    val washStrength = 1f - 0.45f * scrollProgress
+                    val washHeight = canvasH * (0.38f - 0.10f * scrollProgress)
+                    drawRect(
+                        brush = Brush.verticalGradient(
+                            0f to topWash.copy(alpha = (topWash.alpha * 1.15f * washStrength).coerceIn(0f, 0.35f)),
+                            0.55f to secondaryWash.copy(alpha = (secondaryWash.alpha * 0.65f * washStrength).coerceIn(0f, 0.25f)),
+                            1f to Color.Transparent,
+                            startY = 0f,
+                            endY = washHeight
+                        ),
+                        size = androidx.compose.ui.geometry.Size(canvasW, washHeight)
+                    )
+
+                    val parallaxShiftY = -(scrollPx * 0.22f) % stepPx
+                    val baseDotAlpha = (if (isDark) 0.06f else 0.07f) * (1f - 0.35f * scrollProgress)
+                    withTransform({ translate(top = parallaxShiftY) }) {
+                        cachedRows.forEach { (fade, points) ->
+                            val alpha = baseDotAlpha * fade
+                            if (alpha > 0.004f) {
+                                drawPoints(
+                                    points = points,
+                                    pointMode = PointMode.Points,
+                                    color = dotTint.copy(alpha = alpha),
+                                    strokeWidth = dotDiameterPx,
+                                    cap = StrokeCap.Round
+                                )
+                            }
+                        }
+                    }
+                }
             }
-            y += stepPx
-        }
-    }
+    )
 }
 
 @Composable
@@ -321,14 +359,16 @@ fun NavBarBackButton(
                 onClick()
             }
             .semantics { contentDescription = label }
-            .padding(horizontal = Space.xs),
+            .padding(end = Space.s),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
             AppleSymbols.ChevronLeft,
             contentDescription = null,
             tint = colors.accent.copy(alpha = if (pressed) 0.55f else 1f),
-            modifier = Modifier.size(20.dp)
+            modifier = Modifier
+                .size(20.dp)
+                .graphicsLayer { translationX = (-3).dp.toPx() }
         )
         Spacer(Modifier.width(2.dp))
         Text(

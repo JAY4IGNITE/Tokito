@@ -2,9 +2,11 @@ package com.teamtokito.tokito.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -13,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CloudDownload
@@ -93,6 +96,54 @@ fun ModelSetupScreen(
         title = "Air-Gapped Sentry",
         subtitle = {
             LargeTitleSubtitle("Arm Tokito with on-device intelligence. Both models run entirely in your phone's memory — zero cloud, zero eavesdropping.")
+        },
+        bottomBar = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(colors.glassFallback.copy(alpha = 0.94f))
+            ) {
+                HorizontalDivider(thickness = 0.5.dp, color = colors.separator)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(horizontal = Space.gutter)
+                        .padding(top = Space.m, bottom = Space.s),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    if (isBundleInstalled) {
+                        PrimaryButton(
+                            text = "Continue to Dashboard",
+                            onClick = onFinished
+                        )
+                    } else if (isDownloading) {
+                        SecondaryButton(
+                            text = "Cancel Download",
+                            fill = true,
+                            onClick = { ModelDownloadManager.cancelDownload() }
+                        )
+                    } else {
+                        PrimaryButton(
+                            text = "Download & Arm Sentry (~39 MB)",
+                            onClick = {
+                                ModelDownloadManager.downloadBundle(
+                                    context = context,
+                                    onAllCompleted = {
+                                        refreshInstalled()
+                                        onFinished()
+                                    }
+                                )
+                            }
+                        )
+                        Spacer(modifier = Modifier.height(Space.xs))
+                        LinkButton(
+                            text = "Skip for Now (Use Rule-Based)",
+                            onClick = onFinished
+                        )
+                    }
+                }
+            }
         }
     ) {
         insetSection(
@@ -187,48 +238,6 @@ fun ModelSetupScreen(
                 }
             }
         }
-
-        // Actions
-        item(key = "actions") {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .padding(horizontal = Space.gutter)
-                    .padding(top = Space.xl, bottom = Space.l),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                if (isBundleInstalled) {
-                    PrimaryButton(
-                        text = "Continue to Dashboard",
-                        onClick = onFinished
-                    )
-                } else if (isDownloading) {
-                    SecondaryButton(
-                        text = "Cancel Download",
-                        onClick = { ModelDownloadManager.cancelDownload() }
-                    )
-                } else {
-                    PrimaryButton(
-                        text = "Download & Arm Sentry (~39 MB)",
-                        onClick = {
-                            ModelDownloadManager.downloadBundle(
-                                context = context,
-                                onAllCompleted = {
-                                    refreshInstalled()
-                                    onFinished()
-                                }
-                            )
-                        }
-                    )
-                    Spacer(modifier = Modifier.height(Space.xs))
-                    LinkButton(
-                        text = "Skip for Now (Use Rule-Based)",
-                        onClick = onFinished
-                    )
-                }
-            }
-        }
     }
 }
 
@@ -246,26 +255,31 @@ private fun ModelSetupRow(
         subtitle = description,
         icon = icon,
         trailing = {
-            if (isInstalled) {
-                Icon(
-                    imageVector = Icons.Rounded.CheckCircle,
-                    contentDescription = "Installed",
-                    tint = colors.accent,
-                    modifier = Modifier.size(20.dp)
-                )
-            } else if (isDownloading) {
-                Icon(
-                    imageVector = Icons.Rounded.CloudDownload,
-                    contentDescription = "Downloading",
-                    tint = colors.accent,
-                    modifier = Modifier.size(20.dp)
-                )
-            } else {
-                Text(
-                    text = "Ready",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = colors.accent
-                )
+            Box(
+                modifier = Modifier.defaultMinSize(minWidth = 48.dp),
+                contentAlignment = Alignment.CenterEnd
+            ) {
+                if (isInstalled) {
+                    Icon(
+                        imageVector = Icons.Rounded.CheckCircle,
+                        contentDescription = "Installed",
+                        tint = colors.accent,
+                        modifier = Modifier.size(20.dp)
+                    )
+                } else if (isDownloading) {
+                    Icon(
+                        imageVector = Icons.Rounded.CloudDownload,
+                        contentDescription = "Downloading",
+                        tint = colors.accent,
+                        modifier = Modifier.size(20.dp)
+                    )
+                } else {
+                    Text(
+                        text = "Ready",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.accent
+                    )
+                }
             }
         }
     )

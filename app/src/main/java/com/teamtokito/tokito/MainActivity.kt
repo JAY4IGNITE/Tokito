@@ -18,11 +18,11 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
@@ -35,6 +35,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -46,6 +47,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.IntOffset
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -69,6 +71,7 @@ import com.teamtokito.tokito.ui.TokitoTabBar
 import com.teamtokito.tokito.ui.Tab
 import com.teamtokito.tokito.ui.TabBarHeight
 import com.teamtokito.tokito.ui.components.GlassEnvironment
+import com.teamtokito.tokito.ui.components.glassBackdrop
 import com.teamtokito.tokito.ui.components.LocalBottomChrome
 import com.teamtokito.tokito.ui.components.LocalGlass
 import com.teamtokito.tokito.ui.components.LocalTabBarScrollConnection
@@ -177,86 +180,91 @@ class MainActivity : FragmentActivity() {
                 val actionExecutor = remember { ActionExecutor(context, app.database) }
                 val dispatcher = remember { AssistantIntentDispatcher(context, appLauncher, tts, actionExecutor) }
 
-                // ----- Voice state
+                // ----- Voice state (isolated in a Stable holder so 60Hz RMS/transcript ticks never recompose NavHost tabs)
                 val latestEvents = remember { mutableStateOf<List<com.teamtokito.tokito.db.CapturedEvent>>(emptyList()) }
                 val latestMemories = remember { mutableStateOf<List<Memory>>(emptyList()) }
-                // Bumped on every new voice session and on dismiss; a query that finishes for an
-                // older generation is dropped. The job itself is cancelled too.
+                val voiceUi = remember { VoiceUiHolder() }
                 var queryGen by remember { mutableIntStateOf(0) }
                 var queryJob by remember { mutableStateOf<Job?>(null) }
-                var voiceState by remember { mutableStateOf(VoiceAssistantState.IDLE) }
-                var transcript by remember { mutableStateOf("") }
-                var rmsLevel by remember { mutableFloatStateOf(0f) }
-                var voiceResponse by remember { mutableStateOf<AssistantResponse?>(null) }
 
-                // Live Camera Vision state
-                var isCameraActive by remember { mutableStateOf(false) }
+                // Live Camera Vision frame handles
                 var cameraFrameProvider by remember { mutableStateOf<(() -> Bitmap?)?>(null) }
                 var activeTurnFrame by remember { mutableStateOf<Bitmap?>(null) }
+
+                fun runVoiceQuery(finalQuery: String) {
+                    sttManager?.stopListening()
+                    voiceUi.transcript = finalQuery
+                    voiceUi.voiceState = VoiceAssistantState.THINKING
+                    val gen = ++queryGen
+                    queryJob?.cancel()
+
+                    val frameToProcess = activeTurnFrame ?: if (voiceUi.isCameraActive) cameraFrameProvider?.invoke() else null
+                    activeTurnFrame = null
+
+                    queryJob = scope.launch {
+                        val response = try {
+                            dispatcher.processQuery(
+                                query = finalQuery,
+                                events = latestEvents.value,
+                                memories = latestMemories.value,
+                                shouldSpeak = true,
+                                capturedFrame = frameToProcess
+                            )
+                        } catch (t: kotlinx.coroutines.CancellationException) {
+                            throw t
+                        } catch (t: Throwable) {
+                            Log.e("TokitoMain", "processQuery failed: ${t.message}", t)
+                            AssistantResponse(
+                                message = "Something went wrong while doing that. Please try again.",
+                                actionSuccess = false,
+                                actionLabel = "Error"
+                            )
+                        } finally {
+                            frameToProcess?.recycle()
+                        }
+                        if (gen != queryGen) {
+                            tts.stop()
+                            return@launch
+                        }
+                        voiceUi.voiceResponse = response
+                        voiceUi.voiceState = if (tts.isSpeaking) VoiceAssistantState.SPEAKING else VoiceAssistantState.RESULT
+                    }
+                }
 
                 val stt = remember {
                     SpeechToTextManager(
                         context = context,
                         onPartialResult = { partial ->
-                            transcript = partial
-                            if (isCameraActive && activeTurnFrame == null && partial.isNotBlank()) {
+                            voiceUi.transcript = partial
+                            if (voiceUi.isCameraActive && activeTurnFrame == null && partial.isNotBlank()) {
                                 activeTurnFrame = cameraFrameProvider?.invoke()
                             }
                         },
-                        onFinalResult = { finalQuery ->
-                            transcript = finalQuery
-                            voiceState = VoiceAssistantState.THINKING
-                            val gen = ++queryGen
-                            queryJob?.cancel()
-
-                            val frameToProcess = activeTurnFrame ?: if (isCameraActive) cameraFrameProvider?.invoke() else null
-                            activeTurnFrame = null
-
-                            queryJob = scope.launch {
-                                val response = try {
-                                    dispatcher.processQuery(
-                                        query = finalQuery,
-                                        events = latestEvents.value,
-                                        memories = latestMemories.value,
-                                        shouldSpeak = true,
-                                        capturedFrame = frameToProcess
-                                    )
-                                } catch (t: kotlinx.coroutines.CancellationException) {
-                                    throw t
-                                } catch (t: Throwable) {
-                                    Log.e("TokitoMain", "processQuery failed: ${t.message}", t)
-                                    AssistantResponse(
-                                        message = "Something went wrong while doing that. Please try again.",
-                                        actionSuccess = false,
-                                        actionLabel = "Error"
-                                    )
-                                } finally {
-                                    frameToProcess?.recycle()
-                                }
-                                if (gen != queryGen) {
-                                    tts.stop()
-                                    return@launch
-                                }
-                                voiceResponse = response
-                                voiceState = if (tts.isSpeaking) VoiceAssistantState.SPEAKING else VoiceAssistantState.RESULT
-                            }
-                        },
-                        onRmsLevel = { rms -> rmsLevel = rms },
+                        onFinalResult = { finalQuery -> runVoiceQuery(finalQuery) },
+                        onRmsLevel = { rms -> voiceUi.rmsLevel = rms },
                         onErrorMessage = { errMsg ->
                             Log.w("TokitoMain", "STT Error: $errMsg")
                             // Errors can arrive after end-of-speech (e.g. NO_MATCH), when we are
                             // already THINKING; a real result never follows those.
-                            if (voiceState == VoiceAssistantState.LISTENING || voiceState == VoiceAssistantState.THINKING) {
-                                voiceState = VoiceAssistantState.RESULT
-                                voiceResponse = AssistantResponse(message = errMsg, spokenText = errMsg, actionSuccess = false)
+                            if (voiceUi.voiceState == VoiceAssistantState.LISTENING || voiceUi.voiceState == VoiceAssistantState.THINKING) {
+                                voiceUi.voiceState = VoiceAssistantState.RESULT
+                                voiceUi.voiceResponse = AssistantResponse(message = errMsg, spokenText = errMsg, actionSuccess = false)
                             }
                         },
                         onStateChange = { state ->
                             when (state) {
                                 SpeechToTextManager.SpeechState.READY,
-                                SpeechToTextManager.SpeechState.LISTENING -> voiceState = VoiceAssistantState.LISTENING
+                                SpeechToTextManager.SpeechState.LISTENING -> voiceUi.voiceState = VoiceAssistantState.LISTENING
                                 SpeechToTextManager.SpeechState.PROCESSING -> {
-                                    if (voiceState == VoiceAssistantState.LISTENING) voiceState = VoiceAssistantState.THINKING
+                                    if (voiceUi.voiceState == VoiceAssistantState.LISTENING) voiceUi.voiceState = VoiceAssistantState.THINKING
+                                }
+                                SpeechToTextManager.SpeechState.IDLE -> {
+                                    if (voiceUi.voiceState == VoiceAssistantState.LISTENING ||
+                                        (voiceUi.voiceState == VoiceAssistantState.THINKING && voiceUi.transcript.isBlank())
+                                    ) {
+                                        voiceUi.rmsLevel = 0f
+                                        voiceUi.voiceState = VoiceAssistantState.RESULT
+                                    }
                                 }
                                 else -> {}
                             }
@@ -266,16 +274,19 @@ class MainActivity : FragmentActivity() {
                 SideEffect { sttManager = stt }
                 DisposableEffect(tts) {
                     tts.onSpeechFinished = {
-                        if (voiceState == VoiceAssistantState.SPEAKING) voiceState = VoiceAssistantState.RESULT
+                        if (voiceUi.voiceState == VoiceAssistantState.SPEAKING) voiceUi.voiceState = VoiceAssistantState.RESULT
                     }
                     onDispose { tts.onSpeechFinished = null }
                 }
 
+                var lastListenStartMs by remember { mutableStateOf(0L) }
+
                 fun beginListening() {
-                    transcript = ""
-                    voiceResponse = null
-                    rmsLevel = 0f
-                    voiceState = VoiceAssistantState.LISTENING
+                    lastListenStartMs = android.os.SystemClock.uptimeMillis()
+                    voiceUi.transcript = ""
+                    voiceUi.voiceResponse = null
+                    voiceUi.rmsLevel = 0f
+                    voiceUi.voiceState = VoiceAssistantState.LISTENING
                     stt.startListening()
                 }
 
@@ -283,8 +294,8 @@ class MainActivity : FragmentActivity() {
                     if (granted) {
                         beginListening()
                     } else {
-                        voiceState = VoiceAssistantState.RESULT
-                        voiceResponse = AssistantResponse(
+                        voiceUi.voiceState = VoiceAssistantState.RESULT
+                        voiceUi.voiceResponse = AssistantResponse(
                             message = "Tokito needs the microphone to hear you.",
                             spokenText = "Tokito needs the microphone to hear you.",
                             actionSuccess = false
@@ -294,29 +305,37 @@ class MainActivity : FragmentActivity() {
 
                 val cameraPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
                     if (granted) {
-                        isCameraActive = true
+                        voiceUi.isCameraActive = true
                     } else {
-                        isCameraActive = false
+                        voiceUi.isCameraActive = false
                         Toast.makeText(context, "Camera permission needed for live visual intelligence", Toast.LENGTH_SHORT).show()
                     }
                 }
 
                 fun toggleCamera() {
-                    if (!isCameraActive) {
+                    if (!voiceUi.isCameraActive) {
                         val hasPerm = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
                         if (hasPerm) {
-                            isCameraActive = true
+                            voiceUi.isCameraActive = true
                         } else {
                             cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
                         }
                     } else {
-                        isCameraActive = false
+                        voiceUi.isCameraActive = false
                         activeTurnFrame?.recycle()
                         activeTurnFrame = null
                     }
                 }
 
                 fun startVoiceInput() {
+                    if (voiceUi.voiceState == VoiceAssistantState.LISTENING) {
+                        // Debounce accidental double-tap within 400ms; otherwise toggle active mic cleanly to paused.
+                        if (android.os.SystemClock.uptimeMillis() - lastListenStartMs < 400L) return
+                        stt.stopListening()
+                        voiceUi.rmsLevel = 0f
+                        voiceUi.voiceState = VoiceAssistantState.RESULT
+                        return
+                    }
                     queryGen++
                     queryJob?.cancel()
                     tts.stop()
@@ -330,7 +349,7 @@ class MainActivity : FragmentActivity() {
                     queryJob = null
                     stt.stopListening()
                     tts.stop()
-                    voiceState = VoiceAssistantState.IDLE
+                    voiceUi.voiceState = VoiceAssistantState.IDLE
                     activeTurnFrame?.recycle()
                     activeTurnFrame = null
                 }
@@ -405,12 +424,15 @@ class MainActivity : FragmentActivity() {
                     }
                 }
 
-                val menuActions = AppMenuActions(
-                    onPersonalDetails = { navController.navigate(Routes.PROFILE) { launchSingleTop = true } },
-                    onBackup = { navController.navigate(Routes.BACKUP) { launchSingleTop = true } },
-                    onAppearance = { navController.navigate(Routes.APPEARANCE) { launchSingleTop = true } },
-                    onSettings = { navController.navigate(Routes.SETTINGS) { launchSingleTop = true } }
-                )
+                val menuActions = remember(navController, profileName) {
+                    AppMenuActions(
+                        profileName = profileName,
+                        onPersonalDetails = { navController.navigate(Routes.PROFILE) { launchSingleTop = true } },
+                        onBackup = { navController.navigate(Routes.BACKUP) { launchSingleTop = true } },
+                        onAppearance = { navController.navigate(Routes.APPEARANCE) { launchSingleTop = true } },
+                        onSettings = { navController.navigate(Routes.SETTINGS) { launchSingleTop = true } }
+                    )
+                }
 
                 val libraryActions = remember {
                     LibraryActions(
@@ -454,11 +476,11 @@ class MainActivity : FragmentActivity() {
                     )
                 }
 
-                // ----- Glass: one backdrop + haze for the whole window.
+                // ----- Glass: permanent window backdrop + haze for the floating tab bar.
                 val hazeState = rememberHazeState()
                 val layerBackdrop = rememberLayerBackdrop()
                 val glass = remember(hazeState, layerBackdrop) { GlassEnvironment(hazeState, layerBackdrop) }
-                glass.suspended = voiceState != VoiceAssistantState.IDLE
+                glass.suspended = voiceUi.voiceState != VoiceAssistantState.IDLE
 
                 val tabScrollConnection = rememberFloatingTabBarScrollConnection(
                     inlineBehavior = if (themeConfig.glass.floatingNavBar && themeConfig.glass.collapseNavBarOnScroll) {
@@ -488,7 +510,8 @@ class MainActivity : FragmentActivity() {
                                 modelsOnboarded = true
                             })
                         } else {
-                            TokitoNavHost(navController = navController) {
+                            Box(modifier = Modifier.fillMaxSize().glassBackdrop()) {
+                                TokitoNavHost(navController = navController) {
                                 composable(Routes.TODAY) {
                                     TodayScreen(
                                         events = events,
@@ -500,11 +523,12 @@ class MainActivity : FragmentActivity() {
                                         onOpenSettings = { navController.navigate(Routes.SETTINGS) { launchSingleTop = true } }
                                     )
                                 }
-                                composable(Routes.HISTORY) {
+                                composable(Routes.HISTORY) { entry ->
                                     HistoryScreen(
                                         history = history,
                                         loading = historyOrNull == null,
-                                        onBack = { navController.popBackStack() }
+                                        onClearHistory = clearActions.did,
+                                        onBack = { navController.safePopFrom(entry) }
                                     )
                                 }
                                 composable(Routes.ASK) {
@@ -531,24 +555,24 @@ class MainActivity : FragmentActivity() {
                                         loading = notificationsOrNull == null || memoriesOrNull == null
                                     )
                                 }
-                                composable(Routes.FOUND) {
+                                composable(Routes.FOUND) { entry ->
                                     FoundScreen(
                                         notifications = notifications,
                                         actions = libraryActions,
                                         loading = notificationsOrNull == null,
-                                        onBack = { navController.popBackStack() }
+                                        onBack = { navController.safePopFrom(entry) }
                                     )
                                 }
-                                composable(Routes.KNOWS) {
+                                composable(Routes.KNOWS) { entry ->
                                     KnowsScreen(
                                         memories = memories,
                                         categories = memoryCategories,
                                         actions = libraryActions,
                                         loading = memoriesOrNull == null,
-                                        onBack = { navController.popBackStack() }
+                                        onBack = { navController.safePopFrom(entry) }
                                     )
                                 }
-                                composable(Routes.SETTINGS) {
+                                composable(Routes.SETTINGS) { entry ->
                                     SettingsScreen(
                                         profileName = profileName,
                                         counts = StoredCounts(
@@ -566,35 +590,36 @@ class MainActivity : FragmentActivity() {
                                         onOpenAppearance = { navController.navigate(Routes.APPEARANCE) { launchSingleTop = true } },
                                         onOpenModels = { navController.navigate(Routes.MODELS) { launchSingleTop = true } },
                                         onOpenSentrySetup = { navController.navigate(Routes.SETUP_MODELS) { launchSingleTop = true } },
-                                        onBack = { navController.popBackStack() }
+                                        onBack = { navController.safePopFrom(entry) }
                                     )
                                 }
-                                composable(Routes.APPEARANCE) {
-                                    AppearanceScreen(onBack = { navController.popBackStack() })
+                                composable(Routes.APPEARANCE) { entry ->
+                                    AppearanceScreen(onBack = { navController.safePopFrom(entry) })
                                 }
-                                composable(Routes.PROFILE) {
+                                composable(Routes.PROFILE) { entry ->
                                     ProfileScreen(
                                         onOpenDocument = { id -> navController.navigate(Routes.document(id)) },
-                                        onBack = { navController.popBackStack() }
+                                        onBack = { navController.safePopFrom(entry) }
                                     )
                                 }
                                 composable(Routes.DOCUMENT) { entry ->
                                     val id = entry.arguments?.getString("id")?.toLongOrNull() ?: -1L
                                     DocumentViewerScreen(
                                         documentId = id,
-                                        onDeleted = { navController.popBackStack() },
-                                        onBack = { navController.popBackStack() }
+                                        onDeleted = { navController.safePopFrom(entry) },
+                                        onBack = { navController.safePopFrom(entry) }
                                     )
                                 }
-                                composable(Routes.BACKUP) {
-                                    BackupScreen(onBack = { navController.popBackStack() })
+                                composable(Routes.BACKUP) { entry ->
+                                    BackupScreen(onBack = { navController.safePopFrom(entry) })
                                 }
-                                composable(Routes.MODELS) {
-                                    ModelManagerScreen(onBack = { navController.popBackStack() })
+                                composable(Routes.MODELS) { entry ->
+                                    ModelManagerScreen(onBack = { navController.safePopFrom(entry) })
                                 }
-                                composable(Routes.SETUP_MODELS) {
-                                    ModelSetupScreen(onFinished = { navController.popBackStack() })
+                                composable(Routes.SETUP_MODELS) { entry ->
+                                    ModelSetupScreen(onFinished = { navController.safePopFrom(entry) })
                                 }
+                            }
                             }
 
                             val backStack by navController.currentBackStackEntryAsState()
@@ -619,24 +644,20 @@ class MainActivity : FragmentActivity() {
                             )
                         }
 
-                        VoiceOverlay(
-                            state = voiceState,
-                            transcript = transcript,
-                            rmsLevel = rmsLevel,
-                            assistantResponse = voiceResponse,
+                        VoiceOverlayHost(
+                            voiceUi = voiceUi,
                             onMicClick = { startVoiceInput() },
                             onDismiss = {
                                 cancelVoice()
-                                isCameraActive = false
+                                voiceUi.isCameraActive = false
                             },
                             onStopSpeech = {
                                 tts.stop()
-                                voiceState = VoiceAssistantState.RESULT
+                                voiceUi.voiceState = VoiceAssistantState.RESULT
                             },
-                            isCameraActive = isCameraActive,
                             onToggleCamera = { toggleCamera() },
                             onFrameProviderReady = { provider -> cameraFrameProvider = provider },
-                            lastWordAt = { tts.lastWordAt }
+                            onQuickQuery = { q -> runVoiceQuery(q) }
                         )
 
                         if (locked && !showSplash) {
@@ -656,7 +677,7 @@ class MainActivity : FragmentActivity() {
                 DisposableEffect(lifecycleOwner) {
                     val observer = LifecycleEventObserver { _, event ->
                         if (event == Lifecycle.Event.ON_STOP) {
-                            if (voiceState == VoiceAssistantState.LISTENING) cancelVoice()
+                            if (voiceUi.voiceState == VoiceAssistantState.LISTENING) cancelVoice()
                             AppLock.onAppBackgrounded()
                             com.teamtokito.tokito.documents.IdentityStore.invalidate()
                         }
@@ -709,15 +730,55 @@ private fun NavHostController.selectTab(tab: Tab, currentRoute: String?) {
     }
 }
 
+private fun NavHostController.safePopFrom(entry: NavBackStackEntry) {
+    if (currentBackStackEntry?.id == entry.id) {
+        popBackStack()
+    }
+}
+
 private fun isRoot(entry: NavBackStackEntry) = entry.destination.route in Routes.roots
 
 /**
- * Transitions follow "enter and exit along the same path":
- *  - between tabs, a quick cross-fade: tabs are peers, so there is no direction to imply;
- *  - a pushed screen slides in from the right edge while the one beneath shifts a quarter left,
- *    and going back retraces exactly that path (the system back gesture drives it predictively).
- * Under reduced motion every change is a plain cross-fade.
+ * Transitions follow "enter and exit along the same path" across both button taps and system back:
+ *  - between tabs, a soft directional glide + cross-fade;
+ *  - a pushed screen slides in cleanly from the right edge while the one beneath shifts a quarter left,
+ *    and both popExit and predictivePopExit retrace that exact horizontal slide (never DefaultNavTransitions'
+ *    scaleOut minimize). Under reduced motion every change is a plain cross-fade.
  */
+@Stable
+private class VoiceUiHolder {
+    var voiceState by mutableStateOf(VoiceAssistantState.IDLE)
+    var transcript by mutableStateOf("")
+    var rmsLevel by mutableFloatStateOf(0f)
+    var voiceResponse by mutableStateOf<AssistantResponse?>(null)
+    var isCameraActive by mutableStateOf(false)
+}
+
+@Composable
+private fun VoiceOverlayHost(
+    voiceUi: VoiceUiHolder,
+    onMicClick: () -> Unit,
+    onDismiss: () -> Unit,
+    onStopSpeech: () -> Unit,
+    onToggleCamera: () -> Unit,
+    onFrameProviderReady: (() -> Bitmap?) -> Unit,
+    onQuickQuery: (String) -> Unit
+) {
+    VoiceOverlay(
+        state = voiceUi.voiceState,
+        transcript = voiceUi.transcript,
+        rmsLevel = voiceUi.rmsLevel,
+        assistantResponse = voiceUi.voiceResponse,
+        onMicClick = onMicClick,
+        onDismiss = onDismiss,
+        onStopSpeech = onStopSpeech,
+        isCameraActive = voiceUi.isCameraActive,
+        onToggleCamera = onToggleCamera,
+        onFrameProviderReady = onFrameProviderReady,
+        onQuickQuery = onQuickQuery
+    )
+}
+
 @Composable
 private fun TokitoNavHost(
     navController: NavHostController,
@@ -725,52 +786,73 @@ private fun TokitoNavHost(
 ) {
     val reduce = rememberReducedMotion()
     val tabOrder = remember { listOf(Routes.TODAY, Routes.ASK, Routes.LIBRARY) }
-    val tabSpec = tween<androidx.compose.ui.unit.IntOffset>(280, easing = FastOutSlowInEasing)
+    val slideEasing = remember { CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
+    val tabSlideSpec = remember(slideEasing) { tween<IntOffset>(240, easing = slideEasing) }
+    val screenSlideSpec = remember(slideEasing) { tween<IntOffset>(290, easing = slideEasing) }
+    val tabFadeInSpec = remember { tween<Float>(200, easing = FastOutSlowInEasing) }
+    val tabFadeOutSpec = remember { tween<Float>(160, easing = FastOutSlowInEasing) }
+
     val enter: AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition = {
         val fromIdx = tabOrder.indexOf(initialState.destination.route)
         val toIdx = tabOrder.indexOf(targetState.destination.route)
         when {
-            reduce -> fadeIn(Motion.fade(140))
+            reduce -> fadeIn(Motion.fade(130))
             fromIdx >= 0 && toIdx >= 0 -> {
                 val dir = if (toIdx >= fromIdx) 1 else -1
-                slideInHorizontally(tabSpec) { dir * it / 12 } + fadeIn(tween(220, easing = FastOutSlowInEasing))
+                slideInHorizontally(tabSlideSpec) { dir * it / 10 } + fadeIn(tabFadeInSpec)
             }
-            isRoot(targetState) -> fadeIn(tween(220, easing = FastOutSlowInEasing)) + scaleIn(Motion.standard(), initialScale = 0.985f)
-            else -> slideInHorizontally(Motion.standard()) { it }
+            isRoot(targetState) -> fadeIn(tabFadeInSpec)
+            else -> slideInHorizontally(screenSlideSpec) { it } + fadeIn(tween(180, easing = FastOutSlowInEasing), initialAlpha = 0.92f)
         }
     }
     val exit: AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition = {
         val fromIdx = tabOrder.indexOf(initialState.destination.route)
         val toIdx = tabOrder.indexOf(targetState.destination.route)
         when {
-            reduce -> fadeOut(Motion.fade(110))
+            reduce -> fadeOut(Motion.fade(100))
             fromIdx >= 0 && toIdx >= 0 -> {
                 val dir = if (toIdx >= fromIdx) -1 else 1
-                slideOutHorizontally(tabSpec) { dir * it / 12 } + fadeOut(tween(180, easing = FastOutSlowInEasing))
+                slideOutHorizontally(tabSlideSpec) { dir * it / 10 } + fadeOut(tabFadeOutSpec)
             }
-            isRoot(targetState) -> fadeOut(tween(150))
-            else -> slideOutHorizontally(Motion.standard()) { -it / 4 } + fadeOut(Motion.fade(260, easing = FastOutSlowInEasing), 0.65f)
+            isRoot(targetState) -> fadeOut(tabFadeOutSpec)
+            else -> slideOutHorizontally(screenSlideSpec) { -it / 4 } + fadeOut(tween(260, easing = FastOutSlowInEasing), targetAlpha = 0.72f)
         }
     }
     val popEnter: AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition = {
+        val fromIdx = tabOrder.indexOf(initialState.destination.route)
+        val toIdx = tabOrder.indexOf(targetState.destination.route)
         when {
-            reduce || (isRoot(initialState) && isRoot(targetState)) -> fadeIn(Motion.fade(160))
-            else -> slideInHorizontally(Motion.standard()) { -it / 4 } + fadeIn(Motion.fade(260, easing = FastOutSlowInEasing), 0.65f)
+            reduce -> fadeIn(Motion.fade(130))
+            fromIdx >= 0 && toIdx >= 0 -> {
+                val dir = if (toIdx >= fromIdx) 1 else -1
+                slideInHorizontally(tabSlideSpec) { dir * it / 10 } + fadeIn(tabFadeInSpec)
+            }
+            else -> slideInHorizontally(screenSlideSpec) { -it / 4 } + fadeIn(tween(260, easing = FastOutSlowInEasing), initialAlpha = 0.72f)
         }
     }
     val popExit: AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition = {
+        val fromIdx = tabOrder.indexOf(initialState.destination.route)
+        val toIdx = tabOrder.indexOf(targetState.destination.route)
         when {
-            reduce || (isRoot(initialState) && isRoot(targetState)) -> fadeOut(Motion.fade(120))
-            else -> slideOutHorizontally(Motion.standard()) { it }
+            reduce -> fadeOut(Motion.fade(100))
+            fromIdx >= 0 && toIdx >= 0 -> {
+                val dir = if (toIdx >= fromIdx) -1 else 1
+                slideOutHorizontally(tabSlideSpec) { dir * it / 10 } + fadeOut(tabFadeOutSpec)
+            }
+            else -> slideOutHorizontally(screenSlideSpec) { it } + fadeOut(tween(250, delayMillis = 40, easing = FastOutSlowInEasing), targetAlpha = 0.94f)
         }
     }
     NavHost(
         navController = navController,
         startDestination = Routes.TODAY,
+        modifier = Modifier.fillMaxSize(),
         enterTransition = enter,
         exitTransition = exit,
         popEnterTransition = popEnter,
         popExitTransition = popExit,
+        predictivePopEnterTransition = { popEnter() },
+        predictivePopExitTransition = { popExit() },
+        sizeTransform = { null },
         builder = builder
     )
 }

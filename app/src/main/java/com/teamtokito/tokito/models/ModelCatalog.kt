@@ -56,6 +56,23 @@ object ModelCatalog {
     private const val KEY_ACTIVE = "active_model_id"
     private const val LEGACY_PATH = "/data/local/tmp/gemma.bin"
 
+    private val installedCache = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
+    @Volatile private var cachedActiveModelId: String? = null
+    @Volatile private var cachedModelDir: File? = null
+
+    fun invalidateCache() {
+        installedCache.clear()
+        cachedActiveModelId = null
+    }
+
+    fun warmCache(context: Context) {
+        val dir = getModelDir(context)
+        models.forEach { m ->
+            installedCache[m.id] = computeInstalled(context, dir, m.id)
+        }
+        getActiveModelId(context)
+    }
+
     val models: List<ModelItem> = listOf(
         ModelItem(
             id = ID_WHISTLE_STT,
@@ -243,7 +260,7 @@ object ModelCatalog {
         SENTRY_BUNDLE_IDS.all { isInstalled(context, it) }
 
     fun getModelDir(context: Context): File =
-        File(context.filesDir, "models").apply { mkdirs() }
+        cachedModelDir ?: File((context.applicationContext ?: context).filesDir, "models").apply { mkdirs() }.also { cachedModelDir = it }
 
     fun resolveModelFile(dir: File, id: String): File {
         val model = getModelById(id)
@@ -262,9 +279,8 @@ object ModelCatalog {
         return localFile.exists() && localFile.length() >= minThreshold
     }
 
-    fun isInstalled(context: Context, id: String): Boolean {
-        if (isInstalledInDir(getModelDir(context), id)) return true
-        // Legacy fallback: check if gemma was pushed via adb
+    private fun computeInstalled(context: Context, dir: File, id: String): Boolean {
+        if (isInstalledInDir(dir, id)) return true
         if (id == ID_GEMMA_1_1 || id == ID_GEMMA_2B) {
             val legacy = File(LEGACY_PATH)
             if (legacy.exists() && legacy.length() > 50_000_000L) return true
@@ -272,24 +288,33 @@ object ModelCatalog {
         return false
     }
 
+    fun isInstalled(context: Context, id: String): Boolean {
+        if (id == ID_RULE_BASED || id == ID_LAYA) return true
+        return installedCache.getOrPut(id) {
+            computeInstalled(context, getModelDir(context), id)
+        }
+    }
+
     fun isLlmModel(model: ModelItem): Boolean =
         !model.isRuleBased && model.id != ID_MIRAGE_VLM && model.id != ID_WHISTLE_STT
 
     fun getActiveModelId(context: Context): String {
+        cachedActiveModelId?.let { cached ->
+            if (cached == ID_RULE_BASED || isInstalled(context, cached)) return cached
+        }
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val saved = prefs.getString(KEY_ACTIVE, null)
-        if (!saved.isNullOrBlank() && isInstalled(context, saved)) {
-            return saved
+        val resolved = when {
+            !saved.isNullOrBlank() && isInstalled(context, saved) -> saved
+            else -> models.firstOrNull { isLlmModel(it) && isInstalled(context, it.id) }?.id ?: ID_RULE_BASED
         }
-        for (m in models) {
-            if (isLlmModel(m) && isInstalled(context, m.id)) {
-                return m.id
-            }
-        }
-        return ID_RULE_BASED
+        cachedActiveModelId = resolved
+        return resolved
     }
 
     fun setActiveModelId(context: Context, id: String) {
+        cachedActiveModelId = id
+        installedCache.remove(id)
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit()
             .putString(KEY_ACTIVE, id)

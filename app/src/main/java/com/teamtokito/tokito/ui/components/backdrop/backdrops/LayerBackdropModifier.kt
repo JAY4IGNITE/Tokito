@@ -59,6 +59,8 @@ private class LayerBackdropElement(val backdrop: LayerBackdrop) :
 private class LayerBackdropNode(var backdrop: LayerBackdrop) :
   DrawModifierNode, GlobalPositionAwareModifierNode, Modifier.Node() {
 
+  private var attachedCoordinates: LayoutCoordinates? = null
+
   override fun ContentDrawScope.draw() {
     drawContent()
     recordLayer(this@LayerBackdropNode, backdrop.graphicsLayer) { backdrop.onDraw(this@draw) }
@@ -66,11 +68,16 @@ private class LayerBackdropNode(var backdrop: LayerBackdrop) :
 
   override fun onGloballyPositioned(coordinates: LayoutCoordinates) {
     if (coordinates.isAttached) {
+      attachedCoordinates = coordinates
       backdrop.layerCoordinates = coordinates
     }
   }
 
   override fun onDetach() {
-    backdrop.layerCoordinates = null
+    // Only clear if another node (such as an incoming navigation destination) hasn't taken over.
+    if (backdrop.layerCoordinates === attachedCoordinates) {
+      backdrop.layerCoordinates = null
+    }
+    attachedCoordinates = null
   }
 }
