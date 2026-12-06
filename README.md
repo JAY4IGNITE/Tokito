@@ -1,8 +1,8 @@
-# Tokito
+# Tokito (`v1.1.0`)
 
 **On-Device AI Assistant & Security Sentry for Android**
 
-Tokito captures notifications, extracts commitments, protects links and messages, and stores identity documents in a hardware-backed encrypted vault—running inference locally on Android (API 26+) with optional zero-knowledge cloud backups.
+Tokito captures notifications, extracts commitments, protects links and messages, and stores identity documents in a hardware-backed encrypted vault—running inference locally on Android (API 26+) with a Deep Sapphire Liquid Glass UI, Gemini-inspired Voice Assistant overlay, and optional zero-knowledge cloud backups.
 
 ---
 
@@ -14,7 +14,8 @@ Tokito captures notifications, extracts commitments, protects links and messages
   - `ThreatVectorClassifier` (`Model2VecEmbedder`) flags known scam patterns (digital arrest, electricity disconnection, job fraud, malicious APK updates).
   - `LinkScanner`, `SafeBrowsingClient`, and `LinkGuardActivity` inspect tapped URLs and `upi://` links before forwarding to a browser.
 - **Hardware-Sealed Identity Vault & Autofill**: Scans ID documents with ML Kit OCR and `IdParser` (including Verhoeff checksum validation for Aadhaar), seals them with Google Tink (`AES256_GCM` + Android Keystore) in `Vault`, and gates `TokitoAutofillService` behind `BiometricPrompt` (`AppLock`).
-- **Assistant, Voice & Camera Vision**: `AssistantIntentDispatcher`, `ActionExecutor`, `SpeechToTextManager`, `TtsEngine`, and `VisualContextExtractor` handle local queries, reminders, app launches, and camera OCR questions.
+- **Assistant, Voice & Camera Vision**: `AssistantIntentDispatcher`, `ActionExecutor`, `SpeechToTextManager` (single-tap listening sessions), `TtsEngine`, `VisualContextExtractor`, `AskScreen` (`Instant Mode` local chat), and `VoiceOverlay` (floating pill dock + ambient 3-layer sapphire perimeter waves) handle local queries, reminders, app launches, and camera OCR questions.
+- **Liquid Glass UI & Navigation**: Deep Sapphire / Obsidian dark theme (`TokitoColors`), per-scaffold frosted `GlassSurface` + `FloatingTabBar`, Profile/Avatar quick menu (`AppMenu`), `HistoryScreen` clear workflow, and non-minimizing predictive-back transitions (`TokitoNavHost`).
 - **Zero-Knowledge Encrypted Backup**: `BackupCrypto` encrypts Room + Vault snapshots client-side with `PBKDF2-HMAC-SHA256` (600,000 rounds) and `STREAM AES-GCM` (1 MiB chunks), stored as opaque ciphertext in MongoDB GridFS by `backend/`.
 
 ---
