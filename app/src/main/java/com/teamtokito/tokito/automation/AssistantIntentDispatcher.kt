@@ -5,7 +5,9 @@ import android.graphics.Bitmap
 import android.util.Log
 import com.teamtokito.tokito.TokitoApp
 import com.teamtokito.tokito.db.CapturedEvent
+import com.teamtokito.tokito.db.entities.ChatHistoryEntity
 import com.teamtokito.tokito.db.entities.Memory
+import com.teamtokito.tokito.models.ModelCatalog
 import com.teamtokito.tokito.security.findActivity
 import com.teamtokito.tokito.services.TtsEngine
 import kotlinx.coroutines.Dispatchers
@@ -22,7 +24,9 @@ data class AssistantResponse(
     val actionSuccess: Boolean = true,
     val actionLabel: String? = null,
     val routedModelName: String? = null,
-    val routedModelBadge: String? = null
+    val routedModelBadge: String? = null,
+    val contextReport: ContextWindowReport? = null,
+    val wasStoppedEarly: Boolean = false
 )
 
 enum class ActionCategory {
@@ -57,13 +61,36 @@ class AssistantIntentDispatcher(
         memories: List<Memory> = emptyList(),
         shouldSpeak: Boolean = false,
         capturedFrame: Bitmap? = null
+    ): AssistantResponse = processChatTurn(
+        query = query,
+        history = emptyList(),
+        events = events,
+        memories = memories,
+        shouldSpeak = shouldSpeak,
+        capturedFrame = capturedFrame
+    )
+
+    suspend fun processChatTurn(
+        query: String,
+        history: List<ChatHistoryEntity> = emptyList(),
+        events: List<CapturedEvent> = emptyList(),
+        memories: List<Memory> = emptyList(),
+        settings: ChatSettings = ChatPreferences.load(context),
+        attachment: ChatAttachment? = null,
+        forcedSummary: String? = null,
+        shouldSpeak: Boolean = false,
+        capturedFrame: Bitmap? = null,
+        onSaveMemory: (suspend (key: String, value: String) -> Unit)? = null,
+        onContextBuilt: ((ContextWindowReport) -> Unit)? = null,
+        onStreamChunk: ((String) -> Unit)? = null,
+        isCancelled: (() -> Boolean)? = null
     ): AssistantResponse = withContext(Dispatchers.IO) {
         val trimmed = query.trim()
         // Strip the wake-word/politeness prefix from the ORIGINAL text so that commands which
         // need the user's casing ("type Hello Ravi") slice the same string we matched on.
         val cleaned = trimmed.replace(prefixRegex, "").trim()
         val lower = cleaned.lowercase()
-        Log.d(tag, "Processing query: '$trimmed' (cleaned: '$lower')")
+        Log.d(tag, "Processing query: '$trimmed' (cleaned: '$lower', historyTurns=${history.size})")
 
         val app = context.applicationContext as? TokitoApp
         val engine = app?.extractionEngine
@@ -76,7 +103,9 @@ class AssistantIntentDispatcher(
             success: Boolean = true,
             label: String? = null,
             modelName: String? = routing.targetModel.name,
-            modelBadge: String? = routing.useCase.badge
+            modelBadge: String? = routing.useCase.badge,
+            contextReport: ContextWindowReport? = null,
+            wasStoppedEarly: Boolean = false
         ): AssistantResponse {
             if (shouldSpeak) ttsEngine.speak(spoken)
             return AssistantResponse(
@@ -86,7 +115,9 @@ class AssistantIntentDispatcher(
                 actionSuccess = success,
                 actionLabel = label,
                 routedModelName = modelName,
-                routedModelBadge = modelBadge
+                routedModelBadge = modelBadge,
+                contextReport = contextReport,
+                wasStoppedEarly = wasStoppedEarly
             )
         }
 
@@ -96,7 +127,9 @@ class AssistantIntentDispatcher(
 
         // 1. Reminders: "remind me to call mom in 30 minutes", "set a reminder at 5 pm to submit the deck"
         if (Regex("^(remind me|set (a )?reminder|reminder)\\b").containsMatchIn(lower)) {
-            return@withContext handleReminder(cleaned, ::reply)
+            return@withContext handleReminder(cleaned) { m, s, t, ok, lbl ->
+                reply(m, s, t, ok, lbl)
+            }
         }
 
         // 6.5. WhatsApp Message Automation with LAYA Decision Engine
@@ -258,32 +291,276 @@ class AssistantIntentDispatcher(
             )
         }
 
-        // All questions and conversational queries go directly to the on-device AI model.
-        val needsPersonalContext = Regex(
-            "\\b(my|i have|do i|did i|remember|saved|remind(ed)? me|pending|tasks?|schedule|agenda|commitments?|memories|about me)\\b",
-            RegexOption.IGNORE_CASE
-        ).containsMatchIn(lower)
+        val activeModelId = ModelCatalog.getActiveModelId(context)
+        val hasInstalledLlm = ModelCatalog.getActiveModelPath(context) != null
 
-        val answer = engine?.generateChatResponse(
-            query = cleaned,
-            contextEvents = if (needsPersonalContext) events else emptyList(),
-            memoryFacts = if (needsPersonalContext) memories.map { it.key to it.value } else emptyList()
-        )
-        if (!answer.isNullOrBlank()) {
-            Log.d(tag, "Answered from the on-device model")
-            return@withContext reply(answer, label = "AI")
+        // Remember / save a personal fact directly from chat: "remember my locker pin is 1234"
+        if (onSaveMemory != null) {
+            parseRememberFact(cleaned)?.let { (factKey, factValue) ->
+                onSaveMemory(factKey, factValue)
+                return@withContext reply(
+                    message = "Saved to your memory: **$factKey** -> `$factValue`.",
+                    spoken = "Saved $factKey to your memory.",
+                    label = "Saved Memory",
+                    modelBadge = "Memory · Instant"
+                )
+            }
         }
 
-        // The model is unavailable or not loaded yet.
+        // Fast deterministic answers that should always work offline & instantaneously
+        if (asksForTimeOrDate(cleaned)) {
+            val now = Date()
+            val timeStr = SimpleDateFormat("h:mm a", Locale.getDefault()).format(now)
+            val dateStr = SimpleDateFormat("EEEE, d MMMM yyyy", Locale.getDefault()).format(now)
+            val answer = "It is **$timeStr** on **$dateStr**."
+            return@withContext reply(
+                message = answer,
+                spoken = "It is $timeStr on $dateStr.",
+                label = "Time & Date",
+                modelBadge = "Instant · Clock"
+            )
+        }
+
+        matchSavedFact(cleaned, memories)?.let { fact ->
+            val msg = describeSavedFact(fact)
+            return@withContext reply(
+                message = msg,
+                spoken = msg,
+                label = "Saved Memory",
+                modelBadge = "Memory · Instant"
+            )
+        }
+
+        evaluateQuickMath(cleaned)?.let { mathAnswer ->
+            return@withContext reply(
+                message = mathAnswer,
+                spoken = mathAnswer,
+                label = "Calculator",
+                modelBadge = "Instant · Math"
+            )
+        }
+
+        // Grounded multi-turn streaming LLM path when an on-device LLM is available (or LAYA active)
+        if (engine != null && (hasInstalledLlm || activeModelId == ModelCatalog.ID_LAYA)) {
+            if (hasInstalledLlm) {
+                val streamOutcome = engine.streamContextualChatResponse(
+                    query = cleaned,
+                    history = history,
+                    events = events,
+                    memories = memories,
+                    settings = settings,
+                    attachment = attachment,
+                    forcedSummary = forcedSummary,
+                    onContextBuilt = onContextBuilt,
+                    onPartial = onStreamChunk,
+                    isCancelled = isCancelled
+                )
+                val activeLabel = ModelCatalog.getModelById(activeModelId)?.name ?: "On-Device LLM"
+                val report = streamOutcome.report
+                val ctxBadge = report?.let { "${activeLabel} · ${it.usedPromptTokens}/${it.totalWindowTokens}t" } ?: activeLabel
+                if (!streamOutcome.text.isNullOrBlank()) {
+                    return@withContext reply(
+                        message = streamOutcome.text,
+                        spoken = streamOutcome.text,
+                        label = if (streamOutcome.wasStoppedEarly) "Stopped" else "AI",
+                        modelName = activeLabel,
+                        modelBadge = ctxBadge,
+                        contextReport = report,
+                        wasStoppedEarly = streamOutcome.wasStoppedEarly
+                    )
+                }
+            } else {
+                // LAYA Decision Engine mode (without a heavy LLM installed)
+                val instantAnswer = handleOfflineAssistantIntent(cleaned, history, events, memories, attachment)
+                if (instantAnswer != null) {
+                    val report = ChatContextManager.estimateThreadUsage(history, cleaned, activeModelId, settings, attachment)
+                    onContextBuilt?.invoke(report)
+                    return@withContext reply(instantAnswer, label = "Instant", contextReport = report)
+                }
+                val layaAnswer = engine.generateChatResponse(
+                    query = cleaned,
+                    contextEvents = events,
+                    memoryFacts = memories.map { it.key to it.value }
+                )
+                if (!layaAnswer.isNullOrBlank()) {
+                    val report = ChatContextManager.estimateThreadUsage(history, cleaned, activeModelId, settings, attachment)
+                    onContextBuilt?.invoke(report)
+                    return@withContext reply(layaAnswer, label = "LAYA", contextReport = report)
+                }
+            }
+        }
+
+        // Rich offline Instant Mode & contextual fallback (works even with zero downloaded GGUF/Task models)
+        val offlineReport = ChatContextManager.estimateThreadUsage(history, cleaned, activeModelId, settings, attachment)
+        onContextBuilt?.invoke(offlineReport)
+
+        handleOfflineAssistantIntent(cleaned, history, events, memories, attachment)?.let { offlineAnswer ->
+            return@withContext reply(
+                message = offlineAnswer,
+                spoken = offlineAnswer,
+                label = if (attachment != null) "Attachment OCR" else "Instant Mode",
+                modelName = "Instant Mode",
+                modelBadge = "Instant · ${offlineReport.includedTurns}/${offlineReport.totalTurns} turns",
+                contextReport = offlineReport
+            )
+        }
+
+        // Unhandled open-ended question when no LLM is downloaded or generation failed
         Log.w(tag, "No model answer available for: $lower")
-        val activeModelId = com.teamtokito.tokito.models.ModelCatalog.getActiveModelId(context)
-        val activeModelName = com.teamtokito.tokito.models.ModelCatalog.getModelById(activeModelId)?.name ?: "Instant Mode"
-        val fallback = if (activeModelId == com.teamtokito.tokito.models.ModelCatalog.ID_RULE_BASED) {
-            "No AI model is active. Switch to an on-device AI model at the top of Ask to get AI replies."
+        val activeModelName = ModelCatalog.getModelById(activeModelId)?.name ?: "Instant Mode"
+        val fallback = if (!hasInstalledLlm) {
+            """
+            I'm currently in **Instant Mode** without a downloaded on-device LLM, so open-ended chat generation isn't loaded yet.
+
+            Right now I can still help immediately with:
+            - **Device actions**: `"open whatsapp"`, `"turn on flashlight"`, `"remind me in 20 minutes"`
+            - **Your data**: `"what's pending"`, `"remember my Wi-Fi password is ..."`
+            - **Attachments**: attach a photo/document using **+** to extract text
+            - **Quick math & clock**: `"18% of 450"`, `"what time is it"`
+
+            To unlock full multi-turn AI chat and streaming replies, tap the **model chip above** and download **Qwen 2.5 0.5B** or **Gemma**.
+            """.trimIndent()
         } else {
-            "$activeModelName could not generate a reply right now. Please try again or check AI Models."
+            "$activeModelName could not generate a reply for that prompt right now. Try adjusting your Context Window or starting a new chat."
         }
-        reply(fallback, success = false, label = "AI Unavailable")
+        reply(fallback, success = false, label = "AI Unavailable", contextReport = offlineReport)
+    }
+
+    private fun handleOfflineAssistantIntent(
+        cleaned: String,
+        history: List<ChatHistoryEntity>,
+        events: List<CapturedEvent>,
+        memories: List<Memory>,
+        attachment: ChatAttachment?
+    ): String? {
+        val lower = cleaned.lowercase().trim()
+
+        if (attachment != null && attachment.extractedText.isNotBlank()) {
+            val synthesized = com.teamtokito.tokito.vision.VisualContextExtractor.synthesizeVisualResponse(
+                query = cleaned,
+                extractedText = attachment.extractedText
+            )
+            val extra = if (attachment.warning != null) "\n\n**Warning:** ${attachment.warning}" else ""
+            return "**From ${attachment.label}:**\n$synthesized$extra"
+        }
+
+        if (Regex("^(hi|hello|hey|good morning|good afternoon|good evening|namaste)\\b[!.?\\s]*$", RegexOption.IGNORE_CASE).matches(lower)) {
+            val pendingCount = events.count { it.status != "done" }
+            val extra = if (pendingCount > 0) " You currently have **$pendingCount pending task${if (pendingCount == 1) "" else "s"}**." else ""
+            return "Hey! I'm **Tokito**, running privately on your phone.$extra Ask me about your tasks, saved notes, math, reminders, or attach an image to inspect."
+        }
+
+        if (Regex("\\b(thanks|thank you|thx)\\b", RegexOption.IGNORE_CASE).containsMatchIn(lower)) {
+            return "Anytime! Let me know if you need anything else."
+        }
+
+        if (Regex("\\b(what can you do|help|capabilities|features)\\b", RegexOption.IGNORE_CASE).containsMatchIn(lower)) {
+            return """
+                Here's what I can do on this device:
+                - **Multi-turn AI chat** with context window controls, custom instructions, and streaming replies (when an on-device model is active)
+                - **Tasks & Commitments**: `"what's pending?"`, `"urgent tasks"`
+                - **Personal Memory**: `"remember my locker pin is 4521"`, `"what is my branch?"`
+                - **Reminders & Apps**: `"remind me in 15 minutes"`, `"open whatsapp"`, `"turn on flashlight"`
+                - **Image / Document OCR**: tap **+** to attach a photo and ask questions about it
+            """.trimIndent()
+        }
+
+        if (Regex("\\b(pending|tasks?|commitments?|agenda|todo|to-do|schedule|urgent)\\b", RegexOption.IGNORE_CASE).containsMatchIn(lower)) {
+            val active = events.filter { it.status != "done" }
+            if (active.isEmpty()) return "You're all caught up — no pending tasks or commitments right now."
+            val urgentOnly = lower.contains("urgent")
+            val subset = if (urgentOnly) active.filter { it.urgency.equals("High", ignoreCase = true) }.ifEmpty { active } else active
+            return buildString {
+                append(if (urgentOnly) "**Urgent & Active Tasks (${subset.size}):**\n" else "**Pending Tasks (${subset.size}):**\n")
+                subset.take(6).forEach { ev ->
+                    val what = ev.extractedWhat?.takeIf { it.isNotBlank() } ?: "Task"
+                    val due = ev.extractedWhen?.takeIf { it.isNotBlank() } ?: "No due date"
+                    val urg = ev.urgency?.takeIf { it.isNotBlank() } ?: "Low"
+                    append("- **$what** · $due *($urg)*\n")
+                }
+            }.trim()
+        }
+
+        if (Regex("\\b(what do you remember|show my notes|my memories|about me)\\b", RegexOption.IGNORE_CASE).containsMatchIn(lower)) {
+            if (memories.isEmpty()) return "You don't have any saved notes yet. Say something like `remember my exam room is 304`."
+            return buildString {
+                append("**Saved Notes (${memories.size}):**\n")
+                memories.take(8).forEach { m -> append("- **${m.key}**: ${m.value}\n") }
+            }.trim()
+        }
+
+        // Contextual follow-up support even in Instant Mode using previous turns in the thread
+        if (Regex("^(summarize|recap|what did i ask|repeat|explain more)\\b", RegexOption.IGNORE_CASE).containsMatchIn(lower) && history.isNotEmpty()) {
+            val summary = ChatContextManager.compactHistorySummary(history)
+            if (summary.isNotBlank()) return "**Thread recap:** $summary"
+        }
+
+        return null
+    }
+
+    private fun parseRememberFact(text: String): Pair<String, String>? {
+        val m = Regex(
+            "(?i)^(?:remember(?: that)?|save(?: note| fact)?(?: that)?|note that)\\s+(.+?)\\s+(?:is|are|=|:)\\s+(.+)$"
+        ).find(text.trim()) ?: return null
+        val key = m.groupValues[1].trim().replaceFirstChar { it.uppercase() }.take(60)
+        val value = m.groupValues[2].trim().trimEnd('.', '!').take(160)
+        return if (key.length >= 2 && value.isNotBlank()) key to value else null
+    }
+
+    private fun evaluateQuickMath(query: String): String? {
+        val pct = Regex("(?i)^(?:what is|calculate|calc)?\\s*(\\d+(?:\\.\\d+)?)%\\s+of\\s+(\\d+(?:\\.\\d+)?)\\s*\\??$").find(query.trim())
+        if (pct != null) {
+            val p = pct.groupValues[1].toDoubleOrNull() ?: return null
+            val base = pct.groupValues[2].toDoubleOrNull() ?: return null
+            val res = (p / 100.0) * base
+            val formatted = if (res % 1.0 == 0.0) res.toLong().toString() else "%.4f".format(Locale.US, res).trimEnd('0').trimEnd('.')
+            return "${pct.groupValues[1]}% of ${pct.groupValues[2]} is **$formatted**."
+        }
+        val exprMatch = Regex("(?i)^(?:what is|calculate|eval|compute)?\\s*([0-9+(.-][0-9+\\-*/().\\s]{1,40})\\s*\\??$").find(query.trim()) ?: return null
+        val expr = exprMatch.groupValues[1].replace("\\s+".toRegex(), "")
+        if (!expr.any { it == '+' || it == '-' || it == '*' || it == '/' }) return null
+        val value = evalSimpleExpression(expr) ?: return null
+        val formatted = if (value % 1.0 == 0.0) value.toLong().toString() else "%.4f".format(Locale.US, value).trimEnd('0').trimEnd('.')
+        return "`$expr` = **$formatted**"
+    }
+
+    private fun evalSimpleExpression(expr: String): Double? {
+        var pos = 0
+        fun peek(): Char? = expr.getOrNull(pos)
+        fun parseExpr(): Double? {
+            fun parseFactor(): Double? {
+                if (peek() == '(') {
+                    pos++
+                    val inside = parseExpr() ?: return null
+                    if (peek() != ')') return null
+                    pos++
+                    return inside
+                }
+                val start = pos
+                if (peek() == '-') pos++
+                while (peek()?.let { it.isDigit() || it == '.' } == true) pos++
+                if (pos == start) return null
+                return expr.substring(start, pos).toDoubleOrNull()
+            }
+            fun parseTerm(): Double? {
+                var v = parseFactor() ?: return null
+                while (peek() == '*' || peek() == '/') {
+                    val op = expr[pos++]
+                    val rhs = parseFactor() ?: return null
+                    v = if (op == '*') v * rhs else if (rhs != 0.0) v / rhs else return null
+                }
+                return v
+            }
+            var left: Double = parseTerm() ?: return null
+            while (peek() == '+' || peek() == '-') {
+                val op = expr[pos++]
+                val rhs = parseTerm() ?: return null
+                left = if (op == '+') left + rhs else left - rhs
+            }
+            return left
+        }
+        val result = parseExpr() ?: return null
+        return if (pos == expr.length && result.isFinite()) result else null
     }
 
     // ------------------------------------------------------------------------------------
@@ -390,5 +667,45 @@ class AssistantIntentDispatcher(
             .ifBlank { "Reminder" }
             .take(120)
         return ParsedReminder(title, trigger)
+    }
+}
+
+private val TIME_WORD_TOKENS = setOf("time", "date", "day")
+private val MEMORY_STOP_WORDS = setOf("my", "the", "a", "an", "is", "are", "was", "were", "what", "who", "tell", "me")
+
+internal fun asksForTimeOrDate(query: String): Boolean {
+    val lower = query.lowercase().replace("'", "").trim()
+    if (lower.isBlank()) return false
+    if (lower.contains("remind ") || lower.startsWith("next time") || lower.contains("open ")) return false
+    if (Regex("^(what|whats)\\s+(time|the time|day|the date)\\b").containsMatchIn(lower)) return true
+    if (Regex("\\b(current time|todays date|today date|tell me the time)\\b").containsMatchIn(lower)) return true
+    val words = Regex("[a-z]+").findAll(lower).map { it.value }.toList()
+    return words.isNotEmpty() &&
+        words.any { it in TIME_WORD_TOKENS } &&
+        words.all { it in setOf("time", "date", "day", "is", "it", "now", "the", "whats", "what", "today", "todays", "current") }
+}
+
+internal fun matchSavedFact(query: String, memories: List<Memory>): Memory? {
+    if (memories.isEmpty()) return null
+    val qWords = Regex("[a-z0-9]+").findAll(query.lowercase()).map { it.value }.toSet()
+    if (qWords.isEmpty()) return null
+    return memories.firstOrNull { mem ->
+        val keyTokens = Regex("[a-z0-9]+")
+            .findAll(mem.key.lowercase())
+            .map { it.value }
+            .filter { it !in MEMORY_STOP_WORDS }
+            .toList()
+        keyTokens.isNotEmpty() && keyTokens.all { it in qWords }
+    }
+}
+
+internal fun describeSavedFact(memory: Memory): String {
+    val key = memory.key.trim()
+    val value = memory.value.trim()
+    return if (key.startsWith("my ", ignoreCase = true)) {
+        val subject = key.substring(3).trim()
+        "Your $subject is $value."
+    } else {
+        "$key: $value."
     }
 }

@@ -23,7 +23,8 @@ data class ModelItem(
     val description: String,
     val category: ModelCategory = ModelCategory.GENERAL,
     val isRecommended: Boolean = false,
-    val isRuleBased: Boolean = false
+    val isRuleBased: Boolean = false,
+    val contextLengthTokens: Int = 1280
 ) {
     val formattedSize: String
         get() = when {
@@ -111,7 +112,8 @@ object ModelCatalog {
             downloadUrl = "https://huggingface.co/AmareshHebbar/pocketllm-models/resolve/main/gemma-1.1-2b-it-cpu-int4.bin",
             description = "Instruction-tuned 2B model optimized for on-device task extraction, smart replies, and question answering. Verified 1-click download.",
             category = ModelCategory.GENERAL,
-            isRecommended = true
+            isRecommended = true,
+            contextLengthTokens = 2048
         ),
         ModelItem(
             id = ID_QWEN_0_5B,
@@ -184,7 +186,8 @@ object ModelCatalog {
             fileName = "gemma-2b-it-cpu-int4.bin",
             downloadUrl = "https://huggingface.co/rperuman/gemma-2b-it-cpu-int4.bin/resolve/main/gemma-2b-it-cpu-int4.bin",
             description = "Base Gemma 2B instruction-tuned model for on-device natural language inference.",
-            category = ModelCategory.GENERAL
+            category = ModelCategory.GENERAL,
+            contextLengthTokens = 2048
         ),
         ModelItem(
             id = ID_GEMMA_2_2B,
@@ -220,7 +223,8 @@ object ModelCatalog {
             fileName = "liquid-lfm-230m.task",
             downloadUrl = "https://huggingface.co/AmareshHebbar/pocketllm-models/resolve/main/liquid-lfm-230m.task",
             description = "Ultra-compact 230M parameter model running in under 400 MB RAM with 128k context.",
-            category = ModelCategory.GENERAL
+            category = ModelCategory.GENERAL,
+            contextLengthTokens = 4096
         ),
         ModelItem(
             id = ID_LAYA,
@@ -234,7 +238,8 @@ object ModelCatalog {
             description = "Offline non-autoregressive decision model running in sub-5ms. Provides calibrated intent classification, urgency gating, and conformal prediction sets with zero hallucination.",
             category = ModelCategory.BUILT_IN,
             isRecommended = true,
-            isRuleBased = true
+            isRuleBased = true,
+            contextLengthTokens = 2048
         ),
         ModelItem(
             id = ID_RULE_BASED,
@@ -247,7 +252,8 @@ object ModelCatalog {
             downloadUrl = "",
             description = "Instant, offline rule-based natural language parser. Uses zero extra RAM and zero battery.",
             category = ModelCategory.BUILT_IN,
-            isRuleBased = true
+            isRuleBased = true,
+            contextLengthTokens = 2048
         )
     )
 
@@ -337,4 +343,19 @@ object ModelCatalog {
 
     fun getInstalledModels(context: Context): List<ModelItem> =
         models.filter { isInstalled(context, it.id) }
+
+    fun getModelByFilePath(path: String?): ModelItem? {
+        if (path.isNullOrBlank()) return null
+        val fileName = File(path).name
+        return models.firstOrNull { it.fileName.isNotBlank() && it.fileName == fileName }
+    }
+
+    fun maxContextTokensFor(modelId: String?, requestedLimit: Int? = null): Int {
+        val modelMax = getModelById(modelId.orEmpty())?.contextLengthTokens ?: 1280
+        return if (requestedLimit != null && requestedLimit > 0) {
+            minOf(modelMax, requestedLimit).coerceAtLeast(512)
+        } else {
+            modelMax
+        }
+    }
 }

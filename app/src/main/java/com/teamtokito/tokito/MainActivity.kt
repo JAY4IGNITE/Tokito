@@ -566,7 +566,11 @@ class MainActivity : FragmentActivity() {
                                         dispatcher = dispatcher,
                                         onSaveMessage = { m -> scope.launch { db.chatHistoryDao().insertMessage(m) } },
                                         onClearChatHistory = { scope.launch { db.chatHistoryDao().deleteAllMessages() } },
-                                        onOpenModelManager = { navController.navigate(Routes.MODELS) { launchSingleTop = true } }
+                                        onDeleteThread = { tid -> scope.launch { db.chatHistoryDao().deleteThread(tid) } },
+                                        onDeleteMessagesFrom = { tid, ts -> scope.launch { db.chatHistoryDao().deleteMessagesFrom(tid, ts) } },
+                                        onSaveMemory = { key, value -> libraryActions.onSaveMemory(null, key, value, "General") },
+                                        onOpenModelManager = { navController.navigate(Routes.MODELS) { launchSingleTop = true } },
+                                        ttsEngine = tts
                                     )
                                 }
                                 composable(Routes.LIBRARY) {

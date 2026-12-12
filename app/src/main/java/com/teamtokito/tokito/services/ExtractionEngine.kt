@@ -3,8 +3,18 @@ package com.teamtokito.tokito.services
 import android.content.Context
 import android.util.Log
 import com.google.mediapipe.tasks.genai.llminference.LlmInference
+import com.google.mediapipe.tasks.genai.llminference.LlmInferenceSession
+import com.teamtokito.tokito.automation.BuiltChatPrompt
+import com.teamtokito.tokito.automation.ChatAttachment
+import com.teamtokito.tokito.automation.ChatContextManager
+import com.teamtokito.tokito.automation.ChatSettings
+import com.teamtokito.tokito.automation.ContextWindowReport
 import com.teamtokito.tokito.db.CapturedEvent
+import com.teamtokito.tokito.db.entities.ChatHistoryEntity
+import com.teamtokito.tokito.db.entities.Memory
+import com.teamtokito.tokito.models.ModelCatalog
 import java.io.File
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -14,6 +24,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 
 /**
@@ -51,6 +62,24 @@ class ExtractionEngine(
     private var unloadJob: Job? = null
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private val IDLE_UNLOAD_DELAY_MS = 25_000L
+
+    private class StreamCollector(
+        val deferred: CompletableDeferred<String>,
+        val onPartial: ((String) -> Unit)? = null,
+        val isCancelled: (() -> Boolean)? = null
+    ) {
+        val accumulated = StringBuilder()
+        @Volatile var stopped = false
+    }
+
+    @Volatile
+    private var activeStreamCollector: StreamCollector? = null
+
+    data class StreamingChatOutcome(
+        val text: String?,
+        val report: ContextWindowReport?,
+        val wasStoppedEarly: Boolean = false
+    )
 
     init {
         // Zero-RAM initial footprint: Do NOT pre-load the heavy multi-gigabyte LLM on startup!
@@ -150,12 +179,35 @@ class ExtractionEngine(
         runCatching { marker.writeText("${failures + 1}:$version") }
 
         return try {
+            val catalogModel = ModelCatalog.getModelByFilePath(modelPath)
+            val modelMaxTokens = (catalogModel?.contextLengthTokens ?: MAX_TOKENS).coerceIn(1024, 4096)
             val options = LlmInference.LlmInferenceOptions.builder()
                 .setModelPath(modelPath)
-                .setMaxTokens(MAX_TOKENS)
+                .setMaxTokens(modelMaxTokens)
+                .setMaxTopK(64)
+                .setResultListener { partialResult, done ->
+                    val collector = activeStreamCollector ?: return@setResultListener
+                    if (!partialResult.isNullOrEmpty() && !collector.stopped) {
+                        collector.accumulated.append(partialResult)
+                        if (collector.isCancelled?.invoke() == true) {
+                            collector.stopped = true
+                        } else {
+                            collector.onPartial?.invoke(collector.accumulated.toString())
+                        }
+                    }
+                    if (done && !collector.deferred.isCompleted) {
+                        collector.deferred.complete(collector.accumulated.toString())
+                    }
+                }
+                .setErrorListener { error ->
+                    val collector = activeStreamCollector
+                    if (collector != null && !collector.deferred.isCompleted) {
+                        collector.deferred.completeExceptionally(error)
+                    }
+                }
                 .build()
             LlmInference.createFromOptions(context, options).also {
-                Log.d(TAG, "LLM Initialized successfully from $modelPath")
+                Log.d(TAG, "LLM Initialized successfully from $modelPath (maxTokens=$modelMaxTokens)")
             }
         } catch (t: Throwable) {
             // Throwable, not Exception: a missing native library (UnsatisfiedLinkError) or an
@@ -194,12 +246,22 @@ class ExtractionEngine(
 
     /**
      * Serialized inference on the IO dispatcher.
-     * Returns null when the prompt is refused (too large for the token budget) or inference fails.
+     * Uses LlmInferenceSession with temperature/topK when available, streaming tokens through
+     * the shared resultListener. Returns null when prompt budget is exceeded or inference fails.
      */
-    private suspend fun runLlm(llm: LlmInference, prompt: String): String? {
-        val est = estimateTokens(prompt)
-        if (prompt.length > MAX_PROMPT_CHARS || est > MAX_PROMPT_TOKENS_EST) {
-            Log.w(TAG, "Prompt refused (chars=${prompt.length}, estTokens=$est) to stay under the $MAX_TOKENS token budget")
+    private suspend fun runLlm(
+        llm: LlmInference,
+        prompt: String,
+        temperature: Float = 0.2f,
+        topK: Int = 32,
+        maxPromptTokens: Int = MAX_PROMPT_TOKENS_EST,
+        onPartial: ((String) -> Unit)? = null,
+        isCancelled: (() -> Boolean)? = null
+    ): String? {
+        val measured = runCatching { llm.sizeInTokens(prompt) }.getOrNull()?.takeIf { it > 0 }
+        val est = measured ?: estimateTokens(prompt)
+        if (est > maxPromptTokens || (measured == null && prompt.length > MAX_PROMPT_CHARS && maxPromptTokens <= MAX_PROMPT_TOKENS_EST)) {
+            Log.w(TAG, "Prompt refused (chars=${prompt.length}, tokens=$est, maxPrompt=$maxPromptTokens)")
             return null
         }
         return withContext(Dispatchers.IO) {
@@ -208,11 +270,32 @@ class ExtractionEngine(
                     Log.w(TAG, "LLM inference skipped: model session was closed or switched")
                     return@withLock null
                 }
+                val collector = StreamCollector(
+                    deferred = CompletableDeferred(),
+                    onPartial = onPartial,
+                    isCancelled = isCancelled
+                )
+                activeStreamCollector = collector
+                var session: LlmInferenceSession? = null
                 try {
-                    llm.generateResponse(prompt)
+                    val sessionOptions = LlmInferenceSession.LlmInferenceSessionOptions.builder()
+                        .setTemperature(temperature.coerceIn(0.05f, 1.2f))
+                        .setTopK(topK.coerceIn(1, 64))
+                        .build()
+                    session = LlmInferenceSession.createFromOptions(llm, sessionOptions)
+                    session.addQueryChunk(prompt)
+                    session.generateResponseAsync()
+                    withTimeoutOrNull(INFERENCE_TIMEOUT_MS) {
+                        collector.deferred.await()
+                    } ?: collector.accumulated.toString().takeIf { it.isNotBlank() }
                 } catch (e: Exception) {
                     Log.w(TAG, "LLM inference failed: ${e.message}")
-                    null
+                    collector.accumulated.toString().takeIf { it.isNotBlank() }
+                } finally {
+                    if (activeStreamCollector === collector) {
+                        activeStreamCollector = null
+                    }
+                    runCatching { session?.close() }
                 }
             }
         }
@@ -386,6 +469,84 @@ class ExtractionEngine(
         val task = event.extractedWhat?.takeIf { it.isNotBlank() } ?: "task"
         val time = if (!event.extractedWhen.isNullOrBlank()) " by ${event.extractedWhen}" else ""
         return "Got it! I will take care of \"$task\"$time."
+    }
+
+    private fun cleanChatOutput(raw: String): String = raw
+        .substringBefore("\nQ:")
+        .substringBefore("\nUser:")
+        .substringBefore("<end_of_turn>")
+        .substringBefore("<|im_end|>")
+        .substringBefore("<|eot_id|>")
+        .replace("<eos>", "")
+        .removePrefix("A:")
+        .removePrefix("Assistant:")
+        .trim()
+        .trim('"')
+        .trim()
+
+    /**
+     * Multi-turn streaming chatbot inference backed by [ChatContextManager].
+     * Builds the prompt within the active model's KV-cache budget (verified with `llm.sizeInTokens`),
+     * streams partial output deltas via [onPartial], and supports cooperative early stop via [isCancelled].
+     */
+    suspend fun streamContextualChatResponse(
+        query: String,
+        history: List<ChatHistoryEntity>,
+        events: List<CapturedEvent>,
+        memories: List<Memory>,
+        settings: ChatSettings = ChatSettings(),
+        attachment: ChatAttachment? = null,
+        forcedSummary: String? = null,
+        onContextBuilt: ((ContextWindowReport) -> Unit)? = null,
+        onPartial: ((String) -> Unit)? = null,
+        isCancelled: (() -> Boolean)? = null
+    ): StreamingChatOutcome {
+        val activeId = ModelCatalog.getActiveModelId(context)
+        if (activeId == ModelCatalog.ID_LAYA && activeModelPath.isNullOrBlank()) {
+            val installedLlmPath = ModelCatalog.models
+                .firstOrNull { ModelCatalog.isLlmModel(it) && ModelCatalog.isInstalled(context, it.id) }
+                ?.let { ModelCatalog.getModelFile(context, it.id).absolutePath }
+            if (installedLlmPath != null) activeModelPath = installedLlmPath
+        }
+
+        val llm = getOrLoadLlm() ?: return StreamingChatOutcome(text = null, report = null)
+        val loadedModelId = ModelCatalog.getModelByFilePath(activeModelPath)?.id ?: activeId
+        try {
+            val built: BuiltChatPrompt = ChatContextManager.buildPrompt(
+                query = query,
+                history = history,
+                events = events,
+                memories = memories,
+                modelId = loadedModelId,
+                settings = settings,
+                attachment = attachment,
+                forcedSummary = forcedSummary,
+                tokenCounter = { chunk -> runCatching { llm.sizeInTokens(chunk) }.getOrDefault(-1) }
+            )
+            onContextBuilt?.invoke(built.report)
+
+            val raw = runLlm(
+                llm = llm,
+                prompt = built.prompt,
+                temperature = settings.temperaturePreset.value,
+                topK = settings.temperaturePreset.topK,
+                maxPromptTokens = built.report.maxPromptTokens,
+                onPartial = { partial ->
+                    val cleaned = cleanChatOutput(partial)
+                    if (cleaned.isNotEmpty()) onPartial?.invoke(cleaned)
+                },
+                isCancelled = isCancelled
+            ) ?: return StreamingChatOutcome(text = null, report = built.report, wasStoppedEarly = isCancelled?.invoke() == true)
+
+            val finalText = cleanChatOutput(raw).takeIf { it.isNotBlank() }
+            return StreamingChatOutcome(
+                text = finalText,
+                report = built.report,
+                wasStoppedEarly = isCancelled?.invoke() == true
+            )
+        } finally {
+            scheduleAutoUnload()
+        }
     }
 
     /**
@@ -585,15 +746,16 @@ class ExtractionEngine(
         }
 
         /** Shared input + output token budget passed to MediaPipe. */
-        private const val MAX_TOKENS = 1024
+        private const val MAX_TOKENS = 1280
+        private const val INFERENCE_TIMEOUT_MS = 60_000L
         private const val MAX_MESSAGE_CHARS = 350
         private const val MAX_FIELD_CHARS = 120
         private const val MAX_QUERY_CHARS = 300
         private const val MAX_CONTEXT_EVENTS = 8
         private const val MAX_CHAT_EVENTS = 6
         private const val MAX_MEMORY_FACTS = 6
-        private const val MAX_PROMPT_CHARS = 1900
-        private const val MAX_PROMPT_TOKENS_EST = 720
+        private const val MAX_PROMPT_CHARS = 3200
+        private const val MAX_PROMPT_TOKENS_EST = 960
 
         private fun words(vararg w: String) =
             Regex("\\b(" + w.joinToString("|") { Regex.escape(it) } + ")\\b", RegexOption.IGNORE_CASE)

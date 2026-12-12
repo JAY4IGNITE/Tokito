@@ -2,12 +2,18 @@ package com.teamtokito.tokito.ui.screens
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -31,25 +37,19 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.isImeVisible
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -58,21 +58,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -85,7 +79,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
@@ -97,11 +90,18 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.teamtokito.tokito.TokitoApp
 import com.teamtokito.tokito.automation.AssistantIntentDispatcher
+import com.teamtokito.tokito.automation.ChatAttachment
+import com.teamtokito.tokito.automation.ChatContextManager
+import com.teamtokito.tokito.automation.ChatPreferences
+import com.teamtokito.tokito.automation.ContextWindowReport
+import com.teamtokito.tokito.cactus.MirageVLM
 import com.teamtokito.tokito.db.CapturedEvent
 import com.teamtokito.tokito.db.entities.ChatHistoryEntity
 import com.teamtokito.tokito.db.entities.Memory
 import com.teamtokito.tokito.db.entities.NotificationEntity
 import com.teamtokito.tokito.models.ModelCatalog
+import com.teamtokito.tokito.models.ModelItem
+import com.teamtokito.tokito.services.TtsEngine
 import com.teamtokito.tokito.ui.components.AppMenuButton
 import com.teamtokito.tokito.ui.components.AppleSymbols
 import com.teamtokito.tokito.ui.components.BarIconButton
@@ -109,19 +109,14 @@ import com.teamtokito.tokito.ui.components.ChipButton
 import com.teamtokito.tokito.ui.components.IconWell
 import com.teamtokito.tokito.ui.components.LargeTitleScaffold
 import com.teamtokito.tokito.ui.components.LargeTitleSubtitle
-import com.teamtokito.tokito.ui.components.LinkButton
 import com.teamtokito.tokito.ui.components.LocalBottomChrome
 import com.teamtokito.tokito.ui.components.LocalGlass
+import com.teamtokito.tokito.ui.components.MarkdownMessageText
 import com.teamtokito.tokito.ui.components.Motion
-import com.teamtokito.tokito.ui.components.PrimaryButton
 import com.teamtokito.tokito.ui.components.Space
-import com.teamtokito.tokito.ui.components.StatusPill
-import com.teamtokito.tokito.ui.components.TokitoTextField
-import com.teamtokito.tokito.ui.components.TranslucentCard
 import com.teamtokito.tokito.ui.components.VoicePill
 import com.teamtokito.tokito.ui.components.VoicePillMode
 import com.teamtokito.tokito.ui.components.VoicePillStopReason
-import com.teamtokito.tokito.ui.components.WordRevealText
 import com.teamtokito.tokito.ui.components.copyToClipboard
 import com.teamtokito.tokito.ui.components.isGlassSupported
 import com.teamtokito.tokito.ui.components.liquidGlass
@@ -132,18 +127,25 @@ import com.teamtokito.tokito.ui.components.rememberReducedTransparency
 import com.teamtokito.tokito.ui.theme.GlassComponent
 import com.teamtokito.tokito.ui.theme.LocalThemeConfig
 import com.teamtokito.tokito.ui.theme.Tokito
+import com.teamtokito.tokito.vision.VisualContextExtractor
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import java.text.SimpleDateFormat
-import java.util.Date
+import kotlinx.coroutines.withContext
 import java.util.Locale
 
 data class ChatMessage(
+    val id: Int = 0,
     val text: String,
     val isUser: Boolean,
+    val timestamp: Long = System.currentTimeMillis(),
     val actionLabel: String? = null,
     val failed: Boolean = false,
-    val routedModelBadge: String? = null
+    val routedModelBadge: String? = null,
+    val promptTokens: Int = 0,
+    val contextMaxTokens: Int = 0,
+    val attachmentLabel: String? = null,
+    val isStreaming: Boolean = false
 )
 
 private data class Suggestion(val label: String, val query: String)
@@ -152,8 +154,16 @@ private fun suggestionsFor(
     context: Context,
     events: List<CapturedEvent>,
     notifications: List<NotificationEntity>,
-    memories: List<Memory>
+    memories: List<Memory>,
+    hasConversation: Boolean
 ): List<Suggestion> {
+    if (hasConversation) {
+        return listOf(
+            Suggestion("Summarize", "summarize our conversation so far"),
+            Suggestion("Action items", "what's pending"),
+            Suggestion("My notes", "what do you remember about me")
+        )
+    }
     val out = mutableListOf<Suggestion>()
     if (events.isNotEmpty()) out += Suggestion("What's pending?", "what's pending")
     memories.firstOrNull()?.let { m ->
@@ -165,9 +175,9 @@ private fun suggestionsFor(
         out += Suggestion("Open $app", "open $app")
     }
     val fallbacks = listOf(
-        Suggestion("Remind me in 10 minutes", "remind me to check my tasks in 10 minutes"),
+        Suggestion("Remind me in 10m", "remind me to check my tasks in 10 minutes"),
         Suggestion("What can you do?", "what can you do"),
-        Suggestion("Turn on the flashlight", "turn on the flashlight")
+        Suggestion("Time now", "what time is it")
     )
     for (f in fallbacks) if (out.size < 3) out += f
     return out.take(3)
@@ -176,14 +186,27 @@ private fun suggestionsFor(
 private data class Capability(val label: String, val detail: String, val icon: ImageVector, val query: String)
 
 private val Capabilities = listOf(
-    Capability("Open an app", "\"Open WhatsApp\"", AppleSymbols.OpenExternal, "open whatsapp"),
+    Capability("Pending tasks", "\"What's pending?\"", AppleSymbols.CheckCircle, "what's pending"),
+    Capability("Save a memory", "\"Remember my goal...\"", AppleSymbols.Bookmark, "what do you remember about me"),
     Capability("Set a reminder", "\"Remind me in 30m\"", AppleSymbols.Alarm, "remind me to call mom in 30 minutes"),
-    Capability("Check pending", "\"What's pending?\"", AppleSymbols.CheckCircle, "what's pending"),
-    Capability("Flashlight", "\"Turn on flashlight\"", AppleSymbols.Bolt, "turn on the flashlight")
+    Capability("Open an app", "\"Open WhatsApp\"", AppleSymbols.OpenExternal, "open whatsapp")
 )
 
-private fun com.teamtokito.tokito.models.ModelItem.displayLabel(): String =
+private fun ModelItem.displayLabel(): String =
     if (isRuleBased) "Instant Mode" else name
+
+private fun ChatHistoryEntity.toChatMessage(): ChatMessage = ChatMessage(
+    id = id,
+    text = message,
+    isUser = role == "user",
+    timestamp = timestamp,
+    actionLabel = actionLabel,
+    failed = failed,
+    routedModelBadge = routedModelBadge,
+    promptTokens = promptTokens,
+    contextMaxTokens = contextMaxTokens,
+    attachmentLabel = attachmentLabel
+)
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
@@ -195,7 +218,11 @@ fun AskScreen(
     dispatcher: AssistantIntentDispatcher,
     onSaveMessage: (ChatHistoryEntity) -> Unit,
     onClearChatHistory: () -> Unit = {},
-    onOpenModelManager: () -> Unit = {}
+    onDeleteThread: (String) -> Unit = {},
+    onDeleteMessagesFrom: (String, Long) -> Unit = { _, _ -> },
+    onSaveMemory: (key: String, value: String) -> Unit = { _, _ -> },
+    onOpenModelManager: () -> Unit = {},
+    ttsEngine: TtsEngine? = null
 ) {
     val colors = Tokito.colors
     val context = LocalContext.current
@@ -205,40 +232,72 @@ fun AskScreen(
     val haptics = rememberHaptics()
 
     var activeModelId by remember { mutableStateOf(ModelCatalog.getActiveModelId(context)) }
+    var chatSettings by remember { mutableStateOf(ChatPreferences.load(context)) }
     var showModelSwitcherSheet by remember { mutableStateOf(false) }
     var showChatHistorySheet by remember { mutableStateOf(false) }
+    var showContextSheet by remember { mutableStateOf(false) }
+
     val activeModel = remember(activeModelId) {
         ModelCatalog.getModelById(activeModelId) ?: ModelCatalog.models.first()
     }
 
-    var threadCutoffTimestamp by rememberSaveable { mutableLongStateOf(0L) }
-    var messages by remember {
+    var activeThreadId by rememberSaveable {
         mutableStateOf(
-            chatHistory
-                .filter { it.timestamp >= threadCutoffTimestamp }
-                .map { ChatMessage(it.message, it.role == "user") }
+            chatHistory.maxByOrNull { it.timestamp }
+                ?.threadId?.ifBlank { ChatHistoryEntity.DEFAULT_THREAD_ID }
+                ?: "thread-${System.currentTimeMillis()}"
         )
     }
-    LaunchedEffect(chatHistory, threadCutoffTimestamp) {
-        if (chatHistory.isEmpty()) {
-            messages = emptyList()
-        } else if (messages.isEmpty()) {
-            val filtered = chatHistory.filter { it.timestamp >= threadCutoffTimestamp }
-            if (filtered.isNotEmpty()) {
-                messages = filtered.map { ChatMessage(it.message, it.role == "user") }
-            }
-        }
+
+    val threadEntities = remember(chatHistory, activeThreadId) {
+        chatHistory
+            .filter { it.threadId.ifBlank { ChatHistoryEntity.DEFAULT_THREAD_ID } == activeThreadId }
+            .sortedWith(compareBy<ChatHistoryEntity> { it.timestamp }.thenBy { it.id })
+    }
+    val threadMessages = remember(threadEntities) {
+        threadEntities.map { it.toChatMessage() }
     }
 
     var input by remember { mutableStateOf("") }
     var thinking by remember { mutableStateOf(false) }
-    var showThinking by remember { mutableStateOf(false) }
-    var freshIndex by remember { mutableIntStateOf(-1) }
-    var liveFrom by remember { mutableIntStateOf(Int.MAX_VALUE) }
+    var showThinkingDots by remember { mutableStateOf(false) }
+    var cancelRequested by remember { mutableStateOf(false) }
+    var streamingMessage by remember { mutableStateOf<ChatMessage?>(null) }
+    var pinnedSummary by remember(activeThreadId) { mutableStateOf<String?>(null) }
+    var measuredReport by remember(activeThreadId) { mutableStateOf<ContextWindowReport?>(null) }
+    var pendingAttachment by remember { mutableStateOf<ChatAttachment?>(null) }
+    var isScanningAttachment by remember { mutableStateOf(false) }
+    var editingFromTimestamp by remember(activeThreadId) { mutableStateOf<Long?>(null) }
+    var speakingTimestamp by remember { mutableStateOf<Long?>(null) }
 
+    var liveFrom by remember { mutableIntStateOf(Int.MAX_VALUE) }
     var isListening by remember { mutableStateOf(false) }
     var voiceRms by remember { mutableStateOf<Float?>(null) }
     var speechRecognizer by remember { mutableStateOf<SpeechRecognizer?>(null) }
+
+    val liveReport = remember(threadEntities, input, activeModelId, chatSettings, pendingAttachment, measuredReport, thinking) {
+        if (thinking && measuredReport != null) {
+            measuredReport!!
+        } else {
+            ChatContextManager.estimateThreadUsage(
+                history = threadEntities,
+                draftInput = input,
+                modelId = activeModelId,
+                settings = chatSettings,
+                attachment = pendingAttachment
+            )
+        }
+    }
+
+    fun startNewThread() {
+        if (thinking) return
+        activeThreadId = "thread-${System.currentTimeMillis()}"
+        pinnedSummary = null
+        measuredReport = null
+        pendingAttachment = null
+        editingFromTimestamp = null
+        input = ""
+    }
 
     fun stopDictation(clearPartial: Boolean = false) {
         try {
@@ -318,66 +377,211 @@ fun AskScreen(
         else Toast.makeText(context, "Microphone permission is required for dictation.", Toast.LENGTH_SHORT).show()
     }
 
-    DisposableEffect(Unit) { onDispose { stopDictation() } }
-
-    LaunchedEffect(thinking) {
-        showThinking = false
-        if (thinking) {
-            delay(300)
-            showThinking = true
+    val mediaPickerLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickVisualMedia()
+    ) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        isScanningAttachment = true
+        scope.launch {
+            val attachment = withContext(Dispatchers.IO) {
+                extractImageAttachment(context, uri)
+            }
+            isScanningAttachment = false
+            if (attachment != null && attachment.extractedText.isNotBlank()) {
+                pendingAttachment = attachment
+                haptics.confirm()
+            } else {
+                Toast.makeText(context, "No readable text found in that image.", Toast.LENGTH_SHORT).show()
+            }
         }
     }
 
-    LaunchedEffect(messages.size, showThinking) {
+    DisposableEffect(Unit) {
+        onDispose {
+            stopDictation()
+            ttsEngine?.stop()
+        }
+    }
+
+    LaunchedEffect(thinking, streamingMessage?.text) {
+        showThinkingDots = false
+        if (thinking && streamingMessage?.text.isNullOrEmpty()) {
+            delay(220)
+            if (thinking && streamingMessage?.text.isNullOrEmpty()) {
+                showThinkingDots = true
+            }
+        }
+    }
+
+    val displayMessages = remember(threadMessages, streamingMessage) {
+        val stream = streamingMessage
+        if (stream != null && stream.text.isNotEmpty()) threadMessages + stream else threadMessages
+    }
+
+    LaunchedEffect(displayMessages.size, showThinkingDots, streamingMessage?.text?.length) {
         val last = listState.layoutInfo.totalItemsCount - 1
-        if (messages.isNotEmpty() && last >= 0) listState.animateScrollToItem(last)
+        if (displayMessages.isNotEmpty() && last >= 0) {
+            listState.animateScrollToItem(last)
+        }
+    }
+
+    fun runTurn(
+        query: String,
+        priorHistory: List<ChatHistoryEntity>,
+        threadTitleHint: String,
+        attachment: ChatAttachment?,
+        saveUserMessage: Boolean
+    ) {
+        thinking = true
+        cancelRequested = false
+        streamingMessage = ChatMessage(
+            text = "",
+            isUser = false,
+            actionLabel = "Thinking",
+            routedModelBadge = activeModel.displayLabel(),
+            isStreaming = true
+        )
+
+        val userTs = System.currentTimeMillis()
+        if (saveUserMessage) {
+            liveFrom = minOf(liveFrom, threadMessages.size)
+            onSaveMessage(
+                ChatHistoryEntity(
+                    role = "user",
+                    message = query,
+                    timestamp = userTs,
+                    threadId = activeThreadId,
+                    threadTitle = threadTitleHint,
+                    attachmentLabel = attachment?.label
+                )
+            )
+        }
+
+        scope.launch {
+            try {
+                val response = dispatcher.processChatTurn(
+                    query = query,
+                    history = priorHistory,
+                    events = events,
+                    memories = memories,
+                    settings = chatSettings,
+                    attachment = attachment,
+                    forcedSummary = pinnedSummary,
+                    shouldSpeak = false,
+                    onSaveMemory = { key, value -> onSaveMemory(key, value) },
+                    onContextBuilt = { report -> measuredReport = report },
+                    onStreamChunk = { partial ->
+                        if (!cancelRequested) {
+                            streamingMessage = streamingMessage?.copy(
+                                text = partial,
+                                actionLabel = "Streaming",
+                                isStreaming = true
+                            )
+                        }
+                    },
+                    isCancelled = { cancelRequested }
+                )
+
+                val finalReport = response.contextReport ?: measuredReport
+                val finalMessage = if (response.wasStoppedEarly && !streamingMessage?.text.isNullOrBlank()) {
+                    streamingMessage!!.text
+                } else {
+                    response.message
+                }
+
+                onSaveMessage(
+                    ChatHistoryEntity(
+                        role = "assistant",
+                        message = finalMessage,
+                        timestamp = System.currentTimeMillis(),
+                        threadId = activeThreadId,
+                        threadTitle = threadTitleHint,
+                        actionLabel = response.actionLabel,
+                        routedModelBadge = response.routedModelBadge,
+                        failed = !response.actionSuccess,
+                        promptTokens = finalReport?.usedPromptTokens ?: 0,
+                        contextMaxTokens = finalReport?.totalWindowTokens ?: 0
+                    )
+                )
+                if (response.actionSuccess) haptics.confirm() else haptics.reject()
+            } catch (e: Exception) {
+                onSaveMessage(
+                    ChatHistoryEntity(
+                        role = "assistant",
+                        message = "Something went wrong: ${e.message ?: "unknown error"}",
+                        timestamp = System.currentTimeMillis(),
+                        threadId = activeThreadId,
+                        threadTitle = threadTitleHint,
+                        actionLabel = "Error",
+                        failed = true
+                    )
+                )
+                haptics.reject()
+            } finally {
+                streamingMessage = null
+                thinking = false
+                cancelRequested = false
+            }
+        }
     }
 
     fun send(text: String) {
         val query = text.trim()
         if (query.isEmpty() || thinking) return
-        input = ""
-        liveFrom = minOf(liveFrom, messages.size)
-        messages = messages + ChatMessage(query, isUser = true)
-        onSaveMessage(ChatHistoryEntity(role = "user", message = query))
-        thinking = true
-        scope.launch {
-            try {
-                val response = dispatcher.processQuery(query, events, memories, shouldSpeak = false)
-                freshIndex = messages.size
-                messages = messages + ChatMessage(
-                    response.message,
-                    false,
-                    response.actionLabel,
-                    failed = !response.actionSuccess,
-                    routedModelBadge = response.routedModelBadge
-                )
-                onSaveMessage(ChatHistoryEntity(role = "assistant", message = response.message))
-                if (response.actionLabel != null) {
-                    if (response.actionSuccess) haptics.confirm() else haptics.reject()
-                }
-            } catch (e: Exception) {
-                messages = messages + ChatMessage("Something went wrong: ${e.message ?: "unknown error"}", false, failed = true)
-                haptics.reject()
-            } finally {
-                thinking = false
-            }
+        val editCutoff = editingFromTimestamp
+        val priorHistory = if (editCutoff != null) {
+            onDeleteMessagesFrom(activeThreadId, editCutoff)
+            threadEntities.filter { it.timestamp < editCutoff }
+        } else {
+            threadEntities
         }
+        val attachmentToSend = pendingAttachment
+        val titleHint = priorHistory.firstOrNull { it.role == "user" }?.threadTitle?.takeIf { it.isNotBlank() }
+            ?: priorHistory.firstOrNull { it.role == "user" }?.message?.take(48)
+            ?: query.take(48)
+
+        input = ""
+        pendingAttachment = null
+        editingFromTimestamp = null
+        runTurn(
+            query = query,
+            priorHistory = priorHistory,
+            threadTitleHint = titleHint,
+            attachment = attachmentToSend,
+            saveUserMessage = true
+        )
     }
 
-    val idle = messages.none { it.isUser }
-    val suggestions = remember(events.isEmpty(), notifications.firstOrNull()?.packageName, memories.firstOrNull()?.key) {
-        suggestionsFor(context, events, notifications, memories)
+    fun regenerateAssistantReply(assistantMsg: ChatMessage) {
+        if (thinking) return
+        val idx = threadEntities.indexOfFirst { it.id == assistantMsg.id && it.timestamp == assistantMsg.timestamp }
+        if (idx <= 0) return
+        val precedingUser = threadEntities.subList(0, idx).lastOrNull { it.role == "user" } ?: return
+        val priorBeforeAssistant = threadEntities.subList(0, idx)
+        onDeleteMessagesFrom(activeThreadId, assistantMsg.timestamp)
+        val titleHint = threadEntities.firstOrNull { it.threadTitle.isNotBlank() }?.threadTitle ?: precedingUser.message.take(48)
+        runTurn(
+            query = precedingUser.message,
+            priorHistory = priorBeforeAssistant,
+            threadTitleHint = titleHint,
+            attachment = null,
+            saveUserMessage = false
+        )
+    }
+
+    val idle = displayMessages.none { it.isUser }
+    val suggestions = remember(events.isEmpty(), notifications.firstOrNull()?.packageName, memories.firstOrNull()?.key, !idle) {
+        suggestionsFor(context, events, notifications, memories, hasConversation = !idle)
     }
 
     LargeTitleScaffold(
         title = "Ask",
-        subtitle = { LargeTitleSubtitle("Runs on this phone. Nothing leaves it.") },
+        subtitle = { LargeTitleSubtitle("Multi-turn AI · Context-managed · On-device") },
         listState = listState,
         actions = {
             BarIconButton(
                 icon = AppleSymbols.History,
-                contentDescription = "Chat History",
+                contentDescription = "Conversations",
                 tint = colors.textHigh,
                 onClick = { showChatHistorySheet = true }
             )
@@ -385,7 +589,7 @@ fun AskScreen(
         },
         bottomBar = {
             Column(modifier = Modifier.fillMaxWidth()) {
-                if (messages.isNotEmpty() && !WindowInsets.isImeVisible) {
+                if (displayMessages.isNotEmpty() && !WindowInsets.isImeVisible && !thinking) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -403,11 +607,30 @@ fun AskScreen(
                     value = input,
                     onValueChange = { input = it },
                     canSend = input.isNotBlank() && !thinking,
+                    isGenerating = thinking,
                     isListening = isListening,
+                    isScanningAttachment = isScanningAttachment,
+                    attachment = pendingAttachment,
+                    editingActive = editingFromTimestamp != null,
                     voiceLevelProvider = voiceRms?.let { rms -> { rms } },
+                    onClearAttachment = { pendingAttachment = null },
+                    onCancelEdit = {
+                        editingFromTimestamp = null
+                        input = ""
+                    },
+                    onPickAttachment = {
+                        haptics.tick()
+                        mediaPickerLauncher.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                        )
+                    },
                     onSend = {
                         haptics.press()
                         send(input)
+                    },
+                    onStopGenerating = {
+                        haptics.press()
+                        cancelRequested = true
                     },
                     onStartMic = {
                         val perm = android.Manifest.permission.RECORD_AUDIO
@@ -424,87 +647,24 @@ fun AskScreen(
             }
         }
     ) {
-        item(key = "model-switcher-header") {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = Space.gutter)
-                    .padding(top = Space.xs, bottom = Space.s),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(Space.s)
-            ) {
-                val chipInteraction = remember { MutableInteractionSource() }
-                Row(
-                    modifier = Modifier
-                        .weight(1f, fill = false)
-                        .pressScale(chipInteraction, 0.95f)
-                        .clip(CircleShape)
-                        .background(colors.cardTranslucent)
-                        .border(0.5.dp, colors.cardBorder, CircleShape)
-                        .clickable(interactionSource = chipInteraction, indication = null) {
-                            haptics.tick()
-                            showModelSwitcherSheet = true
-                        }
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Icon(
-                        imageVector = if (activeModel.isRuleBased) AppleSymbols.Bolt else AppleSymbols.Cpu,
-                        contentDescription = null,
-                        tint = colors.accent,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Text(
-                        text = activeModel.displayLabel(),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = colors.textHigh,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-                    Icon(
-                        imageVector = AppleSymbols.ChevronDown,
-                        contentDescription = "Switch model",
-                        tint = colors.textMid,
-                        modifier = Modifier.size(15.dp)
-                    )
+        item(key = "chatbot-header-controls") {
+            ChatbotHeaderControls(
+                activeModel = activeModel,
+                report = liveReport,
+                hasMessages = displayMessages.isNotEmpty() || !pinnedSummary.isNullOrBlank(),
+                onOpenModelSwitcher = {
+                    haptics.tick()
+                    showModelSwitcherSheet = true
+                },
+                onOpenContextInspector = {
+                    haptics.tick()
+                    showContextSheet = true
+                },
+                onNewChat = {
+                    haptics.tick()
+                    startNewThread()
                 }
-
-                if (messages.isNotEmpty()) {
-                    Spacer(Modifier.weight(1f))
-                    val newChatInteraction = remember { MutableInteractionSource() }
-                    Row(
-                        modifier = Modifier
-                            .pressScale(newChatInteraction, 0.94f)
-                            .clip(CircleShape)
-                            .background(colors.accentWash)
-                            .border(0.5.dp, colors.accent.copy(alpha = 0.25f), CircleShape)
-                            .clickable(interactionSource = newChatInteraction, indication = null) {
-                                haptics.tick()
-                                threadCutoffTimestamp = System.currentTimeMillis()
-                                messages = emptyList()
-                                input = ""
-                            }
-                            .padding(horizontal = 12.dp, vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        Icon(
-                            imageVector = AppleSymbols.Plus,
-                            contentDescription = null,
-                            tint = colors.accentText,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Text(
-                            text = "New chat",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = colors.accentText,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                }
-            }
+            )
         }
 
         if (idle) {
@@ -516,11 +676,7 @@ fun AskScreen(
                         .padding(top = Space.s),
                     verticalArrangement = Arrangement.spacedBy(Space.xs)
                 ) {
-                    Text(
-                        text = "Suggested",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = colors.textMid
-                    )
+                    Text("Suggested", style = MaterialTheme.typography.labelMedium, color = colors.textMid)
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(Space.s),
                         verticalArrangement = Arrangement.spacedBy(Space.xs)
@@ -538,11 +694,7 @@ fun AskScreen(
                         .padding(top = Space.l),
                     verticalArrangement = Arrangement.spacedBy(Space.s)
                 ) {
-                    Text(
-                        text = "Quick actions",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = colors.textMid
-                    )
+                    Text("Quick actions", style = MaterialTheme.typography.labelMedium, color = colors.textMid)
                     Capabilities.chunked(2).forEach { pair ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -564,147 +716,259 @@ fun AskScreen(
             }
         }
 
-        itemsIndexed(messages, key = { index, _ -> "msg-$index-$threadCutoffTimestamp" }) { index, msg ->
+        itemsIndexed(
+            items = displayMessages,
+            key = { index, msg -> if (msg.isStreaming) "streaming-$activeThreadId" else "msg-$activeThreadId-${msg.id}-${msg.timestamp}-$index" }
+        ) { index, msg ->
             Bubble(
                 msg = msg,
-                animateIn = index >= liveFrom,
-                reveal = index == freshIndex,
-                onRevealed = { if (freshIndex == index) freshIndex = -1 },
+                animateIn = index >= liveFrom && !msg.isStreaming,
+                isSpeaking = speakingTimestamp == msg.timestamp,
                 onCopy = {
                     copyToClipboard(context, msg.text)
                     haptics.tick()
+                    Toast.makeText(context, "Copied to clipboard", Toast.LENGTH_SHORT).show()
                 },
-                onPrefill = if (msg.isUser) ({
+                onCopyCode = { code ->
+                    copyToClipboard(context, code)
+                    haptics.tick()
+                    Toast.makeText(context, "Code copied", Toast.LENGTH_SHORT).show()
+                },
+                onEditUserMessage = if (msg.isUser && !thinking) ({
+                    editingFromTimestamp = msg.timestamp
                     input = msg.text
                     haptics.tick()
+                }) else null,
+                onRegenerate = if (!msg.isUser && !msg.isStreaming && !thinking) ({
+                    haptics.tick()
+                    regenerateAssistantReply(msg)
+                }) else null,
+                onToggleSpeak = if (!msg.isUser && !msg.isStreaming && ttsEngine != null) ({
+                    haptics.tick()
+                    if (speakingTimestamp == msg.timestamp) {
+                        ttsEngine.stop()
+                        speakingTimestamp = null
+                    } else {
+                        speakingTimestamp = msg.timestamp
+                        ttsEngine.speak(msg.text)
+                    }
                 }) else null,
                 modifier = Modifier.animateItem(placementSpec = Motion.standard())
             )
         }
 
-        if (showThinking) {
-            item(key = "thinking") {
+        if (showThinkingDots) {
+            item(key = "thinking-dots") {
                 AppleTypingIndicator()
             }
         }
     }
 
     if (showModelSwitcherSheet) {
-        ModalBottomSheet(
-            onDismissRequest = { showModelSwitcherSheet = false },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = colors.surface,
-            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .padding(horizontal = Space.gutter)
-                    .padding(bottom = Space.l),
-                verticalArrangement = Arrangement.spacedBy(Space.s)
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    IconWell(icon = AppleSymbols.Cpu, tint = colors.accent, size = 36.dp)
-                    Column {
-                        Text("Assistant Mode", style = MaterialTheme.typography.headlineSmall, color = colors.textHigh)
-                        Text("Choose the on-device engine for Ask replies", style = MaterialTheme.typography.bodySmall, color = colors.textMid)
+        ModelSwitcherSheet(
+            activeModelId = activeModelId,
+            onSelectModel = { model ->
+                val isInstalled = ModelCatalog.isInstalled(context, model.id)
+                if (isInstalled || model.isRuleBased) {
+                    scope.launch {
+                        val path = if (model.isRuleBased) null else ModelCatalog.getModelFile(context, model.id).absolutePath
+                        app?.extractionEngine?.switchModel(path, model.name)
+                        ModelCatalog.setActiveModelId(context, model.id)
+                        activeModelId = model.id
+                        haptics.confirm()
+                        Toast.makeText(context, "Active mode: ${model.displayLabel()}", Toast.LENGTH_SHORT).show()
                     }
+                    showModelSwitcherSheet = false
+                } else {
+                    showModelSwitcherSheet = false
+                    onOpenModelManager()
                 }
-                Spacer(Modifier.height(Space.xs))
-                ModelCatalog.models
-                    .filter { it.isRuleBased || ModelCatalog.isLlmModel(it) }
-                    .forEach { model ->
-                    val isCurrent = model.id == activeModelId
-                    val isInstalled = ModelCatalog.isInstalled(context, model.id)
-                    TranslucentCard(
-                        containerColor = if (isCurrent) colors.accentWash else colors.surfaceRaised,
-                        borderColor = if (isCurrent) colors.accent.copy(alpha = 0.55f) else colors.cardBorder,
-                        shape = RoundedCornerShape(20.dp),
-                        padding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
-                        onClick = {
-                            if (isInstalled || model.isRuleBased) {
-                                scope.launch {
-                                    val path = if (model.isRuleBased) null else ModelCatalog.getModelFile(context, model.id).absolutePath
-                                    app?.extractionEngine?.switchModel(path, model.name)
-                                    ModelCatalog.setActiveModelId(context, model.id)
-                                    activeModelId = model.id
-                                    haptics.confirm()
-                                    Toast.makeText(context, "Active mode: ${model.displayLabel()}", Toast.LENGTH_SHORT).show()
-                                }
-                                showModelSwitcherSheet = false
-                            } else {
-                                showModelSwitcherSheet = false
-                                onOpenModelManager()
-                            }
-                        }
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(model.displayLabel(), style = MaterialTheme.typography.titleMedium, color = colors.textHigh)
-                                    if (isCurrent) {
-                                        Spacer(Modifier.width(8.dp))
-                                        StatusPill(text = "Active", tint = colors.accent)
-                                    }
-                                }
-                                Spacer(Modifier.height(2.dp))
-                                Text(
-                                    text = if (model.isRuleBased) "Built-in · Instant local actions" else "${model.formattedSize} · ${if (isInstalled) "Ready offline" else "Download required"}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = if (isInstalled || model.isRuleBased) colors.textMid else colors.warning
-                                )
-                            }
-                            if (isCurrent) {
-                                Icon(Icons.Rounded.CheckCircle, contentDescription = "Active", tint = colors.accent, modifier = Modifier.size(20.dp))
-                            } else if (!isInstalled && !model.isRuleBased) {
-                                Text("Download", style = MaterialTheme.typography.labelLarge, color = colors.accentText)
-                            }
-                        }
-                    }
+            },
+            onOpenModelManager = {
+                showModelSwitcherSheet = false
+                onOpenModelManager()
+            },
+            onDismiss = { showModelSwitcherSheet = false }
+        )
+    }
+
+    if (showContextSheet) {
+        ContextWindowSheet(
+            report = liveReport,
+            settings = chatSettings,
+            compactedSummary = pinnedSummary,
+            hasTurnsToCompact = threadEntities.size >= 4,
+            onUpdateSettings = { updated ->
+                chatSettings = updated
+                ChatPreferences.save(context, updated)
+                haptics.tick()
+            },
+            onCompactNow = {
+                val older = if (threadEntities.size > 4) threadEntities.dropLast(4) else threadEntities
+                val summary = ChatContextManager.compactHistorySummary(older)
+                if (summary.isNotBlank()) {
+                    pinnedSummary = summary
+                    haptics.confirm()
+                    Toast.makeText(context, "Older turns compacted into context memory", Toast.LENGTH_SHORT).show()
                 }
-                Spacer(Modifier.height(Space.xs))
-                PrimaryButton(
-                    text = "Manage Offline Models",
-                    onClick = {
-                        showModelSwitcherSheet = false
-                        onOpenModelManager()
-                    }
-                )
-            }
-        }
+            },
+            onNewChat = { startNewThread() },
+            onDismiss = { showContextSheet = false }
+        )
     }
 
     if (showChatHistorySheet) {
-        ChatHistorySheet(
+        ThreadedChatHistorySheet(
             history = chatHistory,
-            onDismiss = { showChatHistorySheet = false },
-            onClear = {
-                messages = emptyList()
+            activeThreadId = activeThreadId,
+            onSelectThread = { selectedId ->
+                activeThreadId = selectedId
+                pinnedSummary = null
+                editingFromTimestamp = null
+                input = ""
+            },
+            onDeleteThread = { deletedId ->
+                onDeleteThread(deletedId)
+                if (deletedId == activeThreadId) startNewThread()
+                haptics.tick()
+            },
+            onNewChat = { startNewThread() },
+            onClearAll = {
                 onClearChatHistory()
+                startNewThread()
                 haptics.confirm()
             },
-            onSelectMessage = { selectedText -> input = selectedText }
+            onDismiss = { showChatHistorySheet = false }
         )
     }
 }
 
-/**
- * Floating Liquid Glass Composer Capsule above the floating tab bar.
- */
+@Composable
+private fun ChatbotHeaderControls(
+    activeModel: ModelItem,
+    report: ContextWindowReport,
+    hasMessages: Boolean,
+    onOpenModelSwitcher: () -> Unit,
+    onOpenContextInspector: () -> Unit,
+    onNewChat: () -> Unit
+) {
+    val colors = Tokito.colors
+    val contextDotColor = when {
+        report.utilizationRatio >= 0.90f -> colors.danger
+        report.utilizationRatio >= 0.72f -> colors.warning
+        else -> colors.accent
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = Space.gutter)
+            .padding(top = Space.xs, bottom = Space.s),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Space.xs)
+    ) {
+        val modelInteraction = remember { MutableInteractionSource() }
+        Row(
+            modifier = Modifier
+                .pressScale(modelInteraction, 0.95f)
+                .clip(CircleShape)
+                .background(colors.cardTranslucent)
+                .border(0.5.dp, colors.cardBorder, CircleShape)
+                .clickable(interactionSource = modelInteraction, indication = null, onClick = onOpenModelSwitcher)
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Icon(
+                imageVector = if (activeModel.isRuleBased) AppleSymbols.Bolt else AppleSymbols.Cpu,
+                contentDescription = null,
+                tint = colors.accent,
+                modifier = Modifier.size(15.dp)
+            )
+            Text(
+                text = activeModel.displayLabel(),
+                style = MaterialTheme.typography.labelLarge,
+                color = colors.textHigh,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Icon(
+                imageVector = AppleSymbols.ChevronDown,
+                contentDescription = "Switch model",
+                tint = colors.textMid,
+                modifier = Modifier.size(14.dp)
+            )
+        }
+
+        val ctxInteraction = remember { MutableInteractionSource() }
+        Row(
+            modifier = Modifier
+                .pressScale(ctxInteraction, 0.95f)
+                .clip(CircleShape)
+                .background(colors.cardTranslucent)
+                .border(0.5.dp, colors.cardBorder, CircleShape)
+                .clickable(interactionSource = ctxInteraction, indication = null, onClick = onOpenContextInspector)
+                .padding(horizontal = 11.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Box(Modifier.size(7.dp).clip(CircleShape).background(contextDotColor))
+            Text(
+                text = "${report.utilizationPercent}% · ${report.usedPromptTokens}/${report.totalWindowTokens}t",
+                style = MaterialTheme.typography.labelMedium,
+                color = colors.textMid,
+                maxLines = 1
+            )
+        }
+
+        if (hasMessages) {
+            val newChatInteraction = remember { MutableInteractionSource() }
+            Row(
+                modifier = Modifier
+                    .pressScale(newChatInteraction, 0.94f)
+                    .clip(CircleShape)
+                    .background(colors.accentWash)
+                    .border(0.5.dp, colors.accent.copy(alpha = 0.25f), CircleShape)
+                    .clickable(interactionSource = newChatInteraction, indication = null, onClick = onNewChat)
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Icon(
+                    imageVector = AppleSymbols.Plus,
+                    contentDescription = null,
+                    tint = colors.accentText,
+                    modifier = Modifier.size(14.dp)
+                )
+                Text(
+                    text = "New chat",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = colors.accentText,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Composer(
     value: String,
     onValueChange: (String) -> Unit,
     canSend: Boolean,
+    isGenerating: Boolean,
     isListening: Boolean,
+    isScanningAttachment: Boolean,
+    attachment: ChatAttachment?,
+    editingActive: Boolean,
     voiceLevelProvider: (() -> Float)?,
+    onClearAttachment: () -> Unit,
+    onCancelEdit: () -> Unit,
+    onPickAttachment: () -> Unit,
     onSend: () -> Unit,
+    onStopGenerating: () -> Unit,
     onStartMic: () -> Unit,
     onStopMic: (VoicePillStopReason) -> Unit
 ) {
@@ -716,240 +980,227 @@ private fun Composer(
 
     val chrome = LocalBottomChrome.current
     val imeVisible = WindowInsets.isImeVisible
-    val sendFill by animateColorAsState(if (canSend) colors.accentFill else colors.fill, Motion.standard(), label = "sendFill")
-    val sendGlyph by animateColorAsState(if (canSend) colors.onAccent else colors.textLow, Motion.standard(), label = "sendGlyph")
+    val actionFill by animateColorAsState(
+        targetValue = when {
+            isGenerating -> colors.danger
+            canSend -> colors.accentFill
+            else -> colors.fill
+        },
+        animationSpec = Motion.standard(),
+        label = "sendFill"
+    )
+    val actionGlyph by animateColorAsState(
+        targetValue = if (isGenerating || canSend) colors.onAccent else colors.textLow,
+        animationSpec = Motion.standard(),
+        label = "sendGlyph"
+    )
 
     val glassModifier = if (useLiquidGlass) {
-        Modifier.liquidGlass(config = glassConfig, shape = CircleShape, applyEdgeEffects = true)
+        Modifier.liquidGlass(config = glassConfig, shape = RoundedCornerShape(26.dp), applyEdgeEffects = true)
     } else {
         Modifier
-            .clip(CircleShape)
+            .clip(RoundedCornerShape(26.dp))
             .background(colors.glassFallback)
-            .border(0.5.dp, colors.cardBorder, CircleShape)
+            .border(0.5.dp, colors.cardBorder, RoundedCornerShape(26.dp))
     }
 
-    Row(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
             .windowInsetsPadding(WindowInsets.ime.union(WindowInsets(bottom = chrome)))
-            .padding(horizontal = Space.gutter, vertical = Space.xs)
-            .then(glassModifier)
-            .padding(start = Space.l, end = 6.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .padding(horizontal = Space.gutter, vertical = Space.xs),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        BasicTextField(
-            value = value,
-            onValueChange = onValueChange,
-            modifier = Modifier.weight(1f).padding(vertical = 13.dp),
-            textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.textHigh),
-            cursorBrush = SolidColor(colors.accent),
-            maxLines = 4,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-            keyboardActions = KeyboardActions(onSend = { if (canSend) onSend() }),
-            decorationBox = { inner ->
-                Box {
-                    if (value.isEmpty()) {
-                        Text(
-                            if (isListening) "Listening…" else "Ask Tokito",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = if (isListening) colors.accent else colors.textMid
-                        )
-                    }
-                    inner()
+        if (editingActive || attachment != null || isScanningAttachment) {
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (editingActive) {
+                    ComposerBannerChip(
+                        icon = AppleSymbols.Reply,
+                        label = "Editing earlier turn",
+                        tint = colors.accentText,
+                        onClear = onCancelEdit
+                    )
+                }
+                if (isScanningAttachment) {
+                    ComposerBannerChip(
+                        icon = AppleSymbols.Photo,
+                        label = "Scanning image OCR…",
+                        tint = colors.accent,
+                        onClear = null
+                    )
+                } else if (attachment != null) {
+                    ComposerBannerChip(
+                        icon = AppleSymbols.DocText,
+                        label = "${attachment.label} · ${attachment.extractedText.length} chars",
+                        tint = colors.accentText,
+                        onClear = onClearAttachment
+                    )
                 }
             }
-        )
-        if (value.isNotEmpty() && !isListening) {
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(glassModifier)
+                .padding(start = 6.dp, end = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            val attachInteraction = remember { MutableInteractionSource() }
             Box(
                 modifier = Modifier
-                    .size(34.dp)
+                    .size(38.dp)
+                    .pressScale(attachInteraction, 0.9f)
                     .clip(CircleShape)
                     .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
+                        interactionSource = attachInteraction,
                         indication = null,
-                        onClick = { onValueChange("") }
+                        enabled = !isGenerating && !isScanningAttachment,
+                        role = Role.Button,
+                        onClick = onPickAttachment
                     ),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = AppleSymbols.ClearCircle,
-                    contentDescription = "Clear text",
-                    tint = colors.textLow,
+                    imageVector = AppleSymbols.Plus,
+                    contentDescription = "Attach image or document",
+                    tint = if (!isGenerating) colors.textMid else colors.textLow,
                     modifier = Modifier.size(18.dp)
                 )
             }
-        }
-        // Only show inline dictation inside Composer when the keyboard covers the bottom Voice Orb (or actively listening)
-        // so two microphone icons never stack vertically on the Ask screen.
-        AnimatedVisibility(visible = imeVisible || isListening) {
-            VoicePill(
-                listening = isListening,
-                onStart = onStartMic,
-                onStop = { reason, _ -> onStopMic(reason) },
-                accentColor = colors.accent,
-                iconColor = colors.textMid,
-                background = colors.fill,
-                size = 36.dp,
-                mode = VoicePillMode.Auto,
-                levelProvider = voiceLevelProvider,
-                modifier = Modifier.padding(end = 4.dp)
+
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                modifier = Modifier.weight(1f).padding(vertical = 13.dp, horizontal = 6.dp),
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.textHigh),
+                cursorBrush = SolidColor(colors.accent),
+                maxLines = 4,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                keyboardActions = KeyboardActions(onSend = { if (canSend) onSend() }),
+                decorationBox = { inner ->
+                    Box {
+                        if (value.isEmpty()) {
+                            Text(
+                                text = when {
+                                    isListening -> "Listening…"
+                                    isGenerating -> "Generating reply…"
+                                    else -> "Message Tokito"
+                                },
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = if (isListening) colors.accent else colors.textMid
+                            )
+                        }
+                        inner()
+                    }
+                }
             )
-        }
-        val interaction = remember { MutableInteractionSource() }
-        Box(
-            modifier = Modifier
-                .size(44.dp)
-                .pressScale(interaction, 0.9f)
-                .clickable(interactionSource = interaction, indication = null, enabled = canSend, role = Role.Button, onClick = onSend)
-                .semantics { contentDescription = "Send" },
-            contentAlignment = Alignment.Center
-        ) {
+
+            if (value.isNotEmpty() && !isListening && !isGenerating) {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = { onValueChange("") }
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = AppleSymbols.ClearCircle,
+                        contentDescription = "Clear text",
+                        tint = colors.textLow,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+
+            AnimatedVisibility(visible = (imeVisible || isListening) && !isGenerating) {
+                VoicePill(
+                    listening = isListening,
+                    onStart = onStartMic,
+                    onStop = { reason, _ -> onStopMic(reason) },
+                    accentColor = colors.accent,
+                    iconColor = colors.textMid,
+                    background = colors.fill,
+                    size = 36.dp,
+                    mode = VoicePillMode.Auto,
+                    levelProvider = voiceLevelProvider,
+                    modifier = Modifier.padding(end = 4.dp)
+                )
+            }
+
+            val interaction = remember { MutableInteractionSource() }
             Box(
-                modifier = Modifier.size(36.dp).clip(CircleShape).background(sendFill),
+                modifier = Modifier
+                    .size(44.dp)
+                    .pressScale(interaction, 0.9f)
+                    .clickable(
+                        interactionSource = interaction,
+                        indication = null,
+                        enabled = isGenerating || canSend,
+                        role = Role.Button,
+                        onClick = { if (isGenerating) onStopGenerating() else onSend() }
+                    )
+                    .semantics { contentDescription = if (isGenerating) "Stop generating" else "Send" },
                 contentAlignment = Alignment.Center
             ) {
-                Icon(AppleSymbols.ArrowUp, contentDescription = null, tint = sendGlyph, modifier = Modifier.size(18.dp))
+                Box(
+                    modifier = Modifier.size(36.dp).clip(CircleShape).background(actionFill),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (isGenerating) AppleSymbols.StopFill else AppleSymbols.ArrowUp,
+                        contentDescription = null,
+                        tint = actionGlyph,
+                        modifier = Modifier.size(if (isGenerating) 15.dp else 18.dp)
+                    )
+                }
             }
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ChatHistorySheet(
-    history: List<ChatHistoryEntity>,
-    onDismiss: () -> Unit,
-    onClear: () -> Unit,
-    onSelectMessage: (String) -> Unit
+private fun ComposerBannerChip(
+    icon: ImageVector,
+    label: String,
+    tint: Color,
+    onClear: (() -> Unit)?
 ) {
     val colors = Tokito.colors
-    var searchQuery by remember { mutableStateOf("") }
-    var confirmClearDialog by remember { mutableStateOf(false) }
-
-    val filtered = remember(history, searchQuery) {
-        if (searchQuery.isBlank()) history
-        else history.filter { it.message.contains(searchQuery, ignoreCase = true) }
-    }
-
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = colors.surface,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    Row(
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(colors.cardTranslucent)
+            .border(0.5.dp, colors.cardBorder, CircleShape)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .imePadding()
-                .padding(bottom = Space.l)
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = Space.gutter, vertical = Space.s),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column {
-                    Text("Chat History", style = MaterialTheme.typography.headlineMedium, color = colors.textHigh)
-                    Text("${history.size} saved messages", style = MaterialTheme.typography.bodySmall, color = colors.textMid)
-                }
-                if (history.isNotEmpty()) {
-                    LinkButton(
-                        text = "Clear All",
-                        color = colors.danger,
-                        onClick = { confirmClearDialog = true }
-                    )
-                }
-            }
-
-            if (history.isNotEmpty()) {
-                Box(modifier = Modifier.padding(horizontal = Space.gutter, vertical = Space.xs)) {
-                    TokitoTextField(
-                        value = searchQuery,
-                        onValueChange = { searchQuery = it },
-                        placeholder = "Search past conversations…"
-                    )
-                }
-            }
-
-            if (filtered.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 48.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        if (searchQuery.isBlank()) "No conversation history yet." else "No messages match \"$searchQuery\"",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.textMid
-                    )
-                }
-            } else {
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 450.dp)
-                        .padding(horizontal = Space.gutter)
-                ) {
-                    items(filtered, key = { it.id }) { item ->
-                        val isUser = item.role == "user"
-                        val timeStr = remember(item.timestamp) {
-                            SimpleDateFormat("d MMM, h:mm a", Locale.getDefault()).format(Date(item.timestamp))
-                        }
-                        TranslucentCard(
-                            modifier = Modifier.padding(vertical = 4.dp),
-                            shape = RoundedCornerShape(18.dp),
-                            containerColor = colors.surfaceRaised,
-                            padding = PaddingValues(12.dp),
-                            onClick = {
-                                onSelectMessage(item.message)
-                                onDismiss()
-                            }
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(
-                                    text = if (isUser) "You" else "Tokito",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (isUser) colors.accent else colors.textMid
-                                )
-                                Text(text = timeStr, style = MaterialTheme.typography.labelSmall, color = colors.textLow)
-                            }
-                            Spacer(Modifier.height(4.dp))
-                            Text(text = item.message, style = MaterialTheme.typography.bodyMedium, color = colors.textHigh)
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    if (confirmClearDialog) {
-        AlertDialog(
-            onDismissRequest = { confirmClearDialog = false },
-            shape = MaterialTheme.shapes.extraLarge,
-            containerColor = colors.surface,
-            title = { Text("Clear Chat History?") },
-            text = { Text("This will permanently delete all stored conversation records from your phone's database.") },
-            confirmButton = {
-                LinkButton(
-                    text = "Clear History",
-                    color = colors.danger,
-                    onClick = {
-                        confirmClearDialog = false
-                        onClear()
-                        onDismiss()
-                    }
-                )
-            },
-            dismissButton = { LinkButton(text = "Cancel", onClick = { confirmClearDialog = false }) }
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(14.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = colors.textHigh,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.widthIn(max = 220.dp)
         )
+        if (onClear != null) {
+            Icon(
+                imageVector = AppleSymbols.ClearCircle,
+                contentDescription = "Remove",
+                tint = colors.textLow,
+                modifier = Modifier.size(15.dp).clickable(onClick = onClear)
+            )
+        }
     }
 }
 
@@ -1003,10 +1254,12 @@ private fun CapabilityTile(
 private fun Bubble(
     msg: ChatMessage,
     animateIn: Boolean,
-    reveal: Boolean,
-    onRevealed: () -> Unit,
+    isSpeaking: Boolean,
     onCopy: () -> Unit,
-    onPrefill: (() -> Unit)? = null,
+    onCopyCode: (String) -> Unit,
+    onEditUserMessage: (() -> Unit)? = null,
+    onRegenerate: (() -> Unit)? = null,
+    onToggleSpeak: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val colors = Tokito.colors
@@ -1018,11 +1271,11 @@ private fun Bubble(
     val bubbleShape = RoundedCornerShape(big, big, if (msg.isUser) tail else big, if (msg.isUser) big else tail)
     val interaction = remember { MutableInteractionSource() }
 
-    Box(
+    Column(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = Space.gutter, vertical = Space.xs),
-        contentAlignment = if (msg.isUser) Alignment.CenterEnd else Alignment.CenterStart
+        horizontalAlignment = if (msg.isUser) Alignment.End else Alignment.Start
     ) {
         AnimatedVisibility(
             visibleState = shown,
@@ -1030,8 +1283,8 @@ private fun Bubble(
         ) {
             Column(
                 modifier = Modifier
-                    .widthIn(max = 312.dp)
-                    .pressScale(interaction, 0.98f)
+                    .widthIn(max = if (msg.isUser) 300.dp else 336.dp)
+                    .pressScale(interaction, 0.985f)
                     .clip(bubbleShape)
                     .background(if (msg.isUser) colors.accentFill else colors.cardTranslucent)
                     .then(
@@ -1050,7 +1303,7 @@ private fun Bubble(
                     .combinedClickable(
                         interactionSource = interaction,
                         indication = null,
-                        onClick = { onPrefill?.invoke() },
+                        onClick = { onEditUserMessage?.invoke() },
                         onLongClick = onCopy
                     )
                     .padding(horizontal = 15.dp, vertical = 12.dp)
@@ -1070,19 +1323,116 @@ private fun Bubble(
                         Text(
                             text = msg.actionLabel ?: msg.routedModelBadge ?: "Tokito",
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = if (msg.failed) colors.warning else colors.accentText
+                            color = if (msg.failed) colors.warning else colors.accentText,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                } else if (!msg.attachmentLabel.isNullOrBlank()) {
+                    Row(
+                        modifier = Modifier.padding(bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(AppleSymbols.DocText, contentDescription = null, tint = colors.onAccent.copy(alpha = 0.85f), modifier = Modifier.size(13.dp))
+                        Text(
+                            text = msg.attachmentLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.onAccent.copy(alpha = 0.85f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
-                WordRevealText(
-                    text = msg.text,
-                    animate = reveal && !msg.isUser,
-                    onRevealed = onRevealed,
-                    color = if (msg.isUser) colors.onAccent else colors.textHigh,
-                    style = MaterialTheme.typography.bodyLarge
+
+                if (msg.isUser) {
+                    Text(
+                        text = msg.text,
+                        color = colors.onAccent,
+                        style = MaterialTheme.typography.bodyLarge
+                    )
+                } else {
+                    val displayBody = if (msg.isStreaming) "${msg.text} ▍" else msg.text
+                    MarkdownMessageText(
+                        text = displayBody,
+                        textColor = colors.textHigh,
+                        style = MaterialTheme.typography.bodyLarge,
+                        onCopyCode = onCopyCode
+                    )
+                }
+            }
+        }
+
+        if (!msg.isUser && !msg.isStreaming) {
+            Row(
+                modifier = Modifier.padding(top = 4.dp, start = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                MessageActionIcon(
+                    icon = AppleSymbols.Copy,
+                    label = "Copy",
+                    tint = colors.textMid,
+                    onClick = onCopy
+                )
+                if (onRegenerate != null) {
+                    MessageActionIcon(
+                        icon = AppleSymbols.ArrowCounterClockwise,
+                        label = "Regenerate",
+                        tint = colors.textMid,
+                        onClick = onRegenerate
+                    )
+                }
+                if (onToggleSpeak != null) {
+                    MessageActionIcon(
+                        icon = if (isSpeaking) AppleSymbols.StopFill else AppleSymbols.Speaker,
+                        label = if (isSpeaking) "Stop" else "Read",
+                        tint = if (isSpeaking) colors.accentText else colors.textMid,
+                        onClick = onToggleSpeak
+                    )
+                }
+                if (msg.promptTokens > 0 && msg.contextMaxTokens > 0) {
+                    Text(
+                        text = "${msg.promptTokens}/${msg.contextMaxTokens}t",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.textLow
+                    )
+                }
+            }
+        } else if (msg.isUser && onEditUserMessage != null) {
+            Row(
+                modifier = Modifier.padding(top = 3.dp, end = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Tap to edit",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.textLow,
+                    modifier = Modifier.clickable(onClick = onEditUserMessage)
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun MessageActionIcon(
+    icon: ImageVector,
+    label: String,
+    tint: Color,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .clip(CircleShape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 6.dp, vertical = 3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Icon(imageVector = icon, contentDescription = label, tint = tint, modifier = Modifier.size(13.dp))
+        Text(text = label, style = MaterialTheme.typography.labelSmall, color = tint)
     }
 }
 
@@ -1114,5 +1464,39 @@ private fun AppleTypingIndicator(modifier: Modifier = Modifier) {
             Box(Modifier.size(7.dp).clip(CircleShape).background(colors.textMid.copy(alpha = dot2)))
             Box(Modifier.size(7.dp).clip(CircleShape).background(colors.textMid.copy(alpha = dot3)))
         }
+    }
+}
+
+private suspend fun extractImageAttachment(context: Context, uri: Uri): ChatAttachment? {
+    val bitmap = runCatching {
+        val raw: Bitmap = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri)) { decoder, info, _ ->
+                val maxSide = maxOf(info.size.width, info.size.height)
+                if (maxSide > 1600) {
+                    val sample = (maxSide + 1599) / 1600
+                    decoder.setTargetSampleSize(sample)
+                }
+                decoder.isMutableRequired = true
+            }
+        } else {
+            @Suppress("DEPRECATION")
+            context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
+                ?: return null
+        }
+        raw
+    }.getOrNull() ?: return null
+
+    return try {
+        val extracted = VisualContextExtractor.extractVisualText(bitmap)
+        val fraudReport = MirageVLM.detectVisualFraud(context, bitmap)
+        val label = uri.lastPathSegment?.substringAfterLast('/')?.take(28)?.ifBlank { "Image" } ?: "Image"
+        val warning = if (fraudReport.isFraudSuspected && fraudReport.indicators.isNotEmpty()) {
+            fraudReport.indicators.joinToString(", ")
+        } else {
+            null
+        }
+        ChatAttachment(label = label, extractedText = extracted, sourceType = "Image OCR", warning = warning)
+    } finally {
+        runCatching { bitmap.recycle() }
     }
 }
