@@ -91,73 +91,12 @@ class AssistantIntentDispatcher(
         }
 
         if (lower.isBlank()) {
-            return@withContext reply("I didn't catch that. Try \"Open WhatsApp\" or \"What's pending today?\"", success = false, label = "Assistant")
+            return@withContext reply("I didn't catch that. Please say or type a question or command.", success = false, label = "Assistant")
         }
 
-        // Vision / Document inspection intent handling
-        if (routing.useCase == com.teamtokito.tokito.models.ModelUseCase.VISION_OCR && capturedFrame == null) {
-            val isMirage = com.teamtokito.tokito.cactus.CactusEngine.isMirageAvailable(context)
-            val msg = if (isMirage) {
-                "Mirage VLM is active (Cactus 2-bit ~22MB). I can inspect documents, Aadhaar cards, and legal notices offline with zero cloud telemetry. Enable Live Camera or scan in Vault to inspect."
-            } else {
-                "Document & Vision processing detected. To analyze documents offline with Mirage VLM, install it in AI Model Manager."
-            }
-            return@withContext reply(msg, label = "Vision Intelligence")
-        }
-
-        // 1. Identity & Introduction
-        if (lower.contains("who are you") || lower.contains("what is your name") || lower.contains("your name") ||
-            Regex("who (made|created|built|developed|designed) you").containsMatchIn(lower) || lower.contains("what are you")
-        ) {
-            return@withContext reply(
-                "I am Tokito, your on-device mobile AI assistant. I can open apps like WhatsApp and YouTube, set reminders, manage your agenda, and assist with your daily tasks completely privately on your device.",
-                label = "About Tokito"
-            )
-        }
-
-        // 2. Greetings & Politeness
-        if (lower.matches(Regex("^(h+i+|h+e+l+o+|h+e+y+|yo+|namaste|hola|good (morning|evening|afternoon|night))\\b.*"))) {
-            return@withContext reply(
-                "Hello! I'm Tokito. What can I do for you right now? You can say \"Open WhatsApp\", \"Open YouTube\", \"Remind me to call mom in 30 minutes\", or ask about your schedule.",
-                label = "Greeting"
-            )
-        }
-
-        if (lower.contains("how are you")) {
-            return@withContext reply("I'm doing great and running fast on your device! Ready to help you with apps, files, reminders, or tasks.", label = "Status")
-        }
-
-        // 3. Reminders: "remind me to call mom in 30 minutes", "set a reminder at 5 pm to submit the deck"
+        // 1. Reminders: "remind me to call mom in 30 minutes", "set a reminder at 5 pm to submit the deck"
         if (Regex("^(remind me|set (a )?reminder|reminder)\\b").containsMatchIn(lower)) {
             return@withContext handleReminder(cleaned, ::reply)
-        }
-
-        // 4. Capabilities / Help
-        if (lower.contains("what can you do") || lower.contains("what do you do") ||
-            lower.contains("how can you help") || lower == "help" || lower == "features"
-        ) {
-            val message = "Here is what I can do for you:\n• Launch Apps: \"Open WhatsApp\", \"Open YouTube\", \"Open Camera\"\n• Reminders: \"Remind me to call mom in 30 minutes\"\n• Device Control: \"Turn on flashlight\", \"Turn off torch\"\n• Agenda & Tasks: \"What's pending today?\", \"My schedule\"\n• Local AI Q&A and instant voice responses."
-            val spoken = "I can open apps like WhatsApp and YouTube, set reminders, control your flashlight, and manage your daily tasks."
-            return@withContext reply(message, spoken, label = "Capabilities")
-        }
-
-        // 5. Current Time & Date
-        if (asksForTimeOrDate(lower)) {
-            val now = Date()
-            val timeFormat = SimpleDateFormat("h:mm a", Locale.getDefault())
-            val dateFormat = SimpleDateFormat("EEEE, MMMM d, yyyy", Locale.getDefault())
-            return@withContext reply("It's ${timeFormat.format(now)} on ${dateFormat.format(now)}.", label = "Clock")
-        }
-
-        // 6. Jokes
-        if (Regex("\\bjokes?\\b").containsMatchIn(lower)) {
-            val jokes = listOf(
-                "Why do programmers prefer dark mode? Because light attracts bugs! 😄",
-                "Why did the smartphone go to school? To become a smart phone! 📱",
-                "There are 10 types of people in the world: those who understand binary, and those who don't. 🤖",
-                "Why did the developer go broke? Because they used up all their cache! 💰"
-            )
-            return@withContext reply(jokes.random(), label = "Humor")
         }
 
         // 6.5. WhatsApp Message Automation with LAYA Decision Engine
@@ -288,111 +227,63 @@ class AssistantIntentDispatcher(
             return@withContext reply(result.message, type = ActionCategory.DEVICE_CONTROL, success = result.success, label = "Flashlight")
         }
 
-        if (lower.contains("what's pending") || lower.contains("whats pending") || lower.contains("my tasks") ||
-            lower.contains("schedule today") || lower.contains("my schedule") ||
-            lower.contains("what do i have") || lower.contains("agenda") || lower.contains("commitments")
-        ) {
-            val pendingEvents = events.filter { it.status != "done" }
-            val message = if (pendingEvents.isNotEmpty()) {
-                val summary = pendingEvents.take(3).joinToString("; ") {
-                    "${it.extractedWhat ?: "Task"} at ${it.extractedWhen ?: "unspecified time"}"
-                }
-                "You have ${pendingEvents.size} pending task${if (pendingEvents.size > 1) "s" else ""}: $summary."
-            } else {
-                "Your schedule is clear! You have no pending tasks today."
-            }
-            return@withContext reply(message, type = ActionCategory.TASK_SCHEDULE, label = "Schedule")
-        }
-
-        // 11.5. Live Camera Vision Processing
+        // Live Camera Vision Processing (Cactus Mirage VLM + VisualContextExtractor + Active LLM)
         if (capturedFrame != null) {
             val visualText = com.teamtokito.tokito.vision.VisualContextExtractor.extractVisualText(capturedFrame)
-            Log.d(tag, "Captured visual frame text: '$visualText'")
-            val isVisionQuery = routing.useCase == com.teamtokito.tokito.models.ModelUseCase.VISION_OCR ||
-                lower.contains("see") || lower.contains("look") || lower.contains("read") ||
-                lower.contains("this") || lower.contains("camera") || lower.contains("what is") ||
-                lower.contains("expire") || lower.contains("total") || lower.contains("price")
+            val fraudReport = com.teamtokito.tokito.cactus.MirageVLM.detectVisualFraud(context, capturedFrame)
+            Log.d(tag, "Captured visual frame text: '$visualText', fraudSuspected=${fraudReport.isFraudSuspected}")
 
-            if (visualText.isNotBlank() || isVisionQuery) {
-                val hasLlm = engine != null
-                val visionAnswer = if (hasLlm && visualText.isNotBlank()) {
-                    val prompt = "You are looking at an image or document through the camera. Extracted visible text: \"$visualText\". User question: \"$cleaned\". Provide a direct, natural, spoken answer."
-                    val llmResp = engine.generateChatResponse(prompt)
-                    if (!llmResp.isNullOrBlank()) llmResp else com.teamtokito.tokito.vision.VisualContextExtractor.synthesizeVisualResponse(cleaned, visualText)
-                } else {
-                    com.teamtokito.tokito.vision.VisualContextExtractor.synthesizeVisualResponse(cleaned, visualText)
-                }
-
-                return@withContext reply(
-                    message = visionAnswer,
-                    spoken = visionAnswer,
-                    type = ActionCategory.CONVERSATION,
-                    success = true,
-                    label = "Live Vision",
-                    modelName = "Mirage VLM",
-                    modelBadge = "Mirage VLM · Live Vision"
-                )
+            val hasLlm = engine != null
+            val baseAnswer = if (hasLlm && visualText.isNotBlank()) {
+                val prompt = "You are looking at an image or document through the camera. Extracted visible text: \"$visualText\". User question: \"$cleaned\". Provide a direct, natural, spoken answer."
+                val llmResp = engine.generateChatResponse(prompt)
+                if (!llmResp.isNullOrBlank()) llmResp else com.teamtokito.tokito.vision.VisualContextExtractor.synthesizeVisualResponse(cleaned, visualText)
+            } else {
+                com.teamtokito.tokito.vision.VisualContextExtractor.synthesizeVisualResponse(cleaned, visualText)
             }
-        }
-
-        // 12. Anything else: answer it with the on-device model.
-        // Questions explicitly about what the user has saved go through the memory lookup;
-        // everything else is a normal question and gets a normal answer.
-        val asksAboutAllMemories = Regex("\\b(what (else )?(do you know|is saved|have you saved)|tell me (about me|what you know)|show (my )?memories|list (my )?memories|everything you know|about me)\\b", RegexOption.IGNORE_CASE).containsMatchIn(lower)
-        if (asksAboutAllMemories && memories.isNotEmpty()) {
-            val summary = buildString {
-                append("Here's what I know about you:\n")
-                memories.forEach { append("• ${it.key}: ${it.value}\n") }
-            }.trimEnd()
-            return@withContext reply(summary, label = "Memory")
-        }
-
-        val asksAboutMemory = Regex("\\b(my|i have|do i|did i|remember|saved|remind(ed)? me)\\b").containsMatchIn(lower)
-        // A fact the user saved ("what's my branch?") is answered from the fact itself: exact and
-        // instant. The model only sees notifications in its memory prompt, so it can't know these.
-        if (asksAboutMemory) {
-            val matchedFact = app?.semanticMemoryMatcher?.findBestMemory(cleaned, memories)?.first
-                ?: matchSavedFact(lower, memories)
-            if (matchedFact != null) {
-                return@withContext reply(describeSavedFact(matchedFact), label = "Memory")
+            val visionAnswer = if (fraudReport.isFraudSuspected && fraudReport.indicators.isNotEmpty()) {
+                "$baseAnswer\nWarning: ${fraudReport.indicators.joinToString(", ")}"
+            } else {
+                baseAnswer
             }
-        }
-        if (asksAboutMemory && engine != null) {
-            val ragResult = engine.generateRagResponse(cleaned.take(300), events)
-            // The model words its refusal its own way ("I don't have that information in my
-            // memory"), so match the gist, not the exact sentence the prompt suggested.
-            if (!Regex("don'?t have (that|this|any)", RegexOption.IGNORE_CASE).containsMatchIn(ragResult)) {
-                return@withContext reply(ragResult, label = "Memory")
-            }
+
+            return@withContext reply(
+                message = visionAnswer,
+                spoken = visionAnswer,
+                type = ActionCategory.CONVERSATION,
+                success = true,
+                label = "Live Vision",
+                modelName = "Mirage VLM",
+                modelBadge = "Mirage VLM · Live Vision"
+            )
         }
 
-        // Only hand the model the user's notes when the question is actually about them.
-        // Injecting context into every prompt made it answer general questions with
-        // "the provided text does not contain that", because it read every prompt as closed-book.
+        // All questions and conversational queries go directly to the on-device AI model.
+        val needsPersonalContext = Regex(
+            "\\b(my|i have|do i|did i|remember|saved|remind(ed)? me|pending|tasks?|schedule|agenda|commitments?|memories|about me)\\b",
+            RegexOption.IGNORE_CASE
+        ).containsMatchIn(lower)
+
         val answer = engine?.generateChatResponse(
             query = cleaned,
-            contextEvents = if (asksAboutMemory) events else emptyList(),
-            memoryFacts = if (asksAboutMemory) memories.map { it.key to it.value } else emptyList()
+            contextEvents = if (needsPersonalContext) events else emptyList(),
+            memoryFacts = if (needsPersonalContext) memories.map { it.key to it.value } else emptyList()
         )
         if (!answer.isNullOrBlank()) {
             Log.d(tag, "Answered from the on-device model")
-            return@withContext reply(answer, label = "Answer")
+            return@withContext reply(answer, label = "AI")
         }
 
-        // The model is still loading, unavailable, or produced nothing. Say that honestly instead
-        // of printing a confusing error.
+        // The model is unavailable or not loaded yet.
         Log.w(tag, "No model answer available for: $lower")
         val activeModelId = com.teamtokito.tokito.models.ModelCatalog.getActiveModelId(context)
         val activeModelName = com.teamtokito.tokito.models.ModelCatalog.getModelById(activeModelId)?.name ?: "Instant Mode"
-        val fallback = when {
-            activeModelId == com.teamtokito.tokito.models.ModelCatalog.ID_RULE_BASED ->
-                "Instant Mode handles quick actions like opening apps, reminders, and flashlight. To chat freely with an offline assistant model, switch modes at the top of this screen."
-            memories.isEmpty() && events.isEmpty() ->
-                "I couldn't answer that with $activeModelName. I don't have anything saved about you yet, so ask me to open an app, set a reminder, or save a fact in Memory."
-            else ->
-                "I couldn't answer that with $activeModelName. Try rephrasing, or ask about your schedule, reminders, or opening an app."
+        val fallback = if (activeModelId == com.teamtokito.tokito.models.ModelCatalog.ID_RULE_BASED) {
+            "No AI model is active. Switch to an on-device AI model at the top of Ask to get AI replies."
+        } else {
+            "$activeModelName could not generate a reply right now. Please try again or check AI Models."
         }
-        reply(fallback, success = false, label = "No answer")
+        reply(fallback, success = false, label = "AI Unavailable")
     }
 
     // ------------------------------------------------------------------------------------
@@ -501,42 +392,3 @@ class AssistantIntentDispatcher(
         return ParsedReminder(title, trigger)
     }
 }
-
-private val FactFillerWords = setOf(
-    "my", "the", "a", "an", "of", "is", "are", "was", "what", "whats", "who", "whos", "which",
-    "where", "when", "i", "me", "do", "does", "did", "tell", "about", "to", "for", "in", "on", "s"
-)
-
-private fun factWords(text: String): List<String> =
-    text.lowercase().split(Regex("[^a-z0-9]+"))
-        .filter { it.isNotBlank() && it !in FactFillerWords }
-        .map { if (it.length > 3) it.removeSuffix("s") else it }
-
-/**
- * The saved fact a question asks about: every meaningful word of the fact's name appears in the
- * question ("what is my branch" -> "My branch"). The most specific match wins; null if none.
- */
-internal fun matchSavedFact(question: String, memories: List<Memory>): Memory? {
-    val asked = factWords(question).toSet()
-    return memories
-        .map { it to factWords(it.key) }
-        .filter { (_, words) -> words.isNotEmpty() && asked.containsAll(words) }
-        .maxByOrNull { (_, words) -> words.size }
-        ?.first
-}
-
-/** "My branch" + "CSE - AIML" -> "Your branch is CSE - AIML." */
-internal fun describeSavedFact(fact: Memory): String {
-    val key = fact.key.trim()
-    val value = fact.value.trim().trimEnd('.')
-    return if (key.startsWith("my ", ignoreCase = true)) "Your ${key.drop(3)} is $value." else "$key: $value."
-}
-
-/**
- * A question about the time or date. Speech recognition often drops the first word, so the
- * fragments it leaves ("time it is", "time now") count as well as the full questions.
- */
-internal fun asksForTimeOrDate(lower: String): Boolean =
-    Regex("\\b(what('?s| is)? the time|what time|current time|time (is it|it is|now|please)|tell me the time|" +
-        "today'?s date|what day is it|what date is it|what'?s the date)\\b").containsMatchIn(lower) ||
-        lower.trim() == "time"

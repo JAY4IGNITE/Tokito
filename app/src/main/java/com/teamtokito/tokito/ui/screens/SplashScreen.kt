@@ -36,7 +36,7 @@ import com.teamtokito.tokito.ui.components.FaceExpression
 import com.teamtokito.tokito.ui.components.Motion
 import com.teamtokito.tokito.ui.components.rememberHaptics
 import com.teamtokito.tokito.ui.components.rememberReducedMotion
-import com.teamtokito.tokito.ui.theme.DarkTokitoColors
+import com.teamtokito.tokito.ui.theme.Tokito
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -58,7 +58,7 @@ private const val NAME = "Tokito"
  */
 @Composable
 fun TokitoSplash(full: Boolean, onReadyForContent: () -> Unit, onFinished: () -> Unit) {
-    val colors = DarkTokitoColors
+    val colors = Tokito.colors
     val reduce = rememberReducedMotion()
     val haptics = rememberHaptics()
 
@@ -159,8 +159,8 @@ fun TokitoSplash(full: Boolean, onReadyForContent: () -> Unit, onFinished: () ->
                         .graphicsLayer { alpha = faceAlpha.value }
                         .background(
                             brush = androidx.compose.ui.graphics.Brush.radialGradient(
-                                0f to com.teamtokito.tokito.ui.theme.GradientStart.copy(alpha = 0.28f),
-                                0.55f to com.teamtokito.tokito.ui.theme.GradientMid.copy(alpha = 0.12f),
+                                0f to colors.accentFill.copy(alpha = 0.28f),
+                                0.55f to colors.accentDeep.copy(alpha = 0.12f),
                                 1f to androidx.compose.ui.graphics.Color.Transparent
                             )
                         )

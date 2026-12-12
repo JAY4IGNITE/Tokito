@@ -10,12 +10,8 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Error
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.NotificationsActive
-import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material.icons.rounded.TaskAlt
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -37,10 +33,11 @@ import com.teamtokito.tokito.ui.components.BarIconButton
 import com.teamtokito.tokito.ui.components.CommitmentRow
 import com.teamtokito.tokito.ui.components.CommitmentTextInset
 import com.teamtokito.tokito.ui.components.EmptyState
-import com.teamtokito.tokito.ui.components.FilterChipRow
 import com.teamtokito.tokito.ui.components.HeaderStyle
 import com.teamtokito.tokito.ui.components.Inset
 import com.teamtokito.tokito.ui.components.InsetRow
+import com.teamtokito.tokito.ui.components.JellyRadio
+import com.teamtokito.tokito.ui.components.JellyRadioItem
 import com.teamtokito.tokito.ui.components.LargeTitleScaffold
 import com.teamtokito.tokito.ui.components.ShortcutPillTile
 import com.teamtokito.tokito.ui.components.Space
@@ -84,13 +81,11 @@ fun TodayScreen(
         eyebrow = today,
         subtitle = { if (!loading) TodayCounts(total = events.size, urgent = urgent.size) },
         actions = {
-            if (history.isNotEmpty()) {
-                BarIconButton(
-                    icon = AppleSymbols.History,
-                    contentDescription = "Action history",
-                    onClick = onOpenHistory
-                )
-            }
+            BarIconButton(
+                icon = AppleSymbols.History,
+                contentDescription = "Action history",
+                onClick = onOpenHistory
+            )
             AppMenuButton()
         }
     ) {
@@ -130,11 +125,14 @@ fun TodayScreen(
 
         if (events.isNotEmpty() && urgent.isNotEmpty() && rest.isNotEmpty()) {
             item(key = "today-filter") {
-                FilterChipRow(
-                    chips = TodayFilters,
-                    selectedIndex = filterIndex,
-                    onSelect = { filterIndex = it },
-                    modifier = Modifier.padding(top = Space.s)
+                JellyRadio(
+                    items = remember { TodayFilters.map { JellyRadioItem(it) } },
+                    selectedValue = TodayFilters.getOrElse(filterIndex) { TodayFilters.first() },
+                    onSelect = { _, index -> filterIndex = index },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = Space.gutter)
+                        .padding(top = Space.s)
                 )
             }
         }

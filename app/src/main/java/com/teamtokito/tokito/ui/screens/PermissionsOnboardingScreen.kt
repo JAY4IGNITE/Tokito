@@ -19,12 +19,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Accessibility
-import androidx.compose.material.icons.rounded.GppGood
-import androidx.compose.material.icons.rounded.Mic
-import androidx.compose.material.icons.rounded.Notifications
-import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -45,6 +39,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.teamtokito.tokito.automation.PermissionChecker
 import com.teamtokito.tokito.security.BrowserRouter
+import com.teamtokito.tokito.ui.components.AppleSymbols
 import com.teamtokito.tokito.ui.components.Inset
 import com.teamtokito.tokito.ui.components.InsetRow
 import com.teamtokito.tokito.ui.components.LargeTitleScaffold
@@ -147,17 +142,17 @@ fun PermissionsOnboardingScreen(
             footer = "Everything Tokito reads stays on this phone."
         ) {
             row("mic", Inset.iconInset) {
-                GrantRow("Microphone", "So you can talk to it", Icons.Rounded.Mic, hasMic) {
+                GrantRow("Microphone", "So you can talk to it", AppleSymbols.Mic, hasMic) {
                     micLauncher.launch(Manifest.permission.RECORD_AUDIO)
                 }
             }
             row("listener", Inset.iconInset) {
-                GrantRow("Notification access", "So it can turn messages into things to do", Icons.Rounded.Notifications, hasNotification) {
+                GrantRow("Notification access", "So it can turn messages into things to do", AppleSymbols.Bell, hasNotification) {
                     PermissionChecker.openSettingsSafely(context, Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
                 }
             }
             row("a11y", Inset.iconInset) {
-                GrantRow("Accessibility", "So it can tap and type for you", Icons.Rounded.Accessibility, hasAccessibility) {
+                GrantRow("Accessibility", "So it can tap and type for you", AppleSymbols.Accessibility, hasAccessibility) {
                     PermissionChecker.openSettingsSafely(context, Settings.ACTION_ACCESSIBILITY_SETTINGS)
                 }
             }
@@ -169,13 +164,13 @@ fun PermissionsOnboardingScreen(
         ) {
             if (Build.VERSION.SDK_INT >= 33) {
                 row("post", Inset.iconInset) {
-                    GrantRow("Show notifications", null, Icons.Rounded.NotificationsActive, hasPostNotifications) {
+                    GrantRow("Show notifications", null, AppleSymbols.Bell, hasPostNotifications) {
                         postLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                     }
                 }
             }
             row("links", Inset.iconInset) {
-                GrantRow("Check links before they open", "Stops scam and phishing links", Icons.Rounded.GppGood, checksLinks) {
+                GrantRow("Check links before they open", "Stops scam and phishing links", AppleSymbols.Shield, checksLinks) {
                     roleLauncher.launch(BrowserRouter.becomeLinkOpenerIntent(context))
                 }
             }

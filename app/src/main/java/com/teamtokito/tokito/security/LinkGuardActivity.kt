@@ -66,6 +66,7 @@ import com.teamtokito.tokito.ui.components.Space
 import com.teamtokito.tokito.ui.components.rememberHaptics
 import com.teamtokito.tokito.ui.theme.Tokito
 import com.teamtokito.tokito.ui.theme.TokitoTheme
+import com.teamtokito.tokito.ui.theme.rememberTokitoThemeController
 import kotlinx.coroutines.delay
 
 /**
@@ -102,7 +103,8 @@ class LinkGuardActivity : ComponentActivity() {
             ?: run { finish(); return }
 
         setContent {
-            TokitoTheme {
+            val themeController = rememberTokitoThemeController(this)
+            TokitoTheme(config = themeController.config) {
                 LinkGuardScreen(
                     url = url,
                     browserLabel = BrowserRouter.preferredBrowser(this)?.label,

@@ -99,12 +99,14 @@ import com.teamtokito.tokito.ui.screens.AppearanceScreen
 import com.teamtokito.tokito.ui.screens.AskScreen
 import com.teamtokito.tokito.ui.screens.ClearActions
 import com.teamtokito.tokito.ui.screens.FoundScreen
+import com.teamtokito.tokito.ui.screens.AuthScreen
 import com.teamtokito.tokito.models.ModelCatalog
 import com.teamtokito.tokito.ui.screens.HistoryScreen
 import com.teamtokito.tokito.ui.screens.KnowsScreen
 import com.teamtokito.tokito.ui.screens.LibraryActions
 import com.teamtokito.tokito.ui.screens.LibraryScreen
 import com.teamtokito.tokito.ui.screens.ModelSetupScreen
+import com.teamtokito.tokito.ui.screens.OnboardingStepperScreen
 import com.teamtokito.tokito.ui.screens.PermissionsOnboardingScreen
 import com.teamtokito.tokito.ui.screens.SettingsScreen
 import com.teamtokito.tokito.ui.screens.StoredCounts
@@ -382,6 +384,12 @@ class MainActivity : FragmentActivity() {
 
                 // ----- Preferences
                 val prefs = remember { context.getSharedPreferences("tokito_prefs", MODE_PRIVATE) }
+                var googleSignedIn by remember {
+                    mutableStateOf(prefs.getBoolean("google_signin_completed", false))
+                }
+                var stepperOnboarded by remember {
+                    mutableStateOf(prefs.getBoolean("onboarding_stepper_completed", false))
+                }
                 var modelsOnboarded by remember {
                     mutableStateOf(
                         prefs.getBoolean("models_onboarding_completed", false) ||
@@ -491,7 +499,7 @@ class MainActivity : FragmentActivity() {
                 )
 
                 val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-                val bottomChrome = if (onboarded && modelsOnboarded) navInset + TabBarHeight + Space.m else navInset
+                val bottomChrome = if (googleSignedIn && stepperOnboarded && onboarded && modelsOnboarded) navInset + TabBarHeight + Space.m else navInset
 
                 CompositionLocalProvider(
                     LocalGlass provides glass,
@@ -502,6 +510,24 @@ class MainActivity : FragmentActivity() {
                     Box(modifier = Modifier.fillMaxSize().background(Tokito.colors.background)) {
                         if (!contentReady) {
                             // Nothing yet: the splash covers the screen.
+                        } else if (!googleSignedIn) {
+                            AuthScreen(
+                                onAuthenticated = {
+                                    prefs.edit().putBoolean("google_signin_completed", true).apply()
+                                    googleSignedIn = true
+                                },
+                                onSkip = {
+                                    prefs.edit().putBoolean("google_signin_completed", true).apply()
+                                    googleSignedIn = true
+                                }
+                            )
+                        } else if (!stepperOnboarded) {
+                            OnboardingStepperScreen(
+                                onFinished = {
+                                    prefs.edit().putBoolean("onboarding_stepper_completed", true).apply()
+                                    stepperOnboarded = true
+                                }
+                            )
                         } else if (!onboarded) {
                             PermissionsOnboardingScreen(onAllPermissionsGranted = { onboarded = true })
                         } else if (!modelsOnboarded) {

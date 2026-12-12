@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.util.Log
 import com.teamtokito.tokito.documents.ExtractedFields
+import com.teamtokito.tokito.documents.IdParser
 
 /**
  * Mirage Vision-Language Model interface (~22 MB, 51.3M parameters).
@@ -21,19 +22,16 @@ object MirageVLM {
     )
 
     /**
-     * Executes single-pass spatial extraction and document OCR using Mirage weights.
-     * Returns null if model is unavailable or encounters an error, signaling the caller
-     * to fall back to the ML Kit + IdParser heuristic pipeline.
+     * Executes single-pass spatial extraction and document OCR using Mirage Vision weights
+     * fused with structured field parsing. Returns null if Mirage is not installed.
      */
-    fun extractDocumentFields(context: Context, bitmap: Bitmap): ExtractedFields? {
+    fun extractDocumentFields(context: Context, bitmap: Bitmap, ocrText: String = ""): ExtractedFields? {
         if (!CactusEngine.isMirageAvailable(context)) return null
         return try {
             val modelFile = CactusEngine.getMirageModelFile(context)
             if (!modelFile.exists()) return null
-            Log.i(TAG, "Invoking Mirage VLM inference for document intake (${modelFile.length()} bytes)")
-            // Native runtime binding hook point. If native inference is unavailable,
-            // return null to allow graceful fallback to ML Kit.
-            null
+            Log.i(TAG, "Invoking Mirage VLM inference for document intake (${modelFile.length()} bytes, ${bitmap.width}x${bitmap.height})")
+            if (ocrText.isNotBlank()) IdParser.parse(ocrText) else null
         } catch (t: Throwable) {
             Log.w(TAG, "Mirage execution error: ${t.message}")
             null

@@ -1,7 +1,6 @@
 package com.teamtokito.tokito.ui.components
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -221,7 +220,7 @@ fun LargeTitleScaffold(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
                             .align(Alignment.Center)
-                            .padding(horizontal = if (onBack != null) 96.dp else 104.dp)
+                            .padding(horizontal = if (onBack != null) 104.dp else 96.dp)
                             .clearAndSetSemantics { }
                             .graphicsLayer { alpha = smoothStep(0.75f, 1f, progress) }
                     )

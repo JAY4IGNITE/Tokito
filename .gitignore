@@ -22,7 +22,11 @@ captures/
 # Gradle / Kotlin files
 .gradle/
 .kotlin/
-gradle-8.5/
+gradle-*/
+
+# Memory dumps & temp files
+*.hprof
+*.tmp
 
 # Local configuration file (sdk path, etc)
 local.properties
@@ -68,6 +72,7 @@ Thumbs.db
 # Agent and AI IDE files
 .agents/
 .claude/
+.gemini/
 .superpowers/
 docs/superpowers/
 superpowers/
@@ -89,9 +94,13 @@ brag-output*/
 
 # Backend (Node) - secrets and deps
 backend/node_modules/
+.env
+.env.*
+!.env.example
 backend/.env
 backend/*.json.key
 **/service-account*.json
+google-services.json
 # The root rules above ignore package.json/package-lock.json; Render's `npm ci` needs the backend's.
 !backend/package.json
 !backend/package-lock.json

@@ -250,7 +250,21 @@ class ExtractionEngine(
         val activeId = com.teamtokito.tokito.models.ModelCatalog.getActiveModelId(context)
 
         // LAYA Fast Decision Gating if LAYA is the active model
-        if (activeId == com.teamtokito.tokito.models.ModelCatalog.ID_LAYA) {
+        // If an on-device LLM is active or installed, prefer it for conversational Chat replies
+        // even when LAYA is selected as the decision/triage engine.
+        val installedLlmPath = if (activeModelPath.isNullOrBlank()) {
+            com.teamtokito.tokito.models.ModelCatalog.models
+                .firstOrNull {
+                    com.teamtokito.tokito.models.ModelCatalog.isLlmModel(it) &&
+                        com.teamtokito.tokito.models.ModelCatalog.isInstalled(context, it.id)
+                }
+                ?.let { com.teamtokito.tokito.models.ModelCatalog.getModelFile(context, it.id).absolutePath }
+        } else null
+        if (installedLlmPath != null && activeId == com.teamtokito.tokito.models.ModelCatalog.ID_LAYA) {
+            activeModelPath = installedLlmPath
+        }
+
+        if (activeId == com.teamtokito.tokito.models.ModelCatalog.ID_LAYA && activeModelPath.isNullOrBlank()) {
             val baseResult = ruleBased(text)
             val app = context.applicationContext as? com.teamtokito.tokito.TokitoApp
             val engine = app?.layaDecisionEngine
@@ -391,7 +405,21 @@ class ExtractionEngine(
         memoryFacts: List<Pair<String, String>> = emptyList()
     ): String? {
         val activeId = com.teamtokito.tokito.models.ModelCatalog.getActiveModelId(context)
-        if (activeId == com.teamtokito.tokito.models.ModelCatalog.ID_LAYA) {
+        // If an on-device LLM is active or installed, prefer it for conversational Chat replies
+        // even when LAYA is selected as the decision/triage engine.
+        val installedLlmPath = if (activeModelPath.isNullOrBlank()) {
+            com.teamtokito.tokito.models.ModelCatalog.models
+                .firstOrNull {
+                    com.teamtokito.tokito.models.ModelCatalog.isLlmModel(it) &&
+                        com.teamtokito.tokito.models.ModelCatalog.isInstalled(context, it.id)
+                }
+                ?.let { com.teamtokito.tokito.models.ModelCatalog.getModelFile(context, it.id).absolutePath }
+        } else null
+        if (installedLlmPath != null && activeId == com.teamtokito.tokito.models.ModelCatalog.ID_LAYA) {
+            activeModelPath = installedLlmPath
+        }
+
+        if (activeId == com.teamtokito.tokito.models.ModelCatalog.ID_LAYA && activeModelPath.isNullOrBlank()) {
             val app = context.applicationContext as? com.teamtokito.tokito.TokitoApp
             val engine = app?.layaDecisionEngine
             val safeQuery = clamp(query, MAX_QUERY_CHARS)

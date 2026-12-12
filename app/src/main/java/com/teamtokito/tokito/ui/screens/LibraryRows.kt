@@ -3,7 +3,6 @@ package com.teamtokito.tokito.ui.screens
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -20,9 +20,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Done
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -54,6 +52,8 @@ import com.teamtokito.tokito.ui.components.AppleSymbols
 import com.teamtokito.tokito.ui.components.Dot
 import com.teamtokito.tokito.ui.components.Inset
 import com.teamtokito.tokito.ui.components.InsetRow
+import com.teamtokito.tokito.ui.components.JellyRadio
+import com.teamtokito.tokito.ui.components.JellyRadioItem
 import com.teamtokito.tokito.ui.components.LinkButton
 import com.teamtokito.tokito.ui.components.Motion
 import com.teamtokito.tokito.ui.components.PrimaryButton
@@ -222,7 +222,9 @@ fun MemoryEditor(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
+                .imePadding()
                 .padding(horizontal = Space.gutter)
                 .padding(bottom = Space.l)
         ) {
@@ -245,14 +247,12 @@ fun MemoryEditor(
             Spacer(Modifier.height(Space.m))
             Text("Kind", style = MaterialTheme.typography.labelMedium, color = colors.textMid, modifier = Modifier.padding(start = Space.xs))
             Spacer(Modifier.height(Space.xs))
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(Space.s)
-            ) {
-                options.forEach { option ->
-                    ChoiceCapsule(option.titleCase(), selected = option == category) { category = option }
-                }
-            }
+            JellyRadio(
+                items = remember(options) { options.map { JellyRadioItem(it, it.titleCase()) } },
+                selectedValue = category,
+                onSelect = { value, _ -> category = value },
+                modifier = Modifier.fillMaxWidth()
+            )
             Spacer(Modifier.height(Space.xl))
             PrimaryButton(
                 text = if (initial != null) "Save changes" else "Save fact",

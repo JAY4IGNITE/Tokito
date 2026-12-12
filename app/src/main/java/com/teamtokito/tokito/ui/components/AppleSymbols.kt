@@ -792,4 +792,278 @@ object AppleSymbols {
             lineTo(10.5f, 13.5f)
         }
     }
+
+    /** SF `arrow.right` */
+    val ArrowRight: ImageVector by lazy {
+        symbol("ArrowRight", strokeWidth = 2.0f) {
+            moveTo(5f, 12f); lineTo(19f, 12f)
+            moveTo(13.5f, 6.5f); lineTo(19f, 12f); lineTo(13.5f, 17.5f)
+        }
+    }
+
+    /** SF `envelope` */
+    val Envelope: ImageVector by lazy {
+        symbol("Envelope") {
+            moveTo(4f, 6.5f); lineTo(20f, 6.5f)
+            quadTo(21f, 6.5f, 21f, 7.5f); lineTo(21f, 16.5f)
+            quadTo(21f, 17.5f, 20f, 17.5f); lineTo(4f, 17.5f)
+            quadTo(3f, 17.5f, 3f, 16.5f); lineTo(3f, 7.5f)
+            quadTo(3f, 6.5f, 4f, 6.5f)
+            moveTo(3.5f, 7.2f); lineTo(12f, 13.2f); lineTo(20.5f, 7.2f)
+        }
+    }
+
+    /** SF `eye` */
+    val Eye: ImageVector by lazy {
+        multiSymbol("Eye") {
+            strokePath {
+                moveTo(2.5f, 12f)
+                quadTo(12f, 4.5f, 21.5f, 12f)
+                quadTo(12f, 19.5f, 2.5f, 12f)
+                close()
+            }
+            strokePath {
+                moveTo(15f, 12f)
+                arcTo(3f, 3f, 0f, isMoreThanHalf = true, isPositiveArc = true, 9f, 12f)
+                arcTo(3f, 3f, 0f, isMoreThanHalf = true, isPositiveArc = true, 15f, 12f)
+            }
+        }
+    }
+
+    /** SF `eye.slash` */
+    val EyeSlash: ImageVector by lazy {
+        multiSymbol("EyeSlash") {
+            strokePath {
+                moveTo(2.5f, 12f)
+                quadTo(12f, 4.5f, 21.5f, 12f)
+                quadTo(12f, 19.5f, 2.5f, 12f)
+                close()
+            }
+            strokePath {
+                moveTo(4f, 4f); lineTo(20f, 20f)
+            }
+        }
+    }
+
+    /** SF `key` */
+    val Key: ImageVector by lazy {
+        symbol("Key") {
+            moveTo(11f, 11.5f)
+            arcTo(3.8f, 3.8f, 0f, isMoreThanHalf = true, isPositiveArc = true, 3.4f, 11.5f)
+            arcTo(3.8f, 3.8f, 0f, isMoreThanHalf = true, isPositiveArc = true, 11f, 11.5f)
+            moveTo(11f, 11.5f); lineTo(20.5f, 11.5f)
+            moveTo(17.5f, 11.5f); lineTo(17.5f, 15f)
+            moveTo(20.5f, 11.5f); lineTo(20.5f, 14.5f)
+        }
+    }
+
+    /** SF `creditcard` */
+    val CreditCard: ImageVector by lazy {
+        symbol("CreditCard") {
+            moveTo(4f, 5.5f); lineTo(20f, 5.5f)
+            quadTo(21.5f, 5.5f, 21.5f, 7f); lineTo(21.5f, 17f)
+            quadTo(21.5f, 18.5f, 20f, 18.5f); lineTo(4f, 18.5f)
+            quadTo(2.5f, 18.5f, 2.5f, 17f); lineTo(2.5f, 7f)
+            quadTo(2.5f, 5.5f, 4f, 5.5f)
+            moveTo(2.5f, 9.5f); lineTo(21.5f, 9.5f)
+            moveTo(5.5f, 14.5f); lineTo(9.5f, 14.5f)
+        }
+    }
+
+    /** SF `doc.text` */
+    val DocText: ImageVector by lazy {
+        symbol("DocText") {
+            moveTo(6.5f, 3.5f); lineTo(14f, 3.5f); lineTo(18.5f, 8f); lineTo(18.5f, 19.5f)
+            quadTo(18.5f, 20.5f, 17.5f, 20.5f); lineTo(6.5f, 20.5f)
+            quadTo(5.5f, 20.5f, 5.5f, 19.5f); lineTo(5.5f, 4.5f)
+            quadTo(5.5f, 3.5f, 6.5f, 3.5f)
+            moveTo(14f, 3.5f); lineTo(14f, 8f); lineTo(18.5f, 8f)
+            moveTo(8.5f, 12f); lineTo(15.5f, 12f)
+            moveTo(8.5f, 15.5f); lineTo(13.5f, 15.5f)
+        }
+    }
+
+    /** SF `doc.viewfinder` */
+    val DocViewfinder: ImageVector by lazy {
+        symbol("DocViewfinder") {
+            moveTo(4f, 7.5f); lineTo(4f, 5f); quadTo(4f, 4f, 5f, 4f); lineTo(7.5f, 4f)
+            moveTo(16.5f, 4f); lineTo(19f, 4f); quadTo(20f, 4f, 20f, 5f); lineTo(20f, 7.5f)
+            moveTo(20f, 16.5f); lineTo(20f, 19f); quadTo(20f, 20f, 19f, 20f); lineTo(16.5f, 20f)
+            moveTo(7.5f, 20f); lineTo(5f, 20f); quadTo(4f, 20f, 4f, 19f); lineTo(4f, 16.5f)
+            moveTo(8.5f, 9.5f); lineTo(15.5f, 9.5f)
+            moveTo(8.5f, 12.5f); lineTo(15.5f, 12.5f)
+            moveTo(8.5f, 15.5f); lineTo(12.5f, 15.5f)
+        }
+    }
+
+    /** SF `photo` */
+    val Photo: ImageVector by lazy {
+        symbol("Photo") {
+            moveTo(4.5f, 4.5f); lineTo(19.5f, 4.5f)
+            quadTo(20.5f, 4.5f, 20.5f, 5.5f); lineTo(20.5f, 18.5f)
+            quadTo(20.5f, 19.5f, 19.5f, 19.5f); lineTo(4.5f, 19.5f)
+            quadTo(3.5f, 19.5f, 3.5f, 18.5f); lineTo(3.5f, 5.5f)
+            quadTo(3.5f, 4.5f, 4.5f, 4.5f)
+            moveTo(4f, 16.5f); lineTo(9f, 11.5f); lineTo(13f, 15.5f); lineTo(16f, 12.5f); lineTo(20f, 16.5f)
+            moveTo(9.5f, 9f)
+            arcTo(1.2f, 1.2f, 0f, isMoreThanHalf = true, isPositiveArc = true, 7.1f, 9f)
+            arcTo(1.2f, 1.2f, 0f, isMoreThanHalf = true, isPositiveArc = true, 9.5f, 9f)
+        }
+    }
+
+    /** SF `building.columns` */
+    val BuildingColumns: ImageVector by lazy {
+        symbol("BuildingColumns") {
+            moveTo(3.5f, 8.5f); lineTo(12f, 3.8f); lineTo(20.5f, 8.5f); close()
+            moveTo(5.5f, 11f); lineTo(5.5f, 17f)
+            moveTo(9.8f, 11f); lineTo(9.8f, 17f)
+            moveTo(14.2f, 11f); lineTo(14.2f, 17f)
+            moveTo(18.5f, 11f); lineTo(18.5f, 17f)
+            moveTo(3.5f, 19.5f); lineTo(20.5f, 19.5f)
+        }
+    }
+
+    /** SF `wifi` */
+    val Wifi: ImageVector by lazy {
+        multiSymbol("Wifi") {
+            strokePath {
+                moveTo(3.5f, 9.5f); quadTo(12f, 3f, 20.5f, 9.5f)
+                moveTo(6.5f, 12.8f); quadTo(12f, 8.3f, 17.5f, 12.8f)
+                moveTo(9.5f, 16f); quadTo(12f, 13.8f, 14.5f, 16f)
+            }
+            fillPath {
+                moveTo(13.2f, 19f)
+                arcTo(1.2f, 1.2f, 0f, isMoreThanHalf = true, isPositiveArc = true, 10.8f, 19f)
+                arcTo(1.2f, 1.2f, 0f, isMoreThanHalf = true, isPositiveArc = true, 13.2f, 19f)
+            }
+        }
+    }
+
+    /** SF `clock` */
+    val Clock: ImageVector by lazy {
+        symbol("Clock") {
+            moveTo(20.5f, 12f)
+            arcTo(8.5f, 8.5f, 0f, isMoreThanHalf = true, isPositiveArc = true, 3.5f, 12f)
+            arcTo(8.5f, 8.5f, 0f, isMoreThanHalf = true, isPositiveArc = true, 20.5f, 12f)
+            moveTo(12f, 7.2f); lineTo(12f, 12f); lineTo(15.5f, 14f)
+        }
+    }
+
+    /** SF `icloud.and.arrow.up` */
+    val CloudUpload: ImageVector by lazy {
+        symbol("CloudUpload") {
+            moveTo(7.5f, 16.5f); lineTo(6f, 16.5f)
+            quadTo(3f, 16.5f, 3f, 13.5f); quadTo(3f, 10.8f, 5.8f, 10.4f)
+            quadTo(6.5f, 6f, 11.5f, 6f); quadTo(15.8f, 6f, 17.2f, 9.6f)
+            quadTo(21f, 9.8f, 21f, 13.2f); quadTo(21f, 16.5f, 17.8f, 16.5f); lineTo(16.5f, 16.5f)
+            moveTo(12f, 19.5f); lineTo(12f, 11.5f)
+            moveTo(9.2f, 14.2f); lineTo(12f, 11.5f); lineTo(14.8f, 14.2f)
+        }
+    }
+
+    /** SF `icloud.and.arrow.down` */
+    val CloudDownload: ImageVector by lazy {
+        symbol("CloudDownload") {
+            moveTo(7.5f, 15.5f); lineTo(6f, 15.5f)
+            quadTo(3f, 15.5f, 3f, 12.5f); quadTo(3f, 9.8f, 5.8f, 9.4f)
+            quadTo(6.5f, 5f, 11.5f, 5f); quadTo(15.8f, 5f, 17.2f, 8.6f)
+            quadTo(21f, 8.8f, 21f, 12.2f); quadTo(21f, 15.5f, 17.8f, 15.5f); lineTo(16.5f, 15.5f)
+            moveTo(12f, 11.5f); lineTo(12f, 19.5f)
+            moveTo(9.2f, 16.8f); lineTo(12f, 19.5f); lineTo(14.8f, 16.8f)
+        }
+    }
+
+    /** SF `doc.on.doc` / Copy */
+    val Copy: ImageVector by lazy {
+        symbol("Copy") {
+            moveTo(8.5f, 7.5f); lineTo(17.5f, 7.5f); lineTo(17.5f, 20f); lineTo(8.5f, 20f); close()
+            moveTo(6.5f, 16.5f); lineTo(6.5f, 4.5f); lineTo(15f, 4.5f)
+        }
+    }
+
+    /** SF `stop.fill` */
+    val StopFill: ImageVector by lazy {
+        symbol("StopFill", filled = true) {
+            moveTo(6.5f, 6.5f); lineTo(17.5f, 6.5f); lineTo(17.5f, 17.5f); lineTo(6.5f, 17.5f); close()
+        }
+    }
+
+    /** SF `sparkles` */
+    val Sparkles: ImageVector by lazy {
+        symbol("Sparkles") {
+            moveTo(12f, 3f); lineTo(13.8f, 9.2f); lineTo(20f, 11f); lineTo(13.8f, 12.8f); lineTo(12f, 19f)
+            lineTo(10.2f, 12.8f); lineTo(4f, 11f); lineTo(10.2f, 9.2f); close()
+            moveTo(18f, 4f); lineTo(18.6f, 5.4f); lineTo(20f, 6f); lineTo(18.6f, 6.6f); lineTo(18f, 8f)
+            lineTo(17.4f, 6.6f); lineTo(16f, 6f); lineTo(17.4f, 5.4f); close()
+        }
+    }
+
+    /** SF `exclamationmark.triangle` */
+    val Warning: ImageVector by lazy {
+        multiSymbol("Warning") {
+            strokePath {
+                moveTo(12f, 4f); lineTo(20.5f, 19f); lineTo(3.5f, 19f); close()
+                moveTo(12f, 9.8f); lineTo(12f, 13.8f)
+            }
+            fillPath {
+                moveTo(13f, 16.5f)
+                arcTo(1f, 1f, 0f, isMoreThanHalf = true, isPositiveArc = true, 11f, 16.5f)
+                arcTo(1f, 1f, 0f, isMoreThanHalf = true, isPositiveArc = true, 13f, 16.5f)
+            }
+        }
+    }
+
+    /** SF `arrow.counterclockwise` */
+    val ArrowCounterClockwise: ImageVector by lazy {
+        symbol("ArrowCounterClockwise") {
+            moveTo(5f, 10f); lineTo(5f, 5.5f); moveTo(5f, 10f); lineTo(9.5f, 10f)
+            moveTo(5.5f, 9.5f); arcTo(7.5f, 7.5f, 0f, isMoreThanHalf = true, isPositiveArc = true, 5f, 14.5f)
+        }
+    }
+
+    /** SF `play.fill` */
+    val PlayFill: ImageVector by lazy {
+        symbol("PlayFill", filled = true) {
+            moveTo(7.5f, 5.5f); lineTo(18.5f, 12f); lineTo(7.5f, 18.5f); close()
+        }
+    }
+
+    /** SF `internaldrive` */
+    val Storage: ImageVector by lazy {
+        symbol("Storage") {
+            moveTo(4f, 6.5f); lineTo(20f, 6.5f)
+            quadTo(21f, 6.5f, 21f, 7.5f); lineTo(21f, 16.5f)
+            quadTo(21f, 17.5f, 20f, 17.5f); lineTo(4f, 17.5f)
+            quadTo(3f, 17.5f, 3f, 16.5f); lineTo(3f, 7.5f)
+            quadTo(3f, 6.5f, 4f, 6.5f)
+            moveTo(3f, 13.5f); lineTo(21f, 13.5f)
+            moveTo(16.5f, 15.5f); lineTo(18f, 15.5f)
+        }
+    }
+
+    /** SF `touchid` / Biometric */
+    val TouchId: ImageVector by lazy {
+        symbol("TouchId") {
+            moveTo(6.5f, 16.5f); quadTo(6f, 12f, 6.5f, 9.5f); quadTo(7.5f, 5f, 12f, 5f); quadTo(16.5f, 5f, 17.5f, 9.5f); quadTo(18f, 12f, 17.5f, 16.5f)
+            moveTo(9.5f, 18.5f); quadTo(9f, 13.5f, 9.5f, 10.5f); quadTo(10f, 8f, 12f, 8f); quadTo(14f, 8f, 14.5f, 10.5f); quadTo(15f, 13.5f, 14.5f, 18.5f)
+            moveTo(12f, 11f); lineTo(12f, 19f)
+        }
+    }
+
+    /** SF `figure.stand` / Accessibility */
+    val Accessibility: ImageVector by lazy {
+        multiSymbol("Accessibility") {
+            fillPath {
+                moveTo(13.5f, 5.2f)
+                arcTo(1.5f, 1.5f, 0f, isMoreThanHalf = true, isPositiveArc = true, 10.5f, 5.2f)
+                arcTo(1.5f, 1.5f, 0f, isMoreThanHalf = true, isPositiveArc = true, 13.5f, 5.2f)
+            }
+            strokePath {
+                moveTo(5.5f, 9f); lineTo(18.5f, 9f)
+                moveTo(12f, 9f); lineTo(12f, 14f)
+                moveTo(12f, 14f); lineTo(9f, 20f)
+                moveTo(12f, 14f); lineTo(15f, 20f)
+            }
+        }
+    }
 }

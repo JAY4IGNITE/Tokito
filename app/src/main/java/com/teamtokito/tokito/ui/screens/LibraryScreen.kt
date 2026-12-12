@@ -1,21 +1,10 @@
 package com.teamtokito.tokito.ui.screens
 
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Badge
-import androidx.compose.material.icons.rounded.DoneAll
-import androidx.compose.material.icons.rounded.Inbox
-import androidx.compose.material.icons.rounded.Lightbulb
-import androidx.compose.material.icons.rounded.MarkEmailUnread
-import androidx.compose.material.icons.rounded.Psychology
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -32,6 +21,8 @@ import com.teamtokito.tokito.ui.components.BarIconButton
 import com.teamtokito.tokito.ui.components.EmptyState
 import com.teamtokito.tokito.ui.components.HeaderStyle
 import com.teamtokito.tokito.ui.components.Inset
+import com.teamtokito.tokito.ui.components.JellyRadio
+import com.teamtokito.tokito.ui.components.JellyRadioItem
 import com.teamtokito.tokito.ui.components.LargeTitleScaffold
 import com.teamtokito.tokito.ui.components.LargeTitleSubtitle
 import com.teamtokito.tokito.ui.components.SearchField
@@ -297,15 +288,17 @@ fun KnowsScreen(memories: List<Memory>, categories: List<String>, actions: Libra
     ) {
         if (categories.size > 1) {
             item(key = "kinds") {
-                Row(
-                    modifier = Modifier
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = Space.gutter),
-                    horizontalArrangement = Arrangement.spacedBy(Space.s)
-                ) {
-                    ChoiceCapsule("All", selected = kind == null) { kind = null }
-                    categories.forEach { c -> ChoiceCapsule(c.titleCase(), selected = kind == c) { kind = c } }
+                val items = remember(categories) {
+                    listOf(JellyRadioItem("__all__", "All")) + categories.map { JellyRadioItem(it, it.titleCase()) }
                 }
+                JellyRadio(
+                    items = items,
+                    selectedValue = kind ?: "__all__",
+                    onSelect = { value, _ -> kind = if (value == "__all__") null else value },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = Space.gutter)
+                )
             }
         }
         if (loading) {

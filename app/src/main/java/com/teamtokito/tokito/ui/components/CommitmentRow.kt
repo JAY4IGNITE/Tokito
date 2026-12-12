@@ -21,6 +21,8 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -37,6 +39,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -44,6 +47,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
@@ -112,6 +118,7 @@ private fun addToCalendar(context: Context, event: CapturedEvent) {
  * it is, and when / who / where it came from underneath. Tapping the row opens its actions in
  * place (reply, calendar, remind); tapping the circle completes it.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CommitmentRow(
     event: CapturedEvent,
@@ -125,6 +132,7 @@ fun CommitmentRow(
     val haptics = rememberHaptics()
     var expanded by remember { mutableStateOf(false) }
     var completing by remember { mutableStateOf(false) }
+    var checkProgress by remember { mutableFloatStateOf(0f) }
     var reply by remember { mutableStateOf<String?>(null) }
     var drafting by remember { mutableStateOf(false) }
 
@@ -157,23 +165,45 @@ fun CommitmentRow(
                 .padding(end = Inset.textInset, top = Space.xs, bottom = Space.xs),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            CompletionCircle(
-                done = completing,
-                ring = if (urgent) colors.danger else colors.textLow,
-                onClick = {
-                    if (!completing) {
-                        haptics.confirm()
+            SpringCheckBox(
+                checked = completing,
+                onCheckedChange = { next ->
+                    if (next && !completing) {
                         completing = true
                     }
-                }
+                },
+                color = if (urgent) colors.danger else colors.textLow,
+                fillColor = if (urgent) colors.danger else colors.accentFill,
+                checkColor = colors.onAccent,
+                boxSize = 24.dp,
+                boxRadius = 8.dp,
+                bounce = 0.2f,
+                modifier = Modifier.width(CommitmentTextInset),
+                progressOut = { checkProgress = it }
             )
+            val held = checkProgress.coerceIn(0f, 1f)
+            val wordAlpha = 1f - (1f - 0.42f) * held
+            val strikeProgress = ((held - 0.12f) / (0.84f - 0.12f)).coerceIn(0f, 1f)
             Column(modifier = Modifier.weight(1f).padding(vertical = Space.s)) {
                 Text(
                     event.extractedWhat ?: event.rawText.take(80),
                     style = MaterialTheme.typography.bodyLarge,
-                    color = if (completing) colors.textMid else colors.textHigh,
+                    color = colors.textHigh.copy(alpha = wordAlpha),
                     maxLines = if (expanded) 4 else 2,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.drawWithContent {
+                        drawContent()
+                        if (strikeProgress > 0.001f) {
+                            val y = size.height * 0.50f
+                            drawLine(
+                                color = colors.textHigh.copy(alpha = wordAlpha),
+                                start = Offset(0f, y),
+                                end = Offset(size.width * strikeProgress, y),
+                                strokeWidth = 1.6.dp.toPx(),
+                                cap = StrokeCap.Round
+                            )
+                        }
+                    }
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     val cat = event.category
@@ -198,16 +228,16 @@ fun CommitmentRow(
             exit = shrinkVertically(Motion.standard()) + fadeOut(Motion.fade(140))
         ) {
             Column(modifier = Modifier.padding(start = CommitmentTextInset, end = Inset.textInset, bottom = Space.m)) {
-                // Stable non-conflicting action row without nested horizontal scroll
-                Row(
+                // Flowing action row prevents label truncation on narrow screens
+                FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(Space.xs)
+                    horizontalArrangement = Arrangement.spacedBy(Space.s),
+                    verticalArrangement = Arrangement.spacedBy(Space.s)
                 ) {
                     SecondaryButton(
                         text = if (drafting) "Drafting…" else "Reply",
                         icon = AppleSymbols.Reply,
                         enabled = !drafting,
-                        modifier = Modifier.weight(1f),
                         onClick = {
                             drafting = true
                             scope.launch {
@@ -225,13 +255,11 @@ fun CommitmentRow(
                     SecondaryButton(
                         text = "Calendar",
                         icon = AppleSymbols.Calendar,
-                        modifier = Modifier.weight(1f),
                         onClick = { addToCalendar(context, event) }
                     )
                     SecondaryButton(
                         text = "Remind",
                         icon = AppleSymbols.Alarm,
-                        modifier = Modifier.weight(1f),
                         onClick = { launchReminder(context, event) }
                     )
                 }
@@ -287,51 +315,6 @@ fun CommitmentRow(
                     }
                 }
             }
-        }
-    }
-}
-
-/** The Reminders circle: an outlined ring that fills with a check when tapped. 48dp target. */
-@Composable
-private fun CompletionCircle(done: Boolean, ring: androidx.compose.ui.graphics.Color, onClick: () -> Unit) {
-    val colors = Tokito.colors
-    val fill by animateColorAsState(if (done) colors.accentFill else androidx.compose.ui.graphics.Color.Transparent, Motion.snappy(), label = "circleFill")
-    val check by animateFloatAsState(if (done) 1f else 0f, Motion.snappy(), label = "circleCheck")
-    Box(
-        modifier = Modifier
-            .size(width = CommitmentTextInset, height = 48.dp)
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                role = Role.Checkbox,
-                onClick = onClick
-            )
-            .semantics {
-                contentDescription = "Mark done"
-                stateDescription = if (done) "Done" else "Not done"
-            },
-        contentAlignment = Alignment.Center
-    ) {
-        Box(
-            modifier = Modifier
-                .size(24.dp)
-                .clip(CircleShape)
-                .background(fill)
-                .border(1.5.dp, if (done) colors.accentFill else ring, CircleShape),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                AppleSymbols.Checkmark,
-                contentDescription = null,
-                tint = colors.onAccent,
-                modifier = Modifier
-                    .size(16.dp)
-                    .graphicsLayer {
-                        scaleX = check
-                        scaleY = check
-                        alpha = check.coerceIn(0f, 1f)
-                    }
-            )
         }
     }
 }

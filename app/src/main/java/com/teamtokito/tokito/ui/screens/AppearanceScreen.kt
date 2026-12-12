@@ -13,9 +13,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -39,7 +39,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -54,12 +53,14 @@ import androidx.compose.ui.unit.dp
 import com.teamtokito.tokito.ui.components.AppleSymbols
 import com.teamtokito.tokito.ui.components.Inset
 import com.teamtokito.tokito.ui.components.InsetRow
+import com.teamtokito.tokito.ui.components.JellyRadio
+import com.teamtokito.tokito.ui.components.JellyRadioItem
 import com.teamtokito.tokito.ui.components.LargeTitleScaffold
 import com.teamtokito.tokito.ui.components.LargeTitleSubtitle
 import com.teamtokito.tokito.ui.components.LinkButton
 import com.teamtokito.tokito.ui.components.SegmentedTabs
 import com.teamtokito.tokito.ui.components.Space
-import com.teamtokito.tokito.ui.components.StatusPill
+import com.teamtokito.tokito.ui.components.SquishSwitch
 import com.teamtokito.tokito.ui.components.TranslucentCard
 import com.teamtokito.tokito.ui.components.insetSection
 import com.teamtokito.tokito.ui.components.isGlassSupported
@@ -133,11 +134,10 @@ fun AppearanceScreen(onBack: () -> Unit) {
                     icon = Icons.Rounded.Contrast,
                     iconTint = colors.accent,
                     trailing = {
-                        Switch(
+                        SquishSwitch(
                             checked = config.pureBlack,
                             onCheckedChange = { on ->
                                 controller?.update { it.copy(pureBlack = on) }
-                                haptics.tick()
                             }
                         )
                     }
@@ -223,22 +223,14 @@ fun AppearanceScreen(onBack: () -> Unit) {
                         Icon(Icons.Rounded.FontDownload, contentDescription = null, tint = colors.accent, modifier = Modifier.size(18.dp))
                         Text("Font family", style = MaterialTheme.typography.titleMedium, color = colors.textHigh)
                     }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(Space.s)
-                    ) {
-                        FontPreset.entries.forEach { preset ->
-                            ChoiceCapsule(
-                                label = preset.label,
-                                selected = config.fontPreset == preset
-                            ) {
-                                controller?.update { it.copy(fontPreset = preset) }
-                                haptics.tick()
-                            }
-                        }
-                    }
+                    JellyRadio(
+                        items = remember { FontPreset.entries.map { JellyRadioItem(it.name, it.label) } },
+                        selectedValue = config.fontPreset.name,
+                        onSelect = { _, index ->
+                            controller?.update { it.copy(fontPreset = FontPreset.entries[index]) }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
             }
         }
@@ -256,11 +248,10 @@ fun AppearanceScreen(onBack: () -> Unit) {
                     icon = Icons.Rounded.Dock,
                     iconTint = colors.accent,
                     trailing = {
-                        Switch(
+                        SquishSwitch(
                             checked = config.glass.floatingNavBar,
                             onCheckedChange = { on ->
                                 controller?.update { it.copy(glass = it.glass.copy(floatingNavBar = on)) }
-                                haptics.tick()
                             }
                         )
                     }
@@ -274,11 +265,10 @@ fun AppearanceScreen(onBack: () -> Unit) {
                         icon = Icons.Rounded.UnfoldLess,
                         iconTint = colors.info,
                         trailing = {
-                            Switch(
+                            SquishSwitch(
                                 checked = config.glass.collapseNavBarOnScroll,
                                 onCheckedChange = { on ->
                                     controller?.update { it.copy(glass = it.glass.copy(collapseNavBarOnScroll = on)) }
-                                    haptics.tick()
                                 }
                             )
                         }
@@ -292,11 +282,10 @@ fun AppearanceScreen(onBack: () -> Unit) {
                     icon = Icons.Rounded.ViewAgenda,
                     iconTint = colors.success,
                     trailing = {
-                        Switch(
+                        SquishSwitch(
                             checked = config.glass.translucentCards,
                             onCheckedChange = { on ->
                                 controller?.update { it.copy(glass = it.glass.copy(translucentCards = on)) }
-                                haptics.tick()
                             }
                         )
                     }
@@ -322,12 +311,11 @@ fun AppearanceScreen(onBack: () -> Unit) {
                     iconTint = colors.accent,
                     enabled = glassSupported,
                     trailing = {
-                        Switch(
+                        SquishSwitch(
                             checked = config.glass.globalEnabled && glassSupported,
                             enabled = glassSupported,
                             onCheckedChange = { on ->
                                 controller?.update { it.copy(glass = it.glass.copy(globalEnabled = on)) }
-                                haptics.tick()
                             }
                         )
                     }
@@ -380,11 +368,10 @@ fun AppearanceScreen(onBack: () -> Unit) {
                             icon = Icons.Rounded.LensBlur,
                             iconTint = colors.info,
                             trailing = {
-                                Switch(
+                                SquishSwitch(
                                     checked = config.glass.chromaticAberration,
                                     onCheckedChange = { on ->
                                         controller?.update { it.copy(glass = it.glass.copy(chromaticAberration = on)) }
-                                        haptics.tick()
                                     }
                                 )
                             }
@@ -398,11 +385,10 @@ fun AppearanceScreen(onBack: () -> Unit) {
                         icon = Icons.Rounded.Layers,
                         iconTint = colors.accent,
                         trailing = {
-                            Switch(
+                            SquishSwitch(
                                 checked = config.glass.overlayEnabled,
                                 onCheckedChange = { on ->
                                     controller?.update { it.copy(glass = it.glass.copy(overlayEnabled = on)) }
-                                    haptics.tick()
                                 }
                             )
                         }
@@ -471,12 +457,12 @@ private fun AppearancePreviewCard(modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(188.dp)
+            .heightIn(min = 188.dp)
             .clip(shape)
             .background(colors.background)
             .border(0.5.dp, colors.cardBorder, shape)
     ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
+        Canvas(modifier = Modifier.matchParentSize()) {
             drawRect(
                 brush = Brush.verticalGradient(
                     0f to colors.ambientPrimary,
@@ -502,7 +488,8 @@ private fun AppearancePreviewCard(modifier: Modifier = Modifier) {
 
         Column(
             modifier = Modifier
-                .fillMaxSize()
+                .fillMaxWidth()
+                .heightIn(min = 188.dp)
                 .padding(Space.l),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
@@ -536,6 +523,8 @@ private fun AppearancePreviewCard(modifier: Modifier = Modifier) {
                     color = colors.textMid
                 )
             }
+
+            Spacer(Modifier.height(Space.m))
 
             // Mini Floating Glass Pill Bar preview
             Row(

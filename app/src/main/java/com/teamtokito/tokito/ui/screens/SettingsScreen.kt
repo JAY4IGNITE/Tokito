@@ -12,6 +12,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -23,27 +25,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.VolumeUp
-import androidx.compose.material.icons.rounded.Badge
-import androidx.compose.material.icons.rounded.CalendarMonth
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.CloudUpload
-import androidx.compose.material.icons.rounded.GppGood
-import androidx.compose.material.icons.rounded.GraphicEq
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.Memory
-import androidx.compose.material.icons.rounded.Mic
-import androidx.compose.material.icons.rounded.Notifications
-import androidx.compose.material.icons.rounded.OpenInBrowser
-import androidx.compose.material.icons.rounded.Palette
-import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Public
-import androidx.compose.material.icons.rounded.RecordVoiceOver
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -86,6 +67,8 @@ import com.teamtokito.tokito.ui.components.LargeTitleScaffold
 import com.teamtokito.tokito.ui.components.LinkButton
 import com.teamtokito.tokito.ui.components.SearchField
 import com.teamtokito.tokito.ui.components.Space
+import com.teamtokito.tokito.ui.components.SquishSwitch
+import com.teamtokito.tokito.ui.components.TokitoLogo
 import com.teamtokito.tokito.ui.components.insetSection
 import com.teamtokito.tokito.ui.components.rememberHaptics
 import com.teamtokito.tokito.ui.theme.LocalThemeConfig
@@ -207,7 +190,7 @@ fun SettingsScreen(
                         InsetRow(
                             title = profileName?.takeIf { it.isNotBlank() } ?: "Personal Profile",
                             subtitle = "Local account",
-                            leading = { Avatar(initial = profileName, size = 44.dp, fallback = Icons.Rounded.Person) }
+                            leading = { Avatar(initial = profileName, size = 44.dp, fallback = AppleSymbols.Person) }
                         )
                     }
                 }
@@ -265,7 +248,7 @@ fun SettingsScreen(
         if (q.isNotEmpty() && !showProfile && !showSecurity && !showAccess && !showLinks && !showModels && !showStored && !showErase && !showAbout) {
             item(key = "settings-empty") {
                 EmptyState(
-                    icon = Icons.Rounded.Search,
+                    icon = AppleSymbols.Search,
                     title = "No matching settings",
                     message = "Nothing in Settings matches \"$searchQuery\"."
                 )
@@ -288,13 +271,12 @@ fun SettingsScreen(
                         iconTint = colors.accent,
                         enabled = lockAvailable,
                         trailing = {
-                            androidx.compose.material3.Switch(
+                            SquishSwitch(
                                 checked = appLock,
                                 enabled = lockAvailable,
                                 onCheckedChange = { on ->
                                     AppLock.setEnabled(context, on)
                                     appLock = on
-                                    haptics.tick()
                                 }
                             )
                         }
@@ -304,7 +286,7 @@ fun SettingsScreen(
                     row("lockafter", Inset.iconInset) {
                         InsetRow(
                             title = "Lock",
-                            icon = Icons.Rounded.Timer,
+                            icon = AppleSymbols.Clock,
                             iconTint = colors.textMid,
                             value = lockAfterLabel(lockAfter),
                             chevron = true,
@@ -364,7 +346,7 @@ fun SettingsScreen(
                 row("browser", Inset.iconInset) {
                     InsetRow(
                         title = "Open safe links in",
-                        icon = Icons.Rounded.OpenInBrowser,
+                        icon = AppleSymbols.OpenExternal,
                         iconTint = colors.info,
                         value = safeBrowser?.label ?: "No browser found",
                         chevron = browsers.size > 1,
@@ -465,9 +447,8 @@ fun SettingsScreen(
                         title = "Tokito",
                         subtitle = "teamtokito · Autonomous Cyber Sentinel",
                         leading = {
-                            androidx.compose.foundation.Image(
-                                painter = androidx.compose.ui.res.painterResource(com.teamtokito.tokito.R.drawable.tokito_logo),
-                                contentDescription = null,
+                            TokitoLogo(
+                                colors = colors,
                                 modifier = Modifier.size(44.dp)
                             )
                         },
@@ -496,7 +477,7 @@ fun SettingsScreen(
                                 pickingBrowser = false
                             },
                             trailing = if (b.packageName == safeBrowser?.packageName) {
-                                { androidx.compose.material3.Icon(Icons.Rounded.Check, contentDescription = "Selected", tint = colors.accent) }
+                                { androidx.compose.material3.Icon(AppleSymbols.Checkmark, contentDescription = "Selected", tint = colors.accent) }
                             } else null
                         )
                     }
@@ -575,7 +556,7 @@ private fun lockAfterLabel(ms: Long): String = when (ms) {
     else -> "After 5 minutes"
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun VoiceSelectionSheet(
     activeVoice: VoiceModel,
@@ -628,6 +609,7 @@ private fun VoiceSelectionSheet(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .weight(1f, fill = false)
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -657,13 +639,16 @@ private fun VoiceSelectionSheet(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                            FlowRow(
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                itemVerticalAlignment = Alignment.CenterVertically
+                            ) {
                                 Text(
                                     voice.name,
                                     style = MaterialTheme.typography.titleMedium,
                                     color = colors.textHigh
                                 )
-                                Spacer(Modifier.width(8.dp))
                                 Box(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(6.dp))
@@ -677,7 +662,6 @@ private fun VoiceSelectionSheet(
                                     )
                                 }
                                 if (voice.isRecommended) {
-                                    Spacer(Modifier.width(4.dp))
                                     Box(
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(6.dp))
@@ -718,7 +702,7 @@ private fun VoiceSelectionSheet(
                             }
                         ) {
                             Icon(
-                                imageVector = if (isPreviewing) Icons.AutoMirrored.Rounded.VolumeUp else Icons.Rounded.PlayArrow,
+                                imageVector = if (isPreviewing) AppleSymbols.Speaker else AppleSymbols.PlayFill,
                                 contentDescription = "Preview ${voice.name}",
                                 tint = if (isSelected) colors.accent else colors.textMid
                             )
@@ -726,7 +710,7 @@ private fun VoiceSelectionSheet(
 
                         if (isSelected) {
                             Icon(
-                                Icons.Rounded.CheckCircle,
+                                AppleSymbols.CheckCircle,
                                 contentDescription = "Active voice",
                                 tint = colors.accent,
                                 modifier = Modifier.size(20.dp)

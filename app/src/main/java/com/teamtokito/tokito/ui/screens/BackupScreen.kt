@@ -8,17 +8,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CloudDownload
-import androidx.compose.material.icons.rounded.CloudUpload
-import androidx.compose.material.icons.rounded.Key
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -39,6 +31,7 @@ import com.teamtokito.tokito.account.BackupMeta
 import com.teamtokito.tokito.backup.BackupCrypto
 import com.teamtokito.tokito.backup.BackupManager
 import com.teamtokito.tokito.security.SecureScreen
+import com.teamtokito.tokito.ui.components.AppleSymbols
 import com.teamtokito.tokito.ui.components.TokitoTextField
 import com.teamtokito.tokito.ui.components.Inset
 import com.teamtokito.tokito.ui.components.InsetRow
@@ -47,6 +40,7 @@ import com.teamtokito.tokito.ui.components.LargeTitleSubtitle
 import com.teamtokito.tokito.ui.components.LinkButton
 import com.teamtokito.tokito.ui.components.PrimaryButton
 import com.teamtokito.tokito.ui.components.Space
+import com.teamtokito.tokito.ui.components.SquishSwitch
 import com.teamtokito.tokito.ui.components.insetSection
 import com.teamtokito.tokito.ui.components.rememberHaptics
 import com.teamtokito.tokito.ui.theme.Tokito
@@ -126,7 +120,7 @@ fun BackupScreen(onBack: (() -> Unit)? = null) {
             row("when", Inset.iconInset) {
                 InsetRow(
                     title = "This phone",
-                    icon = Icons.Rounded.CloudUpload,
+                    icon = AppleSymbols.CloudUpload,
                     iconTint = colors.accent,
                     value = if (status.lastBackupAt == 0L) "Never" else SimpleDateFormat("d MMM, HH:mm", Locale.getDefault()).format(Date(status.lastBackupAt)),
                     subtitle = if (status.lastBackupSize > 0) Formatter.formatShortFileSize(context, status.lastBackupSize) else null
@@ -136,7 +130,7 @@ fun BackupScreen(onBack: (() -> Unit)? = null) {
                 val m = serverMeta
                 InsetRow(
                     title = "On the server",
-                    icon = Icons.Rounded.CloudDownload,
+                    icon = AppleSymbols.CloudDownload,
                     iconTint = colors.info,
                     value = when {
                         !Backend.isConfigured -> "Not set up"
@@ -187,7 +181,7 @@ fun BackupScreen(onBack: (() -> Unit)? = null) {
             row("password", Inset.iconInset) {
                 InsetRow(
                     title = "Backup password",
-                    icon = Icons.Rounded.Key,
+                    icon = AppleSymbols.Key,
                     iconTint = colors.warning,
                     value = if (hasPassword) "On" else "Not set",
                     chevron = true,
@@ -200,7 +194,7 @@ fun BackupScreen(onBack: (() -> Unit)? = null) {
             row("frequency", Inset.iconInset) {
                 InsetRow(
                     title = "Back up",
-                    icon = Icons.Rounded.Schedule,
+                    icon = AppleSymbols.Clock,
                     iconTint = colors.accent,
                     value = status.frequency.name,
                     chevron = true,
@@ -211,10 +205,10 @@ fun BackupScreen(onBack: (() -> Unit)? = null) {
             row("wifi", Inset.iconInset) {
                 InsetRow(
                     title = "Only on Wi-Fi",
-                    icon = Icons.Rounded.Wifi,
+                    icon = AppleSymbols.Wifi,
                     iconTint = colors.info,
                     trailing = {
-                        Switch(checked = status.wifiOnly, onCheckedChange = {
+                        SquishSwitch(checked = status.wifiOnly, onCheckedChange = {
                             BackupManager.setSchedule(context, status.frequency, it)
                             status = BackupManager.status(context)
                         })
@@ -227,7 +221,7 @@ fun BackupScreen(onBack: (() -> Unit)? = null) {
             row("restore", Inset.iconInset) {
                 InsetRow(
                     title = "Restore from backup",
-                    icon = Icons.Rounded.CloudDownload,
+                    icon = AppleSymbols.CloudDownload,
                     iconTint = colors.success,
                     enabled = serverMeta != null,
                     onClick = if (serverMeta != null) ({ restoring = true }) else null
@@ -341,7 +335,7 @@ private fun PasswordSetupDialog(changing: Boolean, onDismiss: () -> Unit, onSet:
         onDismissRequest = onDismiss,
         shape = MaterialTheme.shapes.extraLarge,
         containerColor = colors.surface,
-        icon = { androidx.compose.material3.Icon(Icons.Rounded.Lock, contentDescription = null, tint = colors.accent) },
+        icon = { androidx.compose.material3.Icon(AppleSymbols.Lock, contentDescription = null, tint = colors.accent) },
         title = { Text(if (changing) "New backup password" else "Create a backup password", style = MaterialTheme.typography.titleLarge, color = colors.textHigh) },
         text = {
             Column {

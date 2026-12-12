@@ -45,9 +45,6 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -357,7 +354,7 @@ fun VoiceOverlay(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
-                                Icon(Icons.Rounded.ContentCopy, contentDescription = null, tint = Color(0xFFB6C0D0), modifier = Modifier.size(13.dp))
+                                Icon(AppleSymbols.Copy, contentDescription = null, tint = Color(0xFFB6C0D0), modifier = Modifier.size(13.dp))
                                 Text("Copy", style = MaterialTheme.typography.labelMedium, color = Color(0xFFB6C0D0))
                             }
                             val followUpInteraction = remember { MutableInteractionSource() }
@@ -614,7 +611,7 @@ fun VoiceOverlay(
                             )
                         }
                         Icon(
-                            imageVector = if (isSpeaking) Icons.Rounded.Stop else AppleSymbols.Mic,
+                            imageVector = if (isSpeaking) AppleSymbols.StopFill else AppleSymbols.Mic,
                             contentDescription = null,
                             tint = Color.White,
                             modifier = Modifier.size(20.dp)

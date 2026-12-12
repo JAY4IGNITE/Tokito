@@ -17,17 +17,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.CloudDownload
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Memory
-import androidx.compose.material.icons.rounded.Speed
-import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -43,12 +34,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.teamtokito.tokito.TokitoApp
 import com.teamtokito.tokito.models.DownloadState
 import com.teamtokito.tokito.models.ModelCatalog
 import com.teamtokito.tokito.models.ModelDownloadManager
 import com.teamtokito.tokito.models.ModelItem
+import com.teamtokito.tokito.ui.components.AppleSymbols
 import com.teamtokito.tokito.ui.components.DangerButton
 import com.teamtokito.tokito.ui.components.Inset
 import com.teamtokito.tokito.ui.components.LargeTitleScaffold
@@ -85,14 +78,23 @@ fun ModelManagerScreen(onBack: () -> Unit) {
             val completedId = (downloadState as DownloadState.Completed).modelId
             refreshInstalled()
             val model = ModelCatalog.getModelById(completedId)
-            val path = ModelCatalog.getModelFile(context, completedId).absolutePath
-            val success = app?.extractionEngine?.switchModel(path, model?.name) ?: false
-            if (success) {
-                ModelCatalog.setActiveModelId(context, completedId)
-                activeModelId = completedId
-                Toast.makeText(context, "${model?.name ?: "Model"} downloaded and activated!", Toast.LENGTH_SHORT).show()
+            if (model != null && ModelCatalog.isLlmModel(model)) {
+                val path = ModelCatalog.getModelFile(context, completedId).absolutePath
+                val success = app?.extractionEngine?.switchModel(path, model.name) ?: false
+                if (success) {
+                    ModelCatalog.setActiveModelId(context, completedId)
+                    activeModelId = completedId
+                    Toast.makeText(context, "${model.name} downloaded and activated for Chat!", Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(context, "${model.name} downloaded! Tap 'Activate' to switch.", Toast.LENGTH_LONG).show()
+                }
             } else {
-                Toast.makeText(context, "${model?.name ?: "Model"} downloaded! Tap 'Activate' to switch.", Toast.LENGTH_LONG).show()
+                val role = when (completedId) {
+                    ModelCatalog.ID_MIRAGE_VLM -> "Camera & Document Vision"
+                    ModelCatalog.ID_WHISTLE_STT -> "Voice & Speech Recognition"
+                    else -> "On-Device Engine"
+                }
+                Toast.makeText(context, "${model?.name ?: "Model"} ready for $role!", Toast.LENGTH_SHORT).show()
             }
         } else if (downloadState is DownloadState.Error) {
             val err = (downloadState as DownloadState.Error).message
@@ -141,7 +143,7 @@ fun ModelManagerScreen(onBack: () -> Unit) {
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                Icons.Rounded.Storage,
+                                AppleSymbols.Storage,
                                 contentDescription = null,
                                 tint = colors.accent,
                                 modifier = Modifier.size(20.dp)
@@ -183,7 +185,8 @@ fun ModelManagerScreen(onBack: () -> Unit) {
         ) { index ->
             val model = ModelCatalog.models[index]
             val isInstalled = installedIds.contains(model.id)
-            val isActive = activeModelId == model.id
+            val isSpecializedActive = isInstalled && (model.id == ModelCatalog.ID_MIRAGE_VLM || model.id == ModelCatalog.ID_WHISTLE_STT)
+            val isActive = activeModelId == model.id || isSpecializedActive
             val isDownloadingThis = downloadState is DownloadState.Downloading &&
                 (downloadState as DownloadState.Downloading).modelId == model.id
 
@@ -206,21 +209,24 @@ fun ModelManagerScreen(onBack: () -> Unit) {
                     ModelDownloadManager.cancelDownload()
                 },
                 onActivate = {
-                    val (hasHeadroom, headroomMsg) = ModelDownloadManager.verifyMemoryHeadroom(context, model)
-                    if (!hasHeadroom) {
-                        Toast.makeText(context, "RAM Warning: $headroomMsg", Toast.LENGTH_LONG).show()
-                    }
-                    scope.launch {
-                        val path = if (model.isRuleBased) null else ModelCatalog.getModelFile(context, model.id).absolutePath
-                        val success = app?.extractionEngine?.switchModel(path, model.name) ?: model.isRuleBased
-                        if (success) {
-                            ModelCatalog.setActiveModelId(context, model.id)
-                            activeModelId = model.id
-                            Toast.makeText(context, "${model.name} activated", Toast.LENGTH_SHORT).show()
-                        } else {
-                            ModelCatalog.setActiveModelId(context, ModelCatalog.ID_RULE_BASED)
-                            activeModelId = ModelCatalog.ID_RULE_BASED
-                            Toast.makeText(context, "Could not load ${model.name}. Running in Rule-Based mode.", Toast.LENGTH_LONG).show()
+                    if (model.id == ModelCatalog.ID_MIRAGE_VLM || model.id == ModelCatalog.ID_WHISTLE_STT) {
+                        val role = if (model.id == ModelCatalog.ID_MIRAGE_VLM) "Camera & Document Vision" else "Voice Recognition"
+                        Toast.makeText(context, "${model.name} is active for $role", Toast.LENGTH_SHORT).show()
+                    } else {
+                        val (hasHeadroom, headroomMsg) = ModelDownloadManager.verifyMemoryHeadroom(context, model)
+                        if (!hasHeadroom) {
+                            Toast.makeText(context, "RAM Warning: $headroomMsg", Toast.LENGTH_LONG).show()
+                        }
+                        scope.launch {
+                            val path = if (model.isRuleBased) null else ModelCatalog.getModelFile(context, model.id).absolutePath
+                            val success = app?.extractionEngine?.switchModel(path, model.name) ?: model.isRuleBased
+                            if (success) {
+                                ModelCatalog.setActiveModelId(context, model.id)
+                                activeModelId = model.id
+                                Toast.makeText(context, "${model.name} activated", Toast.LENGTH_SHORT).show()
+                            } else {
+                                Toast.makeText(context, "Could not load ${model.name}.", Toast.LENGTH_LONG).show()
+                            }
                         }
                     }
                 },
@@ -343,7 +349,7 @@ private fun ModelCard(
                             .padding(horizontal = 8.dp, vertical = 4.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.CheckCircle,
+                            imageVector = AppleSymbols.CheckCircle,
                             contentDescription = null,
                             tint = colors.onAccent,
                             modifier = Modifier.size(12.dp)
@@ -445,13 +451,16 @@ private fun ModelCard(
                 // Action Buttons
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(Space.s),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     if (isActive) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             Icon(
-                                Icons.Rounded.CheckCircle,
+                                AppleSymbols.CheckCircle,
                                 contentDescription = null,
                                 tint = colors.accent,
                                 modifier = Modifier.size(18.dp)
@@ -459,17 +468,21 @@ private fun ModelCard(
                             Spacer(Modifier.width(6.dp))
                             Text(
                                 when {
+                                    model.id == ModelCatalog.ID_MIRAGE_VLM -> "Active (Camera & Docs)"
+                                    model.id == ModelCatalog.ID_WHISTLE_STT -> "Active (Voice STT)"
                                     model.id == ModelCatalog.ID_LAYA -> "Active (Instant <5ms)"
                                     model.isRuleBased -> "Active (0 MB RAM)"
                                     else -> "Active in RAM"
                                 },
                                 style = MaterialTheme.typography.labelMedium,
-                                color = colors.accent
+                                color = colors.accent,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                         if (!model.isRuleBased) {
                             DangerButton(
-                                text = "Delete & Clear RAM",
+                                text = "Delete",
                                 onClick = onDelete
                             )
                         }
@@ -477,20 +490,22 @@ private fun ModelCard(
                         if (!model.isRuleBased) {
                             DangerButton(
                                 text = "Delete",
-                                onClick = onDelete
+                                onClick = onDelete,
+                                fill = true,
+                                modifier = Modifier.weight(1f)
                             )
-                        } else {
-                            Spacer(Modifier.width(1.dp))
                         }
                         SecondaryButton(
                             text = "Activate",
-                            onClick = onActivate
+                            onClick = onActivate,
+                            fill = true,
+                            modifier = Modifier.weight(1f)
                         )
                     } else {
                         Spacer(Modifier.weight(1f))
                         PrimaryButton(
                             text = "Download (${model.formattedSize})",
-                            icon = Icons.Rounded.CloudDownload,
+                            icon = AppleSymbols.CloudDownload,
                             onClick = onDownload,
                             fill = false
                         )

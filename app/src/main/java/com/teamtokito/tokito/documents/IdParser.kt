@@ -45,7 +45,9 @@ object IdParser {
     private val AADHAAR = Regex("(?<![\\d ])([2-9]\\d{3})\\s?(\\d{4})\\s?(\\d{4})(?!\\s?\\d)")
     private val PAN = Regex("\\b([A-Z]{5}[0-9]{4}[A-Z])\\b")
     private val DATE = Regex("\\b(\\d{1,2})[/\\-.](\\d{1,2})[/\\-.]((?:19|20)\\d{2})\\b")
-    private val YEAR_OF_BIRTH = Regex("(?i)year\\s*of\\s*birth\\s*[:\\-]?\\s*((?:19|20)\\d{2})")
+    private val DOB_LABEL = Regex("(?i)(?:date\\s*of\\s*birth|d\\.?\\s*o\\.?\\s*b\\.?|birth\\s*date|\\bdob\\b)")
+    private val NON_DOB_DATE_LINE = Regex("(?i)(?:issue|download|print|valid|expir|enrol|generated|updated|regn|registration)")
+    private val YEAR_OF_BIRTH = Regex("(?i)(?:year\\s*of\\s*birth|\\byob\\b)\\s*[:\\-]?\\s*((?:19|20)\\d{2})")
     private val GENDER = Regex("(?i)\\b(male|female|transgender)\\b")
     private val RELATION = Regex("(?i)\\b(?:s/o|d/o|w/o|c/o|son of|daughter of|wife of)\\s*[:,]?\\s*([A-Za-z][A-Za-z .]{2,60}?)(?=,|\\n|$)")
     private val RATION_NO = Regex(
@@ -56,12 +58,14 @@ object IdParser {
     private val CARD_NUMBER = Regex("\\b(?:4[0-9]{12}(?:[0-9]{3})?|5[1-5][0-9]{14}|6(?:011|5[0-9]{2})[0-9]{12}|\\d{4}[ -]?\\d{4}[ -]?\\d{4}[ -]?\\d{4})\\b")
     private val ACCOUNT_NUMBER = Regex("(?i)(?:a/c|acc(?:ount)?)\\s*(?:no|number)?[:.\\-\\s]*([0-9]{9,18})")
     private val EXPIRY = Regex("\\b(0[1-9]|1[0-2])[/\\-]([2-3][0-9])\\b")
-    private val NAME_LINE = Regex("^[A-Za-z][A-Za-z .']{2,60}$")
+    private val NAME_LINE = Regex("^[A-Za-z][A-Za-z .']{1,60}$")
 
     private val NOT_A_NAME = Regex(
-        "(?i)government|india|income tax|department|permanent account|account number|signature|" +
-            "unique identification|authority|aadhaar|enrol|download|issue|date|birth|male|female|address|" +
-            "father|mother|name|card|certificate|ration|family|help|www|govt"
+        "(?i)government|republic|bharat|india|income tax|department|permanent account|account number|signature|" +
+            "unique identification|authority|uidai|aadhaar|aadhar|virtual|vid|enrol|download|issue|print|date|" +
+            "birth|male|female|transgender|address|father|mother|husband|wife|name|card|certificate|ration|" +
+            "family|help|www|govt|valid|thru|bank|branch|ifsc|micr|debit|credit|visa|mastercard|rupay|" +
+            "platinum|classic|cardholder|s/o|d/o|w/o|c/o|\\bpin\\b"
     )
 
     fun parse(text: String): ExtractedFields {
@@ -76,9 +80,17 @@ object IdParser {
             DocumentKind.ATM_CARD -> parseAtmCard(text, lines)
             DocumentKind.OTHER -> ExtractedFields(
                 kind = DocumentKind.OTHER,
+                name = titleCase(
+                    valueAfterLabel(lines, Regex("(?i)^name\\b"))
+                        ?: lines.firstOrNull { isName(it) }.orEmpty()
+                ),
+                dateOfBirth = findDate(lines, text),
+                gender = findGender(text),
+                fatherName = titleCase(RELATION.find(text)?.groupValues?.get(1)?.trim().orEmpty()),
+                address = findAddress(text),
                 aadhaarNumber = findAadhaar(text),
                 panNumber = PAN.find(text)?.value.orEmpty(),
-                dateOfBirth = findDate(text),
+                rationCardNumber = RATION_NO.find(text)?.groupValues?.get(1)?.uppercase().orEmpty(),
                 accountNumber = ACCOUNT_NUMBER.find(text)?.groupValues?.get(1).orEmpty(),
                 ifscCode = IFSC.find(text)?.value.orEmpty(),
                 cardNumber = CARD_NUMBER.find(text)?.value.orEmpty()
@@ -130,15 +142,24 @@ object IdParser {
     // ---------------------------------------------------------------- per document
 
     private fun parseAadhaar(text: String, lines: List<String>): ExtractedFields {
-        val dobIndex = lines.indexOfFirst { DATE.containsMatchIn(it) || YEAR_OF_BIRTH.containsMatchIn(it) }
-        // On the front of the card the name is the line just above the date of birth.
-        val name = if (dobIndex > 0) {
-            (dobIndex - 1 downTo maxOf(0, dobIndex - 3)).map { lines[it] }.firstOrNull { isName(it) }.orEmpty()
-        } else ""
+        val dobIndex = lines.indexOfFirst { DOB_LABEL.containsMatchIn(it) || YEAR_OF_BIRTH.containsMatchIn(it) }
+            .takeIf { it >= 0 }
+            ?: lines.indexOfFirst { DATE.containsMatchIn(it) && !NON_DOB_DATE_LINE.containsMatchIn(it) }
+
+        val name = valueAfterLabel(lines, Regex("(?i)^(?:to|name)\\b"))
+            ?: if (dobIndex > 0) {
+                (dobIndex - 1 downTo maxOf(0, dobIndex - 4))
+                    .map { cleanCandidateName(lines[it]) }
+                    .firstOrNull { isName(it) }
+                    .orEmpty()
+            } else {
+                lines.map { cleanCandidateName(it) }.firstOrNull { isName(it) }.orEmpty()
+            }
+
         return ExtractedFields(
             kind = DocumentKind.AADHAAR,
             name = titleCase(name),
-            dateOfBirth = findDate(text).ifBlank { YEAR_OF_BIRTH.find(text)?.groupValues?.get(1).orEmpty() },
+            dateOfBirth = findDate(lines, text).ifBlank { YEAR_OF_BIRTH.find(text)?.groupValues?.get(1).orEmpty() },
             gender = findGender(text),
             fatherName = titleCase(RELATION.find(text)?.groupValues?.get(1)?.trim().orEmpty()),
             address = findAddress(text),
@@ -147,20 +168,19 @@ object IdParser {
     }
 
     private fun parsePan(text: String, lines: List<String>): ExtractedFields {
-        val name = valueAfterLabel(lines, Regex("(?i)^name\\b(?!.*father)")) ?: run {
-            // Older PAN cards: name is the first name-like line under the department heading.
-            val start = lines.indexOfFirst { it.contains("department", ignoreCase = true) }
-            lines.drop(start + 1).firstOrNull { isName(it) }
+        val name = valueAfterLabel(lines, Regex("(?i)^(?:.*/\\s*)?name\\b(?!.*father)")) ?: run {
+            val start = lines.indexOfFirst { it.contains("department", ignoreCase = true) || it.contains("income tax", ignoreCase = true) }
+            if (start >= 0) lines.drop(start + 1).map { cleanCandidateName(it) }.firstOrNull { isName(it) } else null
         }
-        val father = valueAfterLabel(lines, Regex("(?i)father")) ?: run {
-            val nameIdx = lines.indexOf(name)
-            if (nameIdx >= 0) lines.drop(nameIdx + 1).firstOrNull { isName(it) } else null
+        val father = valueAfterLabel(lines, Regex("(?i)father(?:'?s)?\\s*name|father")) ?: run {
+            val nameIdx = lines.indexOfFirst { cleanCandidateName(it).equals(name, ignoreCase = true) }
+            if (nameIdx >= 0) lines.drop(nameIdx + 1).map { cleanCandidateName(it) }.firstOrNull { isName(it) } else null
         }
         return ExtractedFields(
             kind = DocumentKind.PAN,
             name = titleCase(name.orEmpty()),
             fatherName = titleCase(father.orEmpty()),
-            dateOfBirth = findDate(text),
+            dateOfBirth = findDate(lines, text),
             panNumber = PAN.find(text)?.value.orEmpty()
         )
     }
@@ -183,7 +203,7 @@ object IdParser {
         return ExtractedFields(
             kind = DocumentKind.BIRTH,
             name = titleCase(name.orEmpty()),
-            dateOfBirth = findDate(text),
+            dateOfBirth = findDate(lines, text),
             gender = sex?.let { findGender(it) }?.takeIf { it.isNotBlank() } ?: findGender(text),
             fatherName = titleCase(father.orEmpty())
         )
@@ -191,21 +211,31 @@ object IdParser {
 
     // ---------------------------------------------------------------- helpers
 
+    private fun cleanCandidateName(raw: String): String {
+        val stripped = raw
+            .replace(Regex("^[^A-Za-z]+"), "")
+            .replace(Regex("[^A-Za-z .']+$"), "")
+            .trim()
+        return if (stripped.contains("/")) stripped.substringAfterLast("/").trim() else stripped
+    }
+
     /** A label either carries its value on the same line ("Name: Ravi") or on the next line. */
     private fun valueAfterLabel(lines: List<String>, label: Regex): String? {
         for ((i, line) in lines.withIndex()) {
             val m = label.find(line) ?: continue
             val rest = line.substring(m.range.last + 1).trim().trimStart(':', '-', '/', ' ').trim()
-            val inline = rest.substringAfter("/ ").trim().takeIf { it.isNotBlank() && isName(it) }
+            val inline = cleanCandidateName(rest).takeIf { it.isNotBlank() && isName(it) }
             if (inline != null) return inline
-            val next = lines.getOrNull(i + 1)?.let { it.substringAfterLast("/").trim() }
+            val next = lines.getOrNull(i + 1)?.let { cleanCandidateName(it) }
             if (next != null && isName(next)) return next
         }
         return null
     }
 
-    private fun isName(line: String): Boolean =
-        NAME_LINE.matches(line) && !NOT_A_NAME.containsMatchIn(line) && line.count { it.isLetter() } >= 3
+    private fun isName(line: String): Boolean {
+        val cleaned = cleanCandidateName(line)
+        return NAME_LINE.matches(cleaned) && !NOT_A_NAME.containsMatchIn(cleaned) && cleaned.count { it.isLetter() } >= 3
+    }
 
     fun findAadhaar(text: String): String =
         AADHAAR.findAll(text)
@@ -214,13 +244,37 @@ object IdParser {
             ?.let { formatAadhaar(it) }
             .orEmpty()
 
-    private fun findDate(text: String): String {
-        val m = DATE.find(text) ?: return ""
+    private fun parseValidDateMatch(m: MatchResult): String? {
         val (d, mo, y) = m.destructured
-        val day = d.toInt()
-        val month = mo.toInt()
-        if (day !in 1..31 || month !in 1..12) return ""
-        return "%02d/%02d/%s".format(day, month, y)
+        val day = d.toIntOrNull() ?: return null
+        val month = mo.toIntOrNull() ?: return null
+        val year = y.toIntOrNull() ?: return null
+        if (month !in 1..12 || day !in 1..31 || year !in 1900..2035) return null
+        val maxDay = when (month) {
+            2 -> if (year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)) 29 else 28
+            4, 6, 9, 11 -> 30
+            else -> 31
+        }
+        if (day > maxDay) return null
+        return "%02d/%02d/%04d".format(day, month, year)
+    }
+
+    private fun findDate(lines: List<String>, text: String): String {
+        // 1. Prefer a date on a line explicitly labeled DOB / Date of Birth (or the line immediately after).
+        for ((i, line) in lines.withIndex()) {
+            if (!DOB_LABEL.containsMatchIn(line)) continue
+            DATE.find(line)?.let(::parseValidDateMatch)?.let { return it }
+            lines.getOrNull(i + 1)?.let { next ->
+                DATE.find(next)?.let(::parseValidDateMatch)?.let { return it }
+            }
+        }
+        // 2. Otherwise pick the first valid date NOT on an issue/download/print/expiry line.
+        for (line in lines) {
+            if (NON_DOB_DATE_LINE.containsMatchIn(line)) continue
+            DATE.find(line)?.let(::parseValidDateMatch)?.let { return it }
+        }
+        // 3. Last resort across full text.
+        return DATE.findAll(text).mapNotNull(::parseValidDateMatch).firstOrNull().orEmpty()
     }
 
     private fun findGender(text: String): String =

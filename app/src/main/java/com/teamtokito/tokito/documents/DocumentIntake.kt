@@ -4,8 +4,10 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.graphics.Matrix
 import android.graphics.pdf.LoadParams
 import android.graphics.pdf.PdfRenderer
+import android.media.ExifInterface
 import android.net.Uri
 import android.os.Build
 import android.os.ParcelFileDescriptor
@@ -13,6 +15,7 @@ import android.util.Log
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import com.teamtokito.tokito.cactus.MirageVLM
 import com.teamtokito.tokito.db.entities.PersonalDocument
 import com.teamtokito.tokito.security.Vault
 import kotlinx.coroutines.Dispatchers
@@ -66,7 +69,8 @@ object DocumentIntake {
                 stored.compress(Bitmap.CompressFormat.JPEG, 88, out)
                 out.toByteArray()
             }
-            val fields = IdParser.parse(text.toString())
+            val ocrText = text.toString()
+            val fields = MirageVLM.extractDocumentFields(context, stored, ocrText) ?: IdParser.parse(ocrText)
             IntakeResult.Ready(DocumentDraft(bytes, "image/jpeg", bitmaps.size, fields))
         } catch (e: Exception) {
             Log.w(TAG, "Image intake failed: ${e.message}")
@@ -114,7 +118,10 @@ object DocumentIntake {
                         if (password != null) rendered += bmp else bmp.recycle()
                     }
                 }
-                val fields = IdParser.parse(text.toString())
+                val ocrText = text.toString()
+                val firstBmp = rendered.firstOrNull()
+                val fields = (if (firstBmp != null) MirageVLM.extractDocumentFields(context, firstBmp, ocrText) else null)
+                    ?: IdParser.parse(ocrText)
                 if (password != null) {
                     // A password-protected PDF could not be shown again without the password, so
                     // keep the rendered pages instead (the vault is their protection).
@@ -186,7 +193,16 @@ object DocumentIntake {
     private suspend fun recognise(bitmap: Bitmap): String = suspendCancellableCoroutine { cont ->
         val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
         recognizer.process(InputImage.fromBitmap(bitmap, 0))
-            .addOnSuccessListener { cont.resume(it.text) }
+            .addOnSuccessListener { visionText ->
+                val ordered = visionText.textBlocks
+                    .sortedBy { it.boundingBox?.top ?: 0 }
+                    .joinToString("\n") { block ->
+                        block.lines
+                            .sortedBy { it.boundingBox?.top ?: 0 }
+                            .joinToString("\n") { it.text }
+                    }
+                cont.resume(ordered.ifBlank { visionText.text })
+            }
             .addOnFailureListener { cont.resumeWithException(it) }
             .addOnCompleteListener { recognizer.close() }
     }
@@ -198,7 +214,29 @@ object DocumentIntake {
         var sample = 1
         while (max(bounds.outWidth, bounds.outHeight) / (sample * 2) >= MAX_EDGE) sample *= 2
         val opts = BitmapFactory.Options().apply { inSampleSize = sample }
-        return context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) }
+        val bmp = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) }
+            ?: return null
+
+        val orientation = runCatching {
+            context.contentResolver.openInputStream(uri)?.use { stream ->
+                ExifInterface(stream).getAttributeInt(
+                    ExifInterface.TAG_ORIENTATION,
+                    ExifInterface.ORIENTATION_NORMAL
+                )
+            }
+        }.getOrNull() ?: ExifInterface.ORIENTATION_NORMAL
+
+        val degrees = when (orientation) {
+            ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+            ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+            ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+            else -> 0f
+        }
+        if (degrees == 0f) return bmp
+        val matrix = Matrix().apply { postRotate(degrees) }
+        return Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, matrix, true).also {
+            if (it != bmp) bmp.recycle()
+        }
     }
 
     private fun stack(pages: List<Bitmap>): Bitmap {

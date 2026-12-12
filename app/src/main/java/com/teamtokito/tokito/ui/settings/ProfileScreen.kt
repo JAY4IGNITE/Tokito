@@ -10,6 +10,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,24 +28,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
-import androidx.compose.material.icons.rounded.AccountBalance
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Badge
-import androidx.compose.material.icons.rounded.CalendarToday
-import androidx.compose.material.icons.rounded.CreditCard
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Description
-import androidx.compose.material.icons.rounded.DocumentScanner
-import androidx.compose.material.icons.rounded.Fingerprint
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.Password
-import androidx.compose.material.icons.rounded.Payment
-import androidx.compose.material.icons.rounded.PhotoLibrary
-import androidx.compose.material.icons.rounded.PictureAsPdf
-import androidx.compose.material.icons.rounded.Pin
-import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -92,6 +75,7 @@ import com.teamtokito.tokito.documents.VaultPasswordEntry
 import com.teamtokito.tokito.security.AppLock
 import com.teamtokito.tokito.security.SecureScreen
 import com.teamtokito.tokito.security.findActivity
+import com.teamtokito.tokito.ui.components.AppleSymbols
 import com.teamtokito.tokito.ui.components.BarIconButton
 import com.teamtokito.tokito.ui.components.TokitoTextField
 import com.teamtokito.tokito.ui.components.Inset
@@ -102,6 +86,7 @@ import com.teamtokito.tokito.ui.components.LargeTitleSubtitle
 import com.teamtokito.tokito.ui.components.LinkButton
 import com.teamtokito.tokito.ui.components.PrimaryButton
 import com.teamtokito.tokito.ui.components.Space
+import com.teamtokito.tokito.ui.components.SquishSwitch
 import com.teamtokito.tokito.ui.components.insetSection
 import com.teamtokito.tokito.ui.components.skeletonSection
 import com.teamtokito.tokito.ui.components.rememberHaptics
@@ -114,13 +99,13 @@ import java.util.Date
 import java.util.Locale
 
 fun DocumentKind.icon(): ImageVector = when (this) {
-    DocumentKind.AADHAAR -> Icons.Rounded.Fingerprint
-    DocumentKind.PAN -> Icons.Rounded.CreditCard
-    DocumentKind.RATION -> Icons.AutoMirrored.Rounded.ReceiptLong
-    DocumentKind.BIRTH -> Icons.Rounded.Badge
-    DocumentKind.BANK_PASSBOOK -> Icons.Rounded.AccountBalance
-    DocumentKind.ATM_CARD -> Icons.Rounded.Payment
-    DocumentKind.OTHER -> Icons.Rounded.Description
+    DocumentKind.AADHAAR -> AppleSymbols.TouchId
+    DocumentKind.PAN -> AppleSymbols.CreditCard
+    DocumentKind.RATION -> AppleSymbols.DocText
+    DocumentKind.BIRTH -> AppleSymbols.PersonCard
+    DocumentKind.BANK_PASSBOOK -> AppleSymbols.BuildingColumns
+    DocumentKind.ATM_CARD -> AppleSymbols.CreditCard
+    DocumentKind.OTHER -> AppleSymbols.DocText
 }
 
 /**
@@ -181,7 +166,7 @@ private fun LockedPlaceholder(onUnlock: () -> Unit, onBack: (() -> Unit)? = null
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center
     ) {
-        Icon(Icons.Rounded.Lock, contentDescription = null, tint = colors.textMid, modifier = Modifier.heightIn(min = 48.dp))
+        Icon(AppleSymbols.Lock, contentDescription = null, tint = colors.textMid, modifier = Modifier.size(48.dp))
         Spacer(Modifier.height(Space.m))
         Text("Personal details are locked", style = MaterialTheme.typography.headlineSmall, color = colors.textHigh, textAlign = TextAlign.Center)
         Spacer(Modifier.height(Space.xs))
@@ -314,7 +299,7 @@ private fun PersonalDetailsContent(noScreenLock: Boolean, onOpenDocument: (Long)
         subtitle = { LargeTitleSubtitle("Encrypted on this phone. Used to fill forms for you.") },
         onBack = onBack,
         actions = {
-            BarIconButton(icon = Icons.Rounded.Add, contentDescription = "Add a document", onClick = { addSheet = true })
+            BarIconButton(icon = AppleSymbols.Plus, contentDescription = "Add a document", onClick = { addSheet = true })
             if (dirty) {
                 LinkButton(
                     text = "Save",
@@ -338,7 +323,7 @@ private fun PersonalDetailsContent(noScreenLock: Boolean, onOpenDocument: (Long)
                         title = "Set a screen lock to protect these",
                         subtitle = "Without a PIN, pattern or fingerprint on your phone, anyone holding it can open this screen.",
                         subtitleLines = 3,
-                        icon = Icons.Rounded.Warning,
+                        icon = AppleSymbols.Warning,
                         iconTint = colors.warning,
                         chevron = true,
                         onClick = { context.startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS)) }
@@ -355,7 +340,7 @@ private fun PersonalDetailsContent(noScreenLock: Boolean, onOpenDocument: (Long)
             row("aadhaar", Inset.iconInset) {
                 InsetRow(
                     title = "Aadhaar",
-                    icon = Icons.Rounded.Fingerprint,
+                    icon = AppleSymbols.TouchId,
                     iconTint = colors.accent,
                     value = identity.aadhaarNumber.ifBlank { "Not added" }.let { if (revealAadhaar) it else IdParser.maskAadhaar(it) },
                     onClick = if (identity.aadhaarNumber.isNotBlank()) ({ revealAadhaar = !revealAadhaar }) else null
@@ -364,7 +349,7 @@ private fun PersonalDetailsContent(noScreenLock: Boolean, onOpenDocument: (Long)
             row("pan", Inset.iconInset) {
                 InsetRow(
                     title = "PAN",
-                    icon = Icons.Rounded.CreditCard,
+                    icon = AppleSymbols.CreditCard,
                     iconTint = colors.info,
                     value = identity.panNumber.ifBlank { "Not added" }.let { if (revealPan) it else IdParser.maskPan(it) },
                     onClick = if (identity.panNumber.isNotBlank()) ({ revealPan = !revealPan }) else null
@@ -373,7 +358,7 @@ private fun PersonalDetailsContent(noScreenLock: Boolean, onOpenDocument: (Long)
             row("ration", Inset.iconInset) {
                 InsetRow(
                     title = "Ration card",
-                    icon = Icons.AutoMirrored.Rounded.ReceiptLong,
+                    icon = AppleSymbols.DocText,
                     iconTint = colors.success,
                     value = identity.rationCardNumber.ifBlank { "Not added" }
                 )
@@ -391,7 +376,7 @@ private fun PersonalDetailsContent(noScreenLock: Boolean, onOpenDocument: (Long)
             row("bank_name", Inset.iconInset) {
                 InsetRow(
                     title = "Bank",
-                    icon = Icons.Rounded.AccountBalance,
+                    icon = AppleSymbols.BuildingColumns,
                     iconTint = colors.accent,
                     value = identity.bankName.ifBlank { "Not added" }
                 )
@@ -399,7 +384,7 @@ private fun PersonalDetailsContent(noScreenLock: Boolean, onOpenDocument: (Long)
             row("account_num", Inset.iconInset) {
                 InsetRow(
                     title = "Account number",
-                    icon = Icons.Rounded.Badge,
+                    icon = AppleSymbols.PersonCard,
                     iconTint = colors.info,
                     value = identity.accountNumber.ifBlank { "Not added" }.let { if (revealAccount) it else IdParser.maskAccount(it) },
                     onClick = if (identity.accountNumber.isNotBlank()) ({ revealAccount = !revealAccount }) else null
@@ -408,7 +393,7 @@ private fun PersonalDetailsContent(noScreenLock: Boolean, onOpenDocument: (Long)
             row("ifsc", Inset.iconInset) {
                 InsetRow(
                     title = "IFSC code",
-                    icon = Icons.Rounded.Description,
+                    icon = AppleSymbols.DocText,
                     iconTint = colors.success,
                     value = identity.ifscCode.ifBlank { "Not added" }
                 )
@@ -423,7 +408,7 @@ private fun PersonalDetailsContent(noScreenLock: Boolean, onOpenDocument: (Long)
             row("card_num", Inset.iconInset) {
                 InsetRow(
                     title = "Card number",
-                    icon = Icons.Rounded.Payment,
+                    icon = AppleSymbols.CreditCard,
                     iconTint = colors.accent,
                     value = identity.cardNumber.ifBlank { "Not added" }.let { if (revealCard) it else IdParser.maskCard(it) },
                     onClick = if (identity.cardNumber.isNotBlank()) ({ revealCard = !revealCard }) else null
@@ -432,7 +417,7 @@ private fun PersonalDetailsContent(noScreenLock: Boolean, onOpenDocument: (Long)
             row("expiry", Inset.iconInset) {
                 InsetRow(
                     title = "Valid thru",
-                    icon = Icons.Rounded.CalendarToday,
+                    icon = AppleSymbols.Calendar,
                     iconTint = colors.textMid,
                     value = identity.cardExpiry.ifBlank { "Not added" }
                 )
@@ -440,7 +425,7 @@ private fun PersonalDetailsContent(noScreenLock: Boolean, onOpenDocument: (Long)
             row("atm_pin", Inset.iconInset) {
                 InsetRow(
                     title = "ATM PIN",
-                    icon = Icons.Rounded.Pin,
+                    icon = AppleSymbols.Key,
                     iconTint = colors.warning,
                     value = identity.atmPin.ifBlank { "Not added" }.let { if (revealAtmPin || it.isBlank()) it else "••••" },
                     onClick = if (identity.atmPin.isNotBlank()) ({ revealAtmPin = !revealAtmPin }) else null
@@ -456,7 +441,7 @@ private fun PersonalDetailsContent(noScreenLock: Boolean, onOpenDocument: (Long)
             row("mobile_pin", Inset.iconInset) {
                 InsetRow(
                     title = "Mobile lock PIN",
-                    icon = Icons.Rounded.Lock,
+                    icon = AppleSymbols.Lock,
                     iconTint = colors.accent,
                     value = identity.mobilePin.ifBlank { "Not added" }.let { if (revealMobilePin || it.isBlank()) it else "••••" },
                     onClick = if (identity.mobilePin.isNotBlank()) ({ revealMobilePin = !revealMobilePin }) else null
@@ -470,7 +455,7 @@ private fun PersonalDetailsContent(noScreenLock: Boolean, onOpenDocument: (Long)
             row("add_pwd") {
                 InsetRow(
                     title = "Add account password",
-                    icon = Icons.Rounded.Add,
+                    icon = AppleSymbols.Plus,
                     iconTint = colors.accent,
                     onClick = { addPasswordSheet = true }
                 )
@@ -484,7 +469,7 @@ private fun PersonalDetailsContent(noScreenLock: Boolean, onOpenDocument: (Long)
                     InsetRow(
                         title = "Add your Aadhaar, PAN or ration card",
                         subtitle = "Scan it with the camera, or choose a photo or PDF",
-                        icon = Icons.Rounded.DocumentScanner,
+                        icon = AppleSymbols.DocViewfinder,
                         iconTint = colors.accent,
                         onClick = { addSheet = true }
                     )
@@ -520,7 +505,7 @@ private fun PersonalDetailsContent(noScreenLock: Boolean, onOpenDocument: (Long)
             row("autofill", Inset.iconInset) {
                 InsetRow(
                     title = "Use Tokito for autofill",
-                    icon = Icons.Rounded.Password,
+                    icon = AppleSymbols.Key,
                     chevron = true,
                     onClick = {
                         com.teamtokito.tokito.automation.PermissionChecker.openSettingsSafely(
@@ -542,20 +527,20 @@ private fun PersonalDetailsContent(noScreenLock: Boolean, onOpenDocument: (Long)
                     InsetRow(
                         title = "Scan with camera",
                         subtitle = "Finds the edges and straightens the card",
-                        icon = Icons.Rounded.DocumentScanner,
+                        icon = AppleSymbols.DocViewfinder,
                         iconTint = colors.accent,
                         onClick = { addSheet = false; startScan() }
                     )
                 }
                 row("photo", Inset.iconInset) {
-                    InsetRow(title = "Choose a photo", icon = Icons.Rounded.PhotoLibrary, iconTint = colors.info, onClick = {
+                    InsetRow(title = "Choose a photo", icon = AppleSymbols.Photo, iconTint = colors.info, onClick = {
                         addSheet = false
                         AppLock.beginExternalTask()
                         photoLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                     })
                 }
                 row("pdf", Inset.iconInset) {
-                    InsetRow(title = "Choose a PDF", subtitle = "e-Aadhaar works too", icon = Icons.Rounded.PictureAsPdf, iconTint = colors.danger, onClick = {
+                    InsetRow(title = "Choose a PDF", subtitle = "e-Aadhaar works too", icon = AppleSymbols.DocText, iconTint = colors.danger, onClick = {
                         addSheet = false
                         AppLock.beginExternalTask()
                         pdfLauncher.launch(arrayOf("application/pdf"))
@@ -706,7 +691,7 @@ private fun PasswordRow(pwd: VaultPasswordEntry) {
     InsetRow(
         title = pwd.service.ifBlank { "Account" },
         subtitle = pwd.username.ifBlank { "User" },
-        icon = Icons.Rounded.Password,
+        icon = AppleSymbols.Key,
         iconTint = colors.info,
         value = if (showPwd) pwd.secret else "••••••••",
         onClick = { showPwd = !showPwd }
@@ -767,7 +752,11 @@ private fun ReviewSheet(
                 modifier = Modifier.padding(horizontal = Space.gutter, vertical = Space.xs)
             )
             Row(
-                modifier = Modifier.padding(horizontal = Space.gutter).padding(top = Space.s),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = Space.gutter)
+                    .padding(top = Space.s),
                 horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(Space.xs)
             ) {
                 DocumentKind.entries.forEach { k ->
@@ -814,7 +803,7 @@ private fun ReviewSheet(
                     InsetRow(
                         title = "Use for autofill",
                         onClick = { useForAutofill = !useForAutofill },
-                        trailing = { androidx.compose.material3.Switch(checked = useForAutofill, onCheckedChange = { useForAutofill = it }) }
+                        trailing = { SquishSwitch(checked = useForAutofill, onCheckedChange = { useForAutofill = it }) }
                     )
                 }
             }
@@ -1028,7 +1017,7 @@ private fun DateFieldRow(
             }
         )
         BarIconButton(
-            icon = Icons.Rounded.CalendarToday,
+            icon = AppleSymbols.Calendar,
             contentDescription = "Pick date from calendar",
             tint = colors.accent,
             onClick = onCalendarClick

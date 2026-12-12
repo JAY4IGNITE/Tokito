@@ -1,9 +1,17 @@
 package com.teamtokito.tokito.ui.components
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -14,6 +22,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.unit.dp
+import com.teamtokito.tokito.ui.theme.Tokito
 import com.teamtokito.tokito.ui.theme.TokitoColors
 import kotlin.math.PI
 import kotlin.math.cos
@@ -142,5 +152,35 @@ fun TokitoFace(expression: FaceExpression, colors: TokitoColors, modifier: Modif
         val c = Offset(size.width / 2f, size.height / 2f)
         drawTokitoBody(c, r, colors)
         drawTokitoEyes(c, r, expression, colors.onAccent)
+    }
+}
+
+/** Theme-aware Tokito app logo tile that adapts to the active accent and light/dark theme. */
+@Composable
+fun TokitoLogo(
+    modifier: Modifier = Modifier,
+    colors: TokitoColors = Tokito.colors,
+    expression: FaceExpression = FaceExpression()
+) {
+    val shape = RoundedCornerShape(26)
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .background(
+                Brush.radialGradient(
+                    0f to colors.accentWash,
+                    0.85f to colors.surfaceRaised,
+                    1f to colors.surfaceRaised
+                )
+            )
+            .border(0.75.dp, colors.cardBorder, shape)
+            .padding(6.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        TokitoFace(
+            expression = expression,
+            colors = colors,
+            modifier = Modifier.fillMaxSize()
+        )
     }
 }

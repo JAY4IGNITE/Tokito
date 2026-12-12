@@ -1,5 +1,8 @@
 package com.teamtokito.tokito.ui.screens
 
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -8,17 +11,23 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import com.teamtokito.tokito.db.entities.AutomationHistory
+import com.teamtokito.tokito.ui.components.AnimatedList
+import com.teamtokito.tokito.ui.components.AnimatedListAnimation
+import com.teamtokito.tokito.ui.components.AnimatedListItem
 import com.teamtokito.tokito.ui.components.AppleSymbols
 import com.teamtokito.tokito.ui.components.EmptyState
-import com.teamtokito.tokito.ui.components.Inset
 import com.teamtokito.tokito.ui.components.LargeTitleScaffold
 import com.teamtokito.tokito.ui.components.LargeTitleSubtitle
 import com.teamtokito.tokito.ui.components.LinkButton
-import com.teamtokito.tokito.ui.components.insetSection
+import com.teamtokito.tokito.ui.components.Space
 import com.teamtokito.tokito.ui.components.rememberHaptics
 import com.teamtokito.tokito.ui.components.skeletonSection
 import com.teamtokito.tokito.ui.theme.Tokito
+import com.teamtokito.tokito.ui.theme.TokitoColors
 
 /**
  * What Tokito did: every action it took for you, newest first, grouped by day.
@@ -76,8 +85,43 @@ fun HistoryScreen(
             }
         }
         byDay.forEach { (day, items) ->
-            insetSection(key = day, header = day) {
-                rows(items, key = { it.id }, separatorInset = Inset.iconInset) { item -> ActionRow(item, colors) }
+            item(key = "day-header-$day") {
+                Text(
+                    text = day.uppercase(),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = colors.textMid,
+                    modifier = Modifier.padding(
+                        start = Space.gutter + Space.s,
+                        end = Space.gutter,
+                        top = Space.l,
+                        bottom = Space.xs
+                    )
+                )
+            }
+            item(key = "day-list-$day") {
+                val listItems = remember(items, colors) {
+                    items.map { item ->
+                        val (icon, tint, statusLabel) = historyOutcomeLook(outcomeOf(item.result), colors)
+                        val desc = listOfNotNull(
+                            actionDetail(item),
+                            if (item.userConfirmed) "Confirmed" else null,
+                            statusLabel
+                        ).joinToString(" · ")
+                        AnimatedListItem(
+                            id = item.id,
+                            title = humaniseAction(item.actionType),
+                            description = desc.ifBlank { null },
+                            meta = relativeTime(item.executedAt),
+                            icon = icon,
+                            iconTint = tint
+                        )
+                    }
+                }
+                AnimatedList(
+                    items = listItems,
+                    animation = AnimatedListAnimation.Pop,
+                    modifier = Modifier.padding(horizontal = Space.gutter)
+                )
             }
         }
     }
@@ -105,4 +149,12 @@ fun HistoryScreen(
             }
         )
     }
+}
+
+private fun historyOutcomeLook(outcome: Outcome, colors: TokitoColors): Triple<ImageVector, Color, String?> = when (outcome) {
+    Outcome.Success -> Triple(AppleSymbols.CheckCircle, colors.success, null)
+    Outcome.Failed -> Triple(AppleSymbols.ExclamationCircle, colors.danger, "Failed")
+    Outcome.Cancelled -> Triple(Icons.Rounded.Block, colors.warning, "Cancelled")
+    Outcome.Pending -> Triple(AppleSymbols.Alarm, colors.textMid, "Pending")
+    Outcome.Other -> Triple(AppleSymbols.InfoCircle, colors.info, null)
 }

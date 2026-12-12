@@ -15,7 +15,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -52,7 +51,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -179,13 +177,13 @@ fun ShortcutPillTile(
 
     Row(
         modifier = modifier
-            .height(52.dp)
+            .heightIn(min = 52.dp)
             .pressScale(interaction, 0.97f)
             .clip(CircleShape)
             .background(bg)
             .border(0.75.dp, border, CircleShape)
             .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick)
-            .padding(horizontal = Space.l),
+            .padding(horizontal = Space.l, vertical = Space.s),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
@@ -209,66 +207,9 @@ fun ShortcutPillTile(
                 text = count,
                 style = MaterialTheme.typography.labelMedium.metricNumber(),
                 color = if (highlighted) colors.accentText else colors.textMid,
-                fontWeight = FontWeight.SemiBold
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1
             )
-        }
-    }
-}
-
-/**
- * Horizontal scrollable capsule filter chips (Echo-Music Home/Library style).
- */
-@Composable
-fun FilterChipRow(
-    chips: List<String>,
-    selectedIndex: Int,
-    onSelect: (Int) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val colors = Tokito.colors
-    val haptics = rememberHaptics()
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = Space.gutter),
-        horizontalArrangement = Arrangement.spacedBy(Space.s)
-    ) {
-        chips.forEachIndexed { index, label ->
-            val selected = index == selectedIndex
-            val interaction = remember { MutableInteractionSource() }
-            val bg by animateColorAsState(
-                if (selected) colors.accentFill else colors.cardTranslucent,
-                Motion.snappy(),
-                label = "filterChipBg"
-            )
-            val fg by animateColorAsState(
-                if (selected) colors.onAccent else colors.textHigh,
-                Motion.snappy(),
-                label = "filterChipFg"
-            )
-            Box(
-                modifier = Modifier
-                    .height(36.dp)
-                    .pressScale(interaction, 0.95f)
-                    .clip(CircleShape)
-                    .background(bg)
-                    .border(0.5.dp, if (selected) Color.Transparent else colors.cardBorder, CircleShape)
-                    .clickable(interactionSource = interaction, indication = null, role = Role.Tab) {
-                        if (!selected) haptics.tick()
-                        onSelect(index)
-                    }
-                    .padding(horizontal = 16.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = fg,
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                    maxLines = 1
-                )
-            }
         }
     }
 }
@@ -321,13 +262,13 @@ private fun CapsuleButton(
     Row(
         modifier = modifier
             .then(if (fill) Modifier.fillMaxWidth() else Modifier)
-            .height(52.dp)
+            .heightIn(min = 52.dp)
             .pressScale(interaction, pressed = 0.97f)
             .clip(shape)
             .background(container.copy(alpha = container.alpha * alpha))
             .then(if (borderColor != null) Modifier.border(0.5.dp, borderColor, shape) else Modifier)
             .clickable(interactionSource = interaction, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(horizontal = Space.l),
+            .padding(horizontal = Space.l, vertical = Space.s),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -340,7 +281,8 @@ private fun CapsuleButton(
             style = MaterialTheme.typography.labelLarge,
             color = contentColor.copy(alpha = alpha),
             fontWeight = FontWeight.SemiBold,
-            maxLines = 1
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }
@@ -707,7 +649,9 @@ fun SegmentedTabs(
                         style = MaterialTheme.typography.labelLarge,
                         color = if (selected) colors.accentText else colors.textMid,
                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                        maxLines = 1
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 6.dp)
                     )
                 }
             }

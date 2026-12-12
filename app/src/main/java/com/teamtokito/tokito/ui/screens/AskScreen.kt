@@ -39,6 +39,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -58,17 +59,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
-import androidx.compose.material.icons.rounded.Alarm
-import androidx.compose.material.icons.rounded.ArrowUpward
-import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.FlashlightOn
-import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.Memory
-import androidx.compose.material.icons.rounded.TaskAlt
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -116,8 +107,6 @@ import com.teamtokito.tokito.ui.components.AppleSymbols
 import com.teamtokito.tokito.ui.components.BarIconButton
 import com.teamtokito.tokito.ui.components.ChipButton
 import com.teamtokito.tokito.ui.components.IconWell
-import com.teamtokito.tokito.ui.components.Inset
-import com.teamtokito.tokito.ui.components.InsetRow
 import com.teamtokito.tokito.ui.components.LargeTitleScaffold
 import com.teamtokito.tokito.ui.components.LargeTitleSubtitle
 import com.teamtokito.tokito.ui.components.LinkButton
@@ -129,9 +118,11 @@ import com.teamtokito.tokito.ui.components.Space
 import com.teamtokito.tokito.ui.components.StatusPill
 import com.teamtokito.tokito.ui.components.TokitoTextField
 import com.teamtokito.tokito.ui.components.TranslucentCard
+import com.teamtokito.tokito.ui.components.VoicePill
+import com.teamtokito.tokito.ui.components.VoicePillMode
+import com.teamtokito.tokito.ui.components.VoicePillStopReason
 import com.teamtokito.tokito.ui.components.WordRevealText
 import com.teamtokito.tokito.ui.components.copyToClipboard
-import com.teamtokito.tokito.ui.components.insetSection
 import com.teamtokito.tokito.ui.components.isGlassSupported
 import com.teamtokito.tokito.ui.components.liquidGlass
 import com.teamtokito.tokito.ui.components.pressScale
@@ -246,15 +237,18 @@ fun AskScreen(
     var liveFrom by remember { mutableIntStateOf(Int.MAX_VALUE) }
 
     var isListening by remember { mutableStateOf(false) }
+    var voiceRms by remember { mutableStateOf<Float?>(null) }
     var speechRecognizer by remember { mutableStateOf<SpeechRecognizer?>(null) }
 
-    fun stopDictation() {
+    fun stopDictation(clearPartial: Boolean = false) {
         try {
             speechRecognizer?.stopListening()
             speechRecognizer?.destroy()
         } catch (_: Exception) {}
         speechRecognizer = null
         isListening = false
+        voiceRms = null
+        if (clearPartial) input = ""
     }
 
     fun startDictation() {
@@ -281,7 +275,9 @@ fun AskScreen(
                     haptics.tick()
                 }
                 override fun onBeginningOfSpeech() {}
-                override fun onRmsChanged(rmsdB: Float) {}
+                override fun onRmsChanged(rmsdB: Float) {
+                    voiceRms = ((rmsdB + 2f) / 12f).coerceIn(0f, 1f)
+                }
                 override fun onBufferReceived(buffer: ByteArray?) {}
                 override fun onEndOfSpeech() { isListening = false }
                 override fun onError(error: Int) {
@@ -408,17 +404,21 @@ fun AskScreen(
                     onValueChange = { input = it },
                     canSend = input.isNotBlank() && !thinking,
                     isListening = isListening,
+                    voiceLevelProvider = voiceRms?.let { rms -> { rms } },
                     onSend = {
                         haptics.press()
                         send(input)
                     },
-                    onMic = {
+                    onStartMic = {
                         val perm = android.Manifest.permission.RECORD_AUDIO
                         if (com.teamtokito.tokito.automation.PermissionChecker.hasMicPermission(context)) {
-                            if (isListening) stopDictation() else startDictation()
+                            if (!isListening) startDictation()
                         } else {
                             audioPermissionLauncher.launch(perm)
                         }
+                    },
+                    onStopMic = { reason ->
+                        stopDictation(clearPartial = reason == VoicePillStopReason.Cancel)
                     }
                 )
             }
@@ -431,11 +431,12 @@ fun AskScreen(
                     .padding(horizontal = Space.gutter)
                     .padding(top = Space.xs, bottom = Space.s),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.spacedBy(Space.s)
             ) {
                 val chipInteraction = remember { MutableInteractionSource() }
                 Row(
                     modifier = Modifier
+                        .weight(1f, fill = false)
                         .pressScale(chipInteraction, 0.95f)
                         .clip(CircleShape)
                         .background(colors.cardTranslucent)
@@ -457,7 +458,10 @@ fun AskScreen(
                     Text(
                         text = activeModel.displayLabel(),
                         style = MaterialTheme.typography.labelLarge,
-                        color = colors.textHigh
+                        color = colors.textHigh,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
                     Icon(
                         imageVector = AppleSymbols.ChevronDown,
@@ -468,6 +472,7 @@ fun AskScreen(
                 }
 
                 if (messages.isNotEmpty()) {
+                    Spacer(Modifier.weight(1f))
                     val newChatInteraction = remember { MutableInteractionSource() }
                     Row(
                         modifier = Modifier
@@ -607,7 +612,9 @@ fun AskScreen(
                     }
                 }
                 Spacer(Modifier.height(Space.xs))
-                ModelCatalog.models.forEach { model ->
+                ModelCatalog.models
+                    .filter { it.isRuleBased || ModelCatalog.isLlmModel(it) }
+                    .forEach { model ->
                     val isCurrent = model.id == activeModelId
                     val isInstalled = ModelCatalog.isInstalled(context, model.id)
                     TranslucentCard(
@@ -696,8 +703,10 @@ private fun Composer(
     onValueChange: (String) -> Unit,
     canSend: Boolean,
     isListening: Boolean,
+    voiceLevelProvider: (() -> Float)?,
     onSend: () -> Unit,
-    onMic: () -> Unit
+    onStartMic: () -> Unit,
+    onStopMic: (VoicePillStopReason) -> Unit
 ) {
     val colors = Tokito.colors
     val glassConfig = LocalThemeConfig.current.glass
@@ -773,41 +782,18 @@ private fun Composer(
         // Only show inline dictation inside Composer when the keyboard covers the bottom Voice Orb (or actively listening)
         // so two microphone icons never stack vertically on the Ask screen.
         AnimatedVisibility(visible = imeVisible || isListening) {
-            val micTransition = rememberInfiniteTransition(label = "micPulse")
-            val micScale by if (isListening) {
-                micTransition.animateFloat(
-                    initialValue = 0.92f,
-                    targetValue = 1.18f,
-                    animationSpec = infiniteRepeatable(tween(550), RepeatMode.Reverse),
-                    label = "micScale"
-                )
-            } else {
-                remember { mutableStateOf(1f) }
-            }
-            val micBg by animateColorAsState(if (isListening) colors.accent.copy(alpha = 0.16f) else Color.Transparent, Motion.standard(), label = "micBg")
-            val micTint by animateColorAsState(if (isListening) colors.accent else colors.textMid, Motion.standard(), label = "micTint")
-
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(micBg)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = onMic
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = AppleSymbols.Mic,
-                    contentDescription = if (isListening) "Listening... tap to stop" else "Speak to text",
-                    tint = micTint,
-                    modifier = Modifier
-                        .size(20.dp)
-                        .graphicsLayer(scaleX = micScale, scaleY = micScale)
-                )
-            }
+            VoicePill(
+                listening = isListening,
+                onStart = onStartMic,
+                onStop = { reason, _ -> onStopMic(reason) },
+                accentColor = colors.accent,
+                iconColor = colors.textMid,
+                background = colors.fill,
+                size = 36.dp,
+                mode = VoicePillMode.Auto,
+                levelProvider = voiceLevelProvider,
+                modifier = Modifier.padding(end = 4.dp)
+            )
         }
         val interaction = remember { MutableInteractionSource() }
         Box(
@@ -855,6 +841,7 @@ private fun ChatHistorySheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
+                .imePadding()
                 .padding(bottom = Space.l)
         ) {
             Row(

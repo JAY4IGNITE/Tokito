@@ -9,8 +9,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -35,6 +33,7 @@ import com.teamtokito.tokito.documents.IdParser
 import com.teamtokito.tokito.security.AppLock
 import com.teamtokito.tokito.security.SecureScreen
 import com.teamtokito.tokito.security.Vault
+import com.teamtokito.tokito.ui.components.AppleSymbols
 import com.teamtokito.tokito.ui.components.BarIconButton
 import com.teamtokito.tokito.ui.components.LargeTitleScaffold
 import com.teamtokito.tokito.ui.components.LargeTitleSubtitle
@@ -90,7 +89,7 @@ fun DocumentViewerScreen(documentId: Long, onDeleted: () -> Unit, onBack: (() ->
         title = d.title,
         subtitle = { LargeTitleSubtitle("Encrypted on this phone") },
         onBack = onBack ?: onDeleted,
-        actions = { BarIconButton(icon = Icons.Rounded.Delete, contentDescription = "Delete document", tint = colors.danger, onClick = { confirmDelete = true }) }
+        actions = { BarIconButton(icon = AppleSymbols.Trash, contentDescription = "Delete document", tint = colors.danger, onClick = { confirmDelete = true }) }
     ) {
         pages.forEachIndexed { i, page ->
             item(key = "page-$i") {

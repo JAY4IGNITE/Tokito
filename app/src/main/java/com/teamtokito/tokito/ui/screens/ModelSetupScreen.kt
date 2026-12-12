@@ -12,15 +12,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.CloudDownload
-import androidx.compose.material.icons.rounded.DocumentScanner
-import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -31,7 +25,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import com.teamtokito.tokito.models.DownloadState
 import com.teamtokito.tokito.models.ModelCatalog
 import com.teamtokito.tokito.models.ModelDownloadManager
+import com.teamtokito.tokito.ui.components.AppleSymbols
 import com.teamtokito.tokito.ui.components.Inset
 import com.teamtokito.tokito.ui.components.InsetRow
 import com.teamtokito.tokito.ui.components.LargeTitleScaffold
@@ -155,7 +149,7 @@ fun ModelSetupScreen(
                 ModelSetupRow(
                     title = "Whistle Voice Screener (16.9 MB)",
                     description = "Transcribes voice locally & flags extortion/vishing keywords in real-time",
-                    icon = Icons.Rounded.Mic,
+                    icon = AppleSymbols.Mic,
                     isInstalled = whistleInstalled,
                     isDownloading = isDownloading && (downloadState as? DownloadState.Downloading)?.modelId == ModelCatalog.ID_WHISTLE_STT
                 )
@@ -164,7 +158,7 @@ fun ModelSetupScreen(
                 ModelSetupRow(
                     title = "Mirage Document Scanner (~22 MB)",
                     description = "Single-pass ID card parsing, Aadhaar/PAN segmentation & fake warrant detection",
-                    icon = Icons.Rounded.DocumentScanner,
+                    icon = AppleSymbols.DocViewfinder,
                     isInstalled = mirageInstalled,
                     isDownloading = isDownloading && (downloadState as? DownloadState.Downloading)?.modelId == ModelCatalog.ID_MIRAGE_VLM
                 )
@@ -261,14 +255,14 @@ private fun ModelSetupRow(
             ) {
                 if (isInstalled) {
                     Icon(
-                        imageVector = Icons.Rounded.CheckCircle,
+                        imageVector = AppleSymbols.CheckCircle,
                         contentDescription = "Installed",
                         tint = colors.accent,
                         modifier = Modifier.size(20.dp)
                     )
                 } else if (isDownloading) {
                     Icon(
-                        imageVector = Icons.Rounded.CloudDownload,
+                        imageVector = AppleSymbols.CloudDownload,
                         contentDescription = "Downloading",
                         tint = colors.accent,
                         modifier = Modifier.size(20.dp)
