@@ -10,7 +10,8 @@ import { createApp } from '../src/app.js';
 // Fake Firebase: token string -> decoded token. Anything else (e.g. "revoked") is rejected.
 const TOKENS = {
   'token-alice': { uid: 'alice', email: 'alice@example.com', email_verified: true, name: 'Alice', firebase: { sign_in_provider: 'google.com' } },
-  'token-bob': { uid: 'bob', email: 'bob@example.com', email_verified: false, firebase: { sign_in_provider: 'password' } },
+  'token-unverified': { uid: 'pending', email_verified: false },
+  'token-bob': { uid: 'bob', email: 'bob@example.com', email_verified: true, firebase: { sign_in_provider: 'password' } },
 };
 const verifyToken = async (token) => {
   if (!TOKENS[token]) throw new Error('auth/id-token-revoked');
@@ -128,7 +129,7 @@ describe('/v1/me', () => {
 
   it('uses body displayName only when the token has none, and validates the body', async () => {
     const res = await request(app).post('/v1/me').set('Authorization', BOB).send({ displayName: 'Bobby' });
-    expect(res.body).toMatchObject({ uid: 'bob', displayName: 'Bobby', emailVerified: false, providers: ['password'] });
+    expect(res.body).toMatchObject({ uid: 'bob', displayName: 'Bobby', emailVerified: true, providers: ['password'] });
     // A later login without a body keeps the stored name.
     expect((await request(app).post('/v1/me').set('Authorization', BOB)).body.displayName).toBe('Bobby');
 
@@ -346,4 +347,10 @@ describe('/v1/backup', () => {
     expect(res.body.error).toBe('rate_limited');
     await upload(BOB, body, {}, limited).expect(201); // other users are unaffected
   });
+});
+
+it('requires a verified email for every cloud backup operation', async () => {
+  for (const [method, path] of [['get', '/backup/meta'], ['get', '/backup'], ['put', '/backup'], ['delete', '/backup']]) {
+    await request(app)[method]('/v1' + path).set('Authorization', 'Bearer token-unverified').expect(403);
+  }
 });

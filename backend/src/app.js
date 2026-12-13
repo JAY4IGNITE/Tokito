@@ -102,6 +102,12 @@ export function createApp({ db, verifyToken, logger, maxBackupBytes = 52428800, 
     res.status(204).end();
   });
 
+  v1.use('/backup', (req, res, next) => {
+    if (req.auth.email_verified !== true) {
+      return res.status(403).json({ error: 'verification_required', message: 'Verify your email before using backup.' });
+    }
+    next();
+  });
   v1.use('/backup', backupRouter({ db, maxBackupBytes }));
   app.use('/v1', v1);
 
@@ -131,9 +137,8 @@ export function createApp({ db, verifyToken, logger, maxBackupBytes = 52428800, 
 
 function requireAuth(verifyToken) {
   return async (req, res, next) => {
-    if (!verifyToken || process.env.NO_AUTH === 'true') {
-      req.auth = { uid: 'local_user', email: 'user@local', name: 'Local User' };
-      return next();
+    if (typeof verifyToken !== 'function') {
+      return res.status(401).json({ error: 'unauthorized', message: 'Authentication is not configured' });
     }
     const match = /^Bearer\s+(\S+)\s*$/i.exec(req.get('authorization') ?? '');
     let decoded = null;

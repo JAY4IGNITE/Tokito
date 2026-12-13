@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -16,12 +17,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -52,11 +57,13 @@ fun OnboardingStepperScreen(
     val colors = Tokito.colors
     val scope = rememberCoroutineScope()
 
-    var currentStep by remember { mutableIntStateOf(1) }
-    var displayName by remember { mutableStateOf("") }
-    var watchDeadlines by remember { mutableStateOf(true) }
-    var guardLinks by remember { mutableStateOf(true) }
+    var currentStep by rememberSaveable { mutableIntStateOf(1) }
+    var displayName by rememberSaveable { mutableStateOf("") }
+    var watchDeadlines by rememberSaveable { mutableStateOf(true) }
+    var guardLinks by rememberSaveable { mutableStateOf(true) }
 
+    var saving by remember { mutableStateOf(false) }
+    var saveError by remember { mutableStateOf<String?>(null) }
     val steps = listOf(
         StepperStep(
             title = "Welcome",
@@ -119,8 +126,8 @@ fun OnboardingStepperScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f).padding(end = Space.s)) {
-                        Text("Guard tapped links", style = MaterialTheme.typography.titleMedium, color = colors.textHigh)
-                        Text("Check URLs before they open", style = MaterialTheme.typography.bodySmall, color = colors.textMid)
+                        Text("Check notification links", style = MaterialTheme.typography.titleMedium, color = colors.textHigh)
+                        Text("Warn about risky links in captured notifications", style = MaterialTheme.typography.bodySmall, color = colors.textMid)
                     }
                     SquishSwitch(checked = guardLinks, onCheckedChange = { guardLinks = it })
                 }
@@ -170,14 +177,14 @@ fun OnboardingStepperScreen(
                 Text(
                     text = buildString {
                         if (displayName.isNotBlank()) append("Hi ${displayName.trim()}! ")
-                        append("Complete setup to grant permissions and arm your on-device AI.")
+                        append("Save your choices, then choose which permissions to grant.")
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.textMid
                 )
                 Spacer(Modifier.height(Space.xs))
                 Text(
-                    text = "• Commitments: ${if (watchDeadlines) "Enabled" else "Paused"}\n• Link Guard: ${if (guardLinks) "Enabled" else "Paused"}",
+                    text = "• Commitments: ${if (watchDeadlines) "Enabled" else "Paused"}\n• Notification links: ${if (guardLinks) "Enabled" else "Paused"}",
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.textMid
                 )
@@ -188,28 +195,54 @@ fun OnboardingStepperScreen(
     LargeTitleScaffold(
         title = "Get started",
         subtitle = { LargeTitleSubtitle("Set up Tokito in a few quick steps.") },
+        modifier = Modifier.imePadding(),
         actions = {
-            LinkButton(text = "Skip", onClick = onFinished)
+            LinkButton(text = "Skip", onClick = onFinished, enabled = !saving)
         }
     ) {
+        saveError?.let { err ->
+            item(key = "onboarding-error") {
+                Text(
+                    text = err,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.danger,
+                    modifier = Modifier
+                        .padding(horizontal = Space.gutter, vertical = Space.xs)
+                        .semantics { liveRegion = LiveRegionMode.Polite }
+                )
+            }
+        }
         item(key = "onboarding-stepper") {
             Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Stepper(
                     steps = steps,
                     step = currentStep,
-                    onStepChange = { currentStep = it },
+                    onStepChange = { currentStep = it; saveError = null },
                     onFinalStepCompleted = {
-                        val trimmed = displayName.trim()
-                        if (trimmed.isNotEmpty()) {
+                        if (!saving) {
+                            saving = true
+                            saveError = null
                             scope.launch {
-                                val dao = AppDatabase.getDatabase(context).userProfileDao()
-                                val existing = dao.getUserProfileSync() ?: UserProfile()
-                                if (existing.firstName.isBlank()) {
-                                    dao.insertOrUpdateProfile(existing.copy(id = 1, firstName = trimmed))
+                                try {
+                                    val trimmed = displayName.trim()
+                                    if (trimmed.isNotBlank()) {
+                                        val dao = AppDatabase.getDatabase(context).userProfileDao()
+                                        val existing = dao.getUserProfileSync() ?: UserProfile()
+                                        if (existing.firstName.isBlank()) dao.insertOrUpdateProfile(existing.copy(id = 1, firstName = trimmed))
+                                    }
+                                    context.getSharedPreferences("tokito_prefs", 0).edit()
+                                        .putBoolean("watch_deadlines", watchDeadlines)
+                                        .putBoolean("check_notification_links", guardLinks).apply()
+                                    onFinished()
+                                } catch (e: kotlinx.coroutines.CancellationException) {
+                                    throw e
+                                } catch (_: Exception) {
+                                    saveError = "Could not save your choices. Please try again."
+                                } finally {
+                                    saving = false
                                 }
                             }
                         }
-                        onFinished()
                     },
                     indicator = StepperIndicator.Numbers,
                     backButtonText = "Back",

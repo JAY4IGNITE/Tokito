@@ -3,6 +3,8 @@ package com.teamtokito.tokito.vision
 import android.graphics.Bitmap
 import android.util.Log
 import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.label.ImageLabeling
+import com.google.mlkit.vision.label.defaults.ImageLabelerOptions
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -36,12 +38,52 @@ object VisualContextExtractor {
     }
 
     /**
-     * Synthesizes a crisp, natural spoken response from extracted visual text based on user query.
+     * Extracts object/scene labels from a camera snapshot using on-device ML Kit Image Labeling.
+     */
+    suspend fun extractVisualLabels(bitmap: Bitmap): List<String> = suspendCancellableCoroutine { cont ->
+        try {
+            val options = ImageLabelerOptions.Builder()
+                .setConfidenceThreshold(0.55f)
+                .build()
+            val labeler = ImageLabeling.getClient(options)
+            val image = InputImage.fromBitmap(bitmap, 0)
+            labeler.process(image)
+                .addOnSuccessListener { labels ->
+                    val top = labels
+                        .sortedByDescending { it.confidence }
+                        .take(5)
+                        .map { it.text.trim() }
+                        .filter { it.isNotEmpty() }
+                    cont.resume(top)
+                }
+                .addOnFailureListener { error ->
+                    Log.w(TAG, "MLKit ImageLabeling failed", error)
+                    cont.resume(emptyList())
+                }
+                .addOnCompleteListener {
+                    labeler.close()
+                }
+        } catch (e: Exception) {
+            Log.e(TAG, "Error during image labeling", e)
+            cont.resume(emptyList())
+        }
+    }
+
+    /**
+     * Synthesizes a crisp, natural spoken response from extracted visual text and detected labels.
      * Functions both as a zero-download fast path and when no offline LLM is installed.
      */
-    fun synthesizeVisualResponse(query: String, extractedText: String): String {
+    fun synthesizeVisualResponse(
+        query: String,
+        extractedText: String,
+        visualLabels: List<String> = emptyList()
+    ): String {
         val cleanText = extractedText.trim()
+        val labelsText = visualLabels.distinct().joinToString(", ")
         if (cleanText.isEmpty()) {
+            if (labelsText.isNotEmpty()) {
+                return "I see $labelsText."
+            }
             return "I couldn't detect any clear text or identifiable objects in the camera view. Try adjusting your angle, lighting, or moving a little closer."
         }
 
@@ -88,11 +130,11 @@ object VisualContextExtractor {
 
         // 4. Summarize / read / what does it say
         val lines = cleanText.lines().map { it.trim() }.filter { it.isNotEmpty() }
-        if (lines.size <= 3) {
-            return "I see: ${lines.joinToString(", ")}."
+        val textSummary = if (lines.size <= 3) lines.joinToString(", ") else lines.take(4).joinToString(", ")
+        return if (labelsText.isNotEmpty()) {
+            "I see $labelsText, with text reading: $textSummary."
+        } else {
+            "I see: $textSummary."
         }
-
-        val topLines = lines.take(4).joinToString(", ")
-        return "I can see the following text: $topLines."
     }
 }

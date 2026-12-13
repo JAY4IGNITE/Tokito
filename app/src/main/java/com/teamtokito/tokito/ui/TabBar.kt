@@ -90,6 +90,7 @@ fun TokitoTabBar(
     val env = LocalGlass.current
     val reduced = rememberReducedTransparency()
 
+    val showLabels = androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.3f
     val useLiquidGlass = env != null &&
         isGlassSupported() &&
         !reduced &&
@@ -162,6 +163,7 @@ fun TokitoTabBar(
             },
             contentKey = listOf(
                 selected.route,
+                showLabels,
                 useLiquidGlass,
                 colors.isDark,
                 colors.accent,
@@ -176,7 +178,7 @@ fun TokitoTabBar(
                     key = tab.route,
                     title = {
                         val tint by animateColorAsState(targetTint, Motion.snappy(), label = "tabLabelTint")
-                        Text(
+                        if (showLabels) Text(
                             text = tab.label,
                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp, lineHeight = 12.sp),
                             fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
@@ -189,7 +191,7 @@ fun TokitoTabBar(
                         val tint by animateColorAsState(targetTint, Motion.snappy(), label = "tabIconTint")
                         Icon(
                             imageVector = if (isSelected) tab.activeIcon else tab.icon,
-                            contentDescription = tab.label,
+                            contentDescription = if (showLabels) null else tab.label,
                             tint = tint,
                             modifier = Modifier.size(21.dp)
                         )
@@ -333,7 +335,7 @@ private fun DockedTabItem(
             modifier = Modifier.size(22.dp)
         )
         Spacer(Modifier.height(2.dp))
-        Text(
+        if (androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.3f) Text(
             text = tab.label,
             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, lineHeight = 12.sp),
             color = tint,
@@ -384,7 +386,7 @@ private fun DockedVoiceTabItem(
             )
         }
         Spacer(Modifier.height(2.dp))
-        Text(
+        if (androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.3f) Text(
             text = "Voice",
             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, lineHeight = 12.sp),
             color = tint,

@@ -6,7 +6,6 @@ import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Bundle
-import android.os.PowerManager
 import android.provider.Settings
 import android.util.Log
 import android.widget.Toast
@@ -26,7 +25,9 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.*
+import androidx.compose.ui.unit.dp
+import com.teamtokito.tokito.db.entities.ChatHistoryEntity
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -75,6 +76,7 @@ import com.teamtokito.tokito.ui.components.glassBackdrop
 import com.teamtokito.tokito.ui.components.LocalBottomChrome
 import com.teamtokito.tokito.ui.components.LocalGlass
 import com.teamtokito.tokito.ui.components.LocalTabBarScrollConnection
+import com.teamtokito.tokito.ui.components.PaperConfetti
 import com.teamtokito.tokito.ui.components.Motion
 import com.teamtokito.tokito.ui.components.Space
 import com.teamtokito.tokito.ui.components.VoiceAssistantState
@@ -105,7 +107,7 @@ import com.teamtokito.tokito.ui.screens.HistoryScreen
 import com.teamtokito.tokito.ui.screens.KnowsScreen
 import com.teamtokito.tokito.ui.screens.LibraryActions
 import com.teamtokito.tokito.ui.screens.LibraryScreen
-import com.teamtokito.tokito.ui.screens.ModelSetupScreen
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.teamtokito.tokito.ui.screens.OnboardingStepperScreen
 import com.teamtokito.tokito.ui.screens.PermissionsOnboardingScreen
 import com.teamtokito.tokito.ui.screens.SettingsScreen
@@ -119,8 +121,10 @@ import com.teamtokito.tokito.ui.theme.Tokito
 import com.teamtokito.tokito.ui.theme.TokitoTheme
 import com.teamtokito.tokito.ui.theme.rememberTokitoThemeController
 import dev.chrisbanes.haze.rememberHazeState
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Every destination. Three are tabs; the rest are pushed on top of one. */
 object Routes {
@@ -132,7 +136,7 @@ object Routes {
     const val APPEARANCE = "settings/appearance"
     const val PROFILE = "settings/profile"
     const val MODELS = "settings/models"
-    const val SETUP_MODELS = "settings/sentry_setup"
+
     const val BACKUP = "settings/backup"
     const val DOCUMENT = "settings/profile/doc/{id}"
     fun document(id: Long) = "settings/profile/doc/$id"
@@ -163,7 +167,7 @@ class MainActivity : FragmentActivity() {
         // Content draws behind the status and navigation bars; the glass bars sit over it.
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        if (savedInstanceState == null) requestBatteryOptimizationExemption()
+
 
         val tts = TtsEngine(this)
         ttsEngine = tts
@@ -182,9 +186,9 @@ class MainActivity : FragmentActivity() {
                 val actionExecutor = remember { ActionExecutor(context, app.database) }
                 val dispatcher = remember { AssistantIntentDispatcher(context, appLauncher, tts, actionExecutor) }
 
+                val db = app.database
+
                 // ----- Voice state (isolated in a Stable holder so 60Hz RMS/transcript ticks never recompose NavHost tabs)
-                val latestEvents = remember { mutableStateOf<List<com.teamtokito.tokito.db.CapturedEvent>>(emptyList()) }
-                val latestMemories = remember { mutableStateOf<List<Memory>>(emptyList()) }
                 val voiceUi = remember { VoiceUiHolder() }
                 var queryGen by remember { mutableIntStateOf(0) }
                 var queryJob by remember { mutableStateOf<Job?>(null) }
@@ -205,10 +209,13 @@ class MainActivity : FragmentActivity() {
 
                     queryJob = scope.launch {
                         val response = try {
+                            val (voiceEvents, voiceMemories) = withContext(Dispatchers.IO) {
+                                db.eventDao().getAllEventsSync() to db.memoryDao().getAllMemoriesSync()
+                            }
                             dispatcher.processQuery(
                                 query = finalQuery,
-                                events = latestEvents.value,
-                                memories = latestMemories.value,
+                                events = voiceEvents,
+                                memories = voiceMemories,
                                 shouldSpeak = true,
                                 capturedFrame = frameToProcess
                             )
@@ -356,46 +363,22 @@ class MainActivity : FragmentActivity() {
                     activeTurnFrame = null
                 }
 
-                // ----- Data from Room
-                val db = app.database
-                val eventsOrNull by db.eventDao().getAllEvents().collectAsState(initial = null as List<com.teamtokito.tokito.db.CapturedEvent>?)
-                val events = eventsOrNull.orEmpty()
-                SideEffect { latestEvents.value = events }
-                val tasks by db.taskDao().getAllTasks().collectAsState(initial = emptyList())
-                val notificationsOrNull by db.notificationDao().getAllNotifications().collectAsState(initial = null as List<com.teamtokito.tokito.db.entities.NotificationEntity>?)
-                val notifications = notificationsOrNull.orEmpty()
-                val memoriesOrNull by db.memoryDao().getAllMemories().collectAsState(initial = null as List<Memory>?)
-                val memories = memoriesOrNull.orEmpty()
-                SideEffect { latestMemories.value = memories }
-                val memoryCategories by db.memoryDao().getCategories().collectAsState(initial = emptyList())
-                val historyOrNull by db.automationHistoryDao().getRecentHistory(100).collectAsState(initial = null as List<com.teamtokito.tokito.db.entities.AutomationHistory>?)
-                val history = historyOrNull.orEmpty()
-                val chatHistory by db.chatHistoryDao().getAllMessages().collectAsState(initial = emptyList())
-                val profile by db.userProfileDao().getUserProfile().collectAsState(initial = null)
+                // ----- Profile header name (minimal global observer)
+                val profile by remember { db.userProfileDao().getUserProfile() }.collectAsStateWithLifecycle(initialValue = null)
                 val profileName = profile?.let { listOf(it.firstName, it.lastName).filter(String::isNotBlank).joinToString(" ") }?.takeIf { it.isNotBlank() }
-
-                var onboarded by remember {
-                    mutableStateOf(
-                        PermissionChecker.hasMicPermission(context) &&
-                            PermissionChecker.hasNotificationListenerPermission(context) &&
-                            PermissionChecker.hasAccessibilityPermission(context)
-                    )
-                }
 
                 // ----- Preferences
                 val prefs = remember { context.getSharedPreferences("tokito_prefs", MODE_PRIVATE) }
-                var googleSignedIn by remember {
-                    mutableStateOf(prefs.getBoolean("google_signin_completed", false))
+                var onboarded by remember { mutableStateOf(prefs.getBoolean("permissions_seen", false)) }
+                var entryComplete by remember {
+                    mutableStateOf(prefs.getBoolean("guest_allowed", prefs.getBoolean("google_signin_completed", false)) ||
+                        com.teamtokito.tokito.account.SessionManager.verified)
                 }
+                var showSignupConfetti by remember { mutableStateOf(false) }
                 var stepperOnboarded by remember {
                     mutableStateOf(prefs.getBoolean("onboarding_stepper_completed", false))
                 }
-                var modelsOnboarded by remember {
-                    mutableStateOf(
-                        prefs.getBoolean("models_onboarding_completed", false) ||
-                        ModelCatalog.isSentryBundleInstalled(context)
-                    )
-                }
+
 
                 // ----- App lock
                 var locked by remember { mutableStateOf(AppLock.appNeedsUnlock(context)) }
@@ -466,13 +449,13 @@ class MainActivity : FragmentActivity() {
                     ClearActions(
                         found = { scope.launch { db.notificationDao().deleteAllNotifications() } },
                         known = { scope.launch { db.memoryDao().deleteAllMemories() } },
-                        messages = { scope.launch { db.chatHistoryDao().deleteAllMessages() } },
+                        messages = { scope.launch { app.clearChatHistorySync() } },
                         did = { scope.launch { db.automationHistoryDao().deleteAllHistory() } },
                         everything = {
                             scope.launch {
                                 db.eventDao().deleteAllEvents()
                                 db.notificationDao().deleteAllNotifications()
-                                db.chatHistoryDao().deleteAllMessages()
+                                app.clearChatHistorySync()
                                 db.automationHistoryDao().deleteAllHistory()
                                 // Cancel armed alarms before dropping their rows.
                                 db.reminderDao().getUpcoming(0L).forEach { ReminderScheduler.cancel(context, it.taskId) }
@@ -499,7 +482,8 @@ class MainActivity : FragmentActivity() {
                 )
 
                 val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-                val bottomChrome = if (googleSignedIn && stepperOnboarded && onboarded && modelsOnboarded) navInset + TabBarHeight + Space.m else navInset
+                val rail = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 840
+                val bottomChrome = if (!rail && entryComplete && stepperOnboarded && onboarded) navInset + TabBarHeight + Space.m else navInset
 
                 CompositionLocalProvider(
                     LocalGlass provides glass,
@@ -510,15 +494,16 @@ class MainActivity : FragmentActivity() {
                     Box(modifier = Modifier.fillMaxSize().background(Tokito.colors.background)) {
                         if (!contentReady) {
                             // Nothing yet: the splash covers the screen.
-                        } else if (!googleSignedIn) {
+                        } else if (!entryComplete) {
                             AuthScreen(
-                                onAuthenticated = {
-                                    prefs.edit().putBoolean("google_signin_completed", true).apply()
-                                    googleSignedIn = true
+                                onAuthenticated = { isSignup ->
+                                    prefs.edit().putBoolean("guest_allowed", true).apply()
+                                    entryComplete = true
+                                    if (isSignup) showSignupConfetti = true
                                 },
                                 onSkip = {
-                                    prefs.edit().putBoolean("google_signin_completed", true).apply()
-                                    googleSignedIn = true
+                                    prefs.edit().putBoolean("guest_allowed", true).apply()
+                                    entryComplete = true
                                 }
                             )
                         } else if (!stepperOnboarded) {
@@ -529,19 +514,20 @@ class MainActivity : FragmentActivity() {
                                 }
                             )
                         } else if (!onboarded) {
-                            PermissionsOnboardingScreen(onAllPermissionsGranted = { onboarded = true })
-                        } else if (!modelsOnboarded) {
-                            ModelSetupScreen(onFinished = {
-                                prefs.edit().putBoolean("models_onboarding_completed", true).apply()
-                                modelsOnboarded = true
+                            PermissionsOnboardingScreen(onAllPermissionsGranted = {
+                                prefs.edit().putBoolean("permissions_seen", true).apply()
+                                onboarded = true
                             })
                         } else {
                             Box(modifier = Modifier.fillMaxSize().glassBackdrop()) {
+                                Box(Modifier.fillMaxSize().padding(start = if (rail) 88.dp else 0.dp)) {
                                 TokitoNavHost(navController = navController) {
                                 composable(Routes.TODAY) {
+                                    val eventsOrNull by remember { db.eventDao().getAllEvents() }.collectAsStateWithLifecycle(initialValue = null as List<com.teamtokito.tokito.db.CapturedEvent>?)
+                                    val historyOrNull by remember { db.automationHistoryDao().getRecentHistory(100) }.collectAsStateWithLifecycle(initialValue = null as List<com.teamtokito.tokito.db.entities.AutomationHistory>?)
                                     TodayScreen(
-                                        events = events,
-                                        history = history,
+                                        events = eventsOrNull.orEmpty(),
+                                        history = historyOrNull.orEmpty(),
                                         loading = eventsOrNull == null,
                                         onDone = { e -> scope.launch { db.eventDao().deleteEvent(e) } },
                                         onOpenHistory = { navController.navigate(Routes.HISTORY) { launchSingleTop = true } },
@@ -550,22 +536,27 @@ class MainActivity : FragmentActivity() {
                                     )
                                 }
                                 composable(Routes.HISTORY) { entry ->
+                                    val historyOrNull by remember { db.automationHistoryDao().getRecentHistory(100) }.collectAsStateWithLifecycle(initialValue = null as List<com.teamtokito.tokito.db.entities.AutomationHistory>?)
                                     HistoryScreen(
-                                        history = history,
+                                        history = historyOrNull.orEmpty(),
                                         loading = historyOrNull == null,
                                         onClearHistory = clearActions.did,
                                         onBack = { navController.safePopFrom(entry) }
                                     )
                                 }
                                 composable(Routes.ASK) {
+                                    val events by remember { db.eventDao().getAllEvents() }.collectAsStateWithLifecycle(initialValue = emptyList())
+                                    val notifications by remember { db.notificationDao().latest() }.collectAsStateWithLifecycle(initialValue = emptyList())
+                                    val chatHistory by remember { db.chatHistoryDao().getAllMessages() }.collectAsStateWithLifecycle(initialValue = emptyList())
+                                    val memories by remember { db.memoryDao().getAllMemories() }.collectAsStateWithLifecycle(initialValue = emptyList())
                                     AskScreen(
                                         events = events,
                                         notifications = notifications,
                                         chatHistory = chatHistory,
                                         memories = memories,
                                         dispatcher = dispatcher,
-                                        onSaveMessage = { m -> scope.launch { db.chatHistoryDao().insertMessage(m) } },
-                                        onClearChatHistory = { scope.launch { db.chatHistoryDao().deleteAllMessages() } },
+                                        onSaveMessage = { m -> scope.launch { app.writeMessageSync(m) } },
+                                        onClearChatHistory = { scope.launch { app.clearChatHistorySync() } },
                                         onDeleteThread = { tid -> scope.launch { db.chatHistoryDao().deleteThread(tid) } },
                                         onDeleteMessagesFrom = { tid, ts -> scope.launch { db.chatHistoryDao().deleteMessagesFrom(tid, ts) } },
                                         onSaveMemory = { key, value -> libraryActions.onSaveMemory(null, key, value, "General") },
@@ -574,9 +565,12 @@ class MainActivity : FragmentActivity() {
                                     )
                                 }
                                 composable(Routes.LIBRARY) {
+                                    val memoriesOrNull by remember { db.memoryDao().getAllMemories() }.collectAsStateWithLifecycle(initialValue = null as List<Memory>?)
+                                    val memoryCategories by remember { db.memoryDao().getCategories() }.collectAsStateWithLifecycle(initialValue = emptyList())
+                                    val notificationsOrNull by remember { db.notificationDao().getAllNotifications() }.collectAsStateWithLifecycle(initialValue = null as List<com.teamtokito.tokito.db.entities.NotificationEntity>?)
                                     LibraryScreen(
-                                        notifications = notifications,
-                                        memories = memories,
+                                        notifications = notificationsOrNull.orEmpty(),
+                                        memories = memoriesOrNull.orEmpty(),
                                         categories = memoryCategories,
                                         actions = libraryActions,
                                         onOpenFound = { navController.navigate(Routes.FOUND) { launchSingleTop = true } },
@@ -586,16 +580,19 @@ class MainActivity : FragmentActivity() {
                                     )
                                 }
                                 composable(Routes.FOUND) { entry ->
+                                    val notificationsOrNull by remember { db.notificationDao().getAllNotifications() }.collectAsStateWithLifecycle(initialValue = null as List<com.teamtokito.tokito.db.entities.NotificationEntity>?)
                                     FoundScreen(
-                                        notifications = notifications,
+                                        notifications = notificationsOrNull.orEmpty(),
                                         actions = libraryActions,
                                         loading = notificationsOrNull == null,
                                         onBack = { navController.safePopFrom(entry) }
                                     )
                                 }
                                 composable(Routes.KNOWS) { entry ->
+                                    val memoriesOrNull by remember { db.memoryDao().getAllMemories() }.collectAsStateWithLifecycle(initialValue = null as List<Memory>?)
+                                    val memoryCategories by remember { db.memoryDao().getCategories() }.collectAsStateWithLifecycle(initialValue = emptyList())
                                     KnowsScreen(
-                                        memories = memories,
+                                        memories = memoriesOrNull.orEmpty(),
                                         categories = memoryCategories,
                                         actions = libraryActions,
                                         loading = memoriesOrNull == null,
@@ -603,15 +600,21 @@ class MainActivity : FragmentActivity() {
                                     )
                                 }
                                 composable(Routes.SETTINGS) { entry ->
+                                    val commitments by remember { db.eventDao().observeCount() }.collectAsStateWithLifecycle(initialValue = 0)
+                                    val tasks by remember { db.taskDao().observeCount() }.collectAsStateWithLifecycle(initialValue = 0)
+                                    val found by remember { db.notificationDao().observeCount() }.collectAsStateWithLifecycle(initialValue = 0)
+                                    val known by remember { db.memoryDao().observeCount() }.collectAsStateWithLifecycle(initialValue = 0)
+                                    val messages by remember { db.chatHistoryDao().observeCount() }.collectAsStateWithLifecycle(initialValue = 0)
+                                    val did by remember { db.automationHistoryDao().observeCount() }.collectAsStateWithLifecycle(initialValue = 0)
                                     SettingsScreen(
                                         profileName = profileName,
                                         counts = StoredCounts(
-                                            commitments = events.size,
-                                            tasks = tasks.size,
-                                            found = notifications.size,
-                                            known = memories.size,
-                                            messages = chatHistory.size,
-                                            did = history.size
+                                            commitments = commitments,
+                                            tasks = tasks,
+                                            found = found,
+                                            known = known,
+                                            messages = messages,
+                                            did = did
                                         ),
                                         clear = clearActions,
                                         ttsEngine = tts,
@@ -619,7 +622,7 @@ class MainActivity : FragmentActivity() {
                                         onOpenBackup = { navController.navigate(Routes.BACKUP) { launchSingleTop = true } },
                                         onOpenAppearance = { navController.navigate(Routes.APPEARANCE) { launchSingleTop = true } },
                                         onOpenModels = { navController.navigate(Routes.MODELS) { launchSingleTop = true } },
-                                        onOpenSentrySetup = { navController.navigate(Routes.SETUP_MODELS) { launchSingleTop = true } },
+
                                         onBack = { navController.safePopFrom(entry) }
                                     )
                                 }
@@ -646,12 +649,11 @@ class MainActivity : FragmentActivity() {
                                 composable(Routes.MODELS) { entry ->
                                     ModelManagerScreen(onBack = { navController.safePopFrom(entry) })
                                 }
-                                composable(Routes.SETUP_MODELS) { entry ->
-                                    ModelSetupScreen(onFinished = { navController.safePopFrom(entry) })
-                                }
+
                             }
                             }
 
+                            }
                             val backStack by navController.currentBackStackEntryAsState()
                             val route = backStack?.destination?.route
                             var lastRootTab by rememberSaveable { mutableStateOf(Tab.Today) }
@@ -659,7 +661,24 @@ class MainActivity : FragmentActivity() {
                             if (currentRootTab != null) {
                                 lastRootTab = currentRootTab
                             }
-                            TokitoTabBar(
+                            if (rail) {
+                                androidx.compose.material3.NavigationRail(Modifier.width(88.dp).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Start))) {
+                                    Tab.entries.forEach { tab ->
+                                        androidx.compose.material3.NavigationRailItem(
+                                            selected = lastRootTab == tab,
+                                            onClick = { navController.selectTab(tab, route) },
+                                            icon = { androidx.compose.material3.Icon(tab.icon, null) },
+                                            label = { androidx.compose.material3.Text(tab.label) }
+                                        )
+                                    }
+                                    androidx.compose.material3.TextButton(onClick = { startVoiceInput() }) {
+                                        androidx.compose.material3.Text("Voice")
+                                    }
+                                    androidx.compose.material3.TextButton(onClick = { toggleCamera(); startVoiceInput() }) {
+                                        androidx.compose.material3.Text("Camera")
+                                    }
+                                }
+                            } else TokitoTabBar(
                                 selected = lastRootTab,
                                 onSelect = { tab ->
                                     tabScrollConnection.expand()
@@ -699,6 +718,11 @@ class MainActivity : FragmentActivity() {
                                 showSplash = false
                             })
                         }
+                        if (showSignupConfetti) {
+                            PaperConfetti(
+                                onFinished = { showSignupConfetti = false }
+                            )
+                        }
                     }
                 }
 
@@ -711,7 +735,7 @@ class MainActivity : FragmentActivity() {
                             AppLock.onAppBackgrounded()
                             com.teamtokito.tokito.documents.IdentityStore.invalidate()
                         }
-                        if (event == Lifecycle.Event.ON_START && AppLock.appNeedsUnlock(context)) locked = true
+                        if (event == Lifecycle.Event.ON_START && AppLock.onAppForegrounded(context)) locked = true
                     }
                     lifecycleOwner.lifecycle.addObserver(observer)
                     onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
@@ -727,21 +751,7 @@ class MainActivity : FragmentActivity() {
         ttsEngine?.shutdown()
     }
 
-    private fun requestBatteryOptimizationExemption() {
-        val pm = getSystemService(POWER_SERVICE) as PowerManager
-        if (pm.isIgnoringBatteryOptimizations(packageName)) return
-        // Ask once per install, not on every launch/rotation: the system dialog is disruptive.
-        val prefs = getSharedPreferences("tokito_prefs", MODE_PRIVATE)
-        if (prefs.getBoolean("battery_exemption_asked", false)) return
-        prefs.edit().putBoolean("battery_exemption_asked", true).apply()
-        try {
-            startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
-                data = Uri.parse("package:$packageName")
-            })
-        } catch (e: Exception) {
-            Log.w("TokitoMain", "Battery optimisation dialog unavailable: ${e.message}")
-        }
-    }
+
 }
 
 /**

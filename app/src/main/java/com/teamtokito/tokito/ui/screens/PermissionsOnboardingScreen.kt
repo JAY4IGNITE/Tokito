@@ -65,7 +65,6 @@ fun PermissionsOnboardingScreen(
 
     var hasMic by remember { mutableStateOf(PermissionChecker.hasMicPermission(context)) }
     var hasNotification by remember { mutableStateOf(PermissionChecker.hasNotificationListenerPermission(context)) }
-    var hasAccessibility by remember { mutableStateOf(PermissionChecker.hasAccessibilityPermission(context)) }
     // Optional here, but required on Android 13+ for reminders and LinkGuard alerts.
     var hasPostNotifications by remember { mutableStateOf(PermissionChecker.hasPostNotificationsPermission(context)) }
     var checksLinks by remember { mutableStateOf(BrowserRouter.isLinkOpener(context)) }
@@ -73,7 +72,6 @@ fun PermissionsOnboardingScreen(
     fun refresh() {
         hasMic = PermissionChecker.hasMicPermission(context)
         hasNotification = PermissionChecker.hasNotificationListenerPermission(context)
-        hasAccessibility = PermissionChecker.hasAccessibilityPermission(context)
         hasPostNotifications = PermissionChecker.hasPostNotificationsPermission(context)
         checksLinks = BrowserRouter.isLinkOpener(context)
     }
@@ -90,21 +88,17 @@ fun PermissionsOnboardingScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    LaunchedEffect(Unit) {
-        if (Build.VERSION.SDK_INT >= 33 && !hasPostNotifications) {
-            postLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-        }
-    }
 
-    val ready = hasMic && hasNotification && hasAccessibility
-    LaunchedEffect(ready) { if (ready) onAllPermissionsGranted() }
+
+    val ready = hasMic && hasNotification
+
 
     val colors = Tokito.colors
 
     LargeTitleScaffold(
         title = "Set up Tokito",
         subtitle = {
-            LargeTitleSubtitle("An assistant that runs on your phone. It needs a few things to listen, read what arrives and act for you.")
+            LargeTitleSubtitle("Choose which features to enable. You can use text chat without granting access.")
         },
         bottomBar = {
             Column(
@@ -122,24 +116,23 @@ fun PermissionsOnboardingScreen(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     PrimaryButton(
-                        text = "Continue",
-                        enabled = ready,
+                        text = if (ready) "Continue" else "Continue with limited access",
+                        enabled = true,
                         onClick = {
                             refresh()
-                            if (hasMic && hasNotification && hasAccessibility) onAllPermissionsGranted()
+                            onAllPermissionsGranted()
                         }
                     )
                     Spacer(Modifier.height(Space.xs))
-                    // Kept for testing, and for anyone who wants to look around first.
-                    LinkButton(text = "Not now", onClick = onAllPermissionsGranted)
+
                 }
             }
         }
     ) {
         insetSection(
             key = "required",
-            header = "Needed",
-            footer = "Everything Tokito reads stays on this phone."
+            header = "Voice and capture",
+            footer = "You can change access later in Settings. Android speech services may use the network."
         ) {
             row("mic", Inset.iconInset) {
                 GrantRow("Microphone", "So you can talk to it", AppleSymbols.Mic, hasMic) {
@@ -151,16 +144,11 @@ fun PermissionsOnboardingScreen(
                     PermissionChecker.openSettingsSafely(context, Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
                 }
             }
-            row("a11y", Inset.iconInset) {
-                GrantRow("Accessibility", "So it can tap and type for you", AppleSymbols.Accessibility, hasAccessibility) {
-                    PermissionChecker.openSettingsSafely(context, Settings.ACTION_ACCESSIBILITY_SETTINGS)
-                }
-            }
         }
         insetSection(
             key = "optional",
             header = "Optional",
-            footer = "Notifications carry reminders and link warnings. Link checking makes every link you tap open in Tokito first, so unsafe ones are stopped before they load."
+            footer = "Notifications show reminders and warnings. Set Tokito as your link opener to check supported links."
         ) {
             if (Build.VERSION.SDK_INT >= 33) {
                 row("post", Inset.iconInset) {
@@ -170,7 +158,7 @@ fun PermissionsOnboardingScreen(
                 }
             }
             row("links", Inset.iconInset) {
-                GrantRow("Check links before they open", "Stops scam and phishing links", AppleSymbols.Shield, checksLinks) {
+                GrantRow("Check links before they open", "Warns about suspicious links", AppleSymbols.Shield, checksLinks) {
                     roleLauncher.launch(BrowserRouter.becomeLinkOpenerIntent(context))
                 }
             }
@@ -196,7 +184,7 @@ private fun GrantRow(title: String, reason: String?, icon: ImageVector, granted:
         onClick = if (granted) null else onAllow,
         trailing = {
             Box(
-                modifier = Modifier.defaultMinSize(minWidth = 56.dp, minHeight = 40.dp),
+                modifier = Modifier.defaultMinSize(minWidth = 56.dp, minHeight = Space.touch),
                 contentAlignment = Alignment.CenterEnd
             ) {
                 AnimatedContent(

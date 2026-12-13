@@ -48,7 +48,9 @@ class ExtractionEngine(
     private var llmInference: LlmInference? = null
     private val mutex = Mutex()
 
+    @Volatile
     var activeModelPath: String? = modelPath ?: com.teamtokito.tokito.models.ModelCatalog.getActiveModelPath(context)
+    @Volatile
     var activeModelLabel: String? = initialModelLabel ?: com.teamtokito.tokito.models.ModelCatalog.models.find {
         it.id == com.teamtokito.tokito.models.ModelCatalog.getActiveModelId(context)
     }?.name
@@ -127,7 +129,6 @@ class ExtractionEngine(
             runCatching { llmInference?.close() }
             llmInference = null
             lastInferenceMode = "Rule-based Regex"
-            System.gc()
         }
     }
 
@@ -135,17 +136,24 @@ class ExtractionEngine(
      * Dynamically switches the active offline model.
      * Safely releases any existing native LlmInference session from RAM first.
      */
-    suspend fun switchModel(newModelPath: String?, modelLabel: String? = null): Boolean = mutex.withLock {
-        unloadJob?.cancel()
-        unloadJob = null
-        llmInference?.let { runCatching { it.close() } }
-        llmInference = null
-        activeModelPath = newModelPath
-        activeModelLabel = modelLabel
-        lastInferenceMode = if (!newModelPath.isNullOrBlank()) (modelLabel ?: "On-Device LLM") else "Rule-based Regex"
-        System.gc()
-        true
-    }
+    suspend fun switchModel(newModelPath: String?, modelLabel: String? = null): Boolean =
+        withContext(Dispatchers.IO) {
+            mutex.withLock {
+                unloadJob?.cancel()
+                unloadJob = null
+                llmInference?.let { runCatching { it.close() } }
+                llmInference = null
+                if (newModelPath != null) {
+                    // Keep the previous selection if the new artifact cannot initialize.
+                    llmInference = loadModel(newModelPath) ?: return@withLock false
+                    scheduleAutoUnload()
+                }
+                activeModelPath = newModelPath
+                activeModelLabel = modelLabel
+                lastInferenceMode = modelLabel ?: "Rule-based Regex"
+                true
+            }
+        }
 
     /**
      * Loads the model, surviving a bad weights cache.
@@ -333,20 +341,6 @@ class ExtractionEngine(
         val activeId = com.teamtokito.tokito.models.ModelCatalog.getActiveModelId(context)
 
         // LAYA Fast Decision Gating if LAYA is the active model
-        // If an on-device LLM is active or installed, prefer it for conversational Chat replies
-        // even when LAYA is selected as the decision/triage engine.
-        val installedLlmPath = if (activeModelPath.isNullOrBlank()) {
-            com.teamtokito.tokito.models.ModelCatalog.models
-                .firstOrNull {
-                    com.teamtokito.tokito.models.ModelCatalog.isLlmModel(it) &&
-                        com.teamtokito.tokito.models.ModelCatalog.isInstalled(context, it.id)
-                }
-                ?.let { com.teamtokito.tokito.models.ModelCatalog.getModelFile(context, it.id).absolutePath }
-        } else null
-        if (installedLlmPath != null && activeId == com.teamtokito.tokito.models.ModelCatalog.ID_LAYA) {
-            activeModelPath = installedLlmPath
-        }
-
         if (activeId == com.teamtokito.tokito.models.ModelCatalog.ID_LAYA && activeModelPath.isNullOrBlank()) {
             val baseResult = ruleBased(text)
             val app = context.applicationContext as? com.teamtokito.tokito.TokitoApp
@@ -566,19 +560,6 @@ class ExtractionEngine(
         memoryFacts: List<Pair<String, String>> = emptyList()
     ): String? {
         val activeId = com.teamtokito.tokito.models.ModelCatalog.getActiveModelId(context)
-        // If an on-device LLM is active or installed, prefer it for conversational Chat replies
-        // even when LAYA is selected as the decision/triage engine.
-        val installedLlmPath = if (activeModelPath.isNullOrBlank()) {
-            com.teamtokito.tokito.models.ModelCatalog.models
-                .firstOrNull {
-                    com.teamtokito.tokito.models.ModelCatalog.isLlmModel(it) &&
-                        com.teamtokito.tokito.models.ModelCatalog.isInstalled(context, it.id)
-                }
-                ?.let { com.teamtokito.tokito.models.ModelCatalog.getModelFile(context, it.id).absolutePath }
-        } else null
-        if (installedLlmPath != null && activeId == com.teamtokito.tokito.models.ModelCatalog.ID_LAYA) {
-            activeModelPath = installedLlmPath
-        }
 
         if (activeId == com.teamtokito.tokito.models.ModelCatalog.ID_LAYA && activeModelPath.isNullOrBlank()) {
             val app = context.applicationContext as? com.teamtokito.tokito.TokitoApp

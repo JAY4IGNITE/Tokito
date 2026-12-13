@@ -1,5 +1,8 @@
 package com.teamtokito.tokito.ui.screens
 
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
+
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -11,7 +14,6 @@ import android.os.Bundle
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -69,8 +71,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -144,7 +146,8 @@ data class ChatMessage(
     val promptTokens: Int = 0,
     val contextMaxTokens: Int = 0,
     val attachmentLabel: String? = null,
-    val isStreaming: Boolean = false
+    val isStreaming: Boolean = false,
+    val key: String = java.util.UUID.randomUUID().toString()
 )
 
 private data class Suggestion(val label: String, val query: String)
@@ -225,22 +228,28 @@ fun AskScreen(
 ) {
     val colors = Tokito.colors
     val context = LocalContext.current
+    val columns = if (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 360 ||
+        androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f) 1 else 2
     val app = context.applicationContext as? TokitoApp
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val haptics = rememberHaptics()
 
     var activeModelId by remember { mutableStateOf(ModelCatalog.getActiveModelId(context)) }
+    androidx.lifecycle.compose.LifecycleResumeEffect(context) {
+        activeModelId = ModelCatalog.getActiveModelId(context)
+        onPauseOrDispose { }
+    }
     var chatSettings by remember { mutableStateOf(ChatPreferences.load(context)) }
     var showModelSwitcherSheet by remember { mutableStateOf(false) }
     var showChatHistorySheet by remember { mutableStateOf(false) }
     var showContextSheet by remember { mutableStateOf(false) }
-
+    var switchingModel by remember { mutableStateOf(false) }
     val activeModel = remember(activeModelId) {
         ModelCatalog.getModelById(activeModelId) ?: ModelCatalog.models.first()
     }
 
-    var activeThreadId by rememberSaveable {
+    var activeThreadId by remember(Unit) {
         mutableStateOf(
             chatHistory.maxByOrNull { it.timestamp }
                 ?.threadId?.ifBlank { ChatHistoryEntity.DEFAULT_THREAD_ID }
@@ -268,6 +277,7 @@ fun AskScreen(
     var isScanningAttachment by remember { mutableStateOf(false) }
     var editingFromTimestamp by remember(activeThreadId) { mutableStateOf<Long?>(null) }
     var speakingTimestamp by remember { mutableStateOf<Long?>(null) }
+    var inlineStatus by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
 
     var liveFrom by remember { mutableIntStateOf(Int.MAX_VALUE) }
     var isListening by remember { mutableStateOf(false) }
@@ -314,9 +324,10 @@ fun AskScreen(
             stopDictation()
             return
         }
+        inlineStatus = null
         try {
             if (!SpeechRecognizer.isRecognitionAvailable(context)) {
-                Toast.makeText(context, "Speech recognition is not available on this phone.", Toast.LENGTH_SHORT).show()
+                inlineStatus = "Speech recognition is not available on this phone." to true
                 return
             }
             val recognizer = SpeechRecognizer.createSpeechRecognizer(context)
@@ -365,7 +376,7 @@ fun AskScreen(
         } catch (e: Exception) {
             isListening = false
             speechRecognizer = null
-            Toast.makeText(context, "Dictation unavailable: ${e.message}", Toast.LENGTH_SHORT).show()
+            inlineStatus = "Dictation unavailable right now." to true
         }
     }
 
@@ -373,7 +384,7 @@ fun AskScreen(
         ActivityResultContracts.RequestPermission()
     ) { isGranted ->
         if (isGranted) startDictation()
-        else Toast.makeText(context, "Microphone permission is required for dictation.", Toast.LENGTH_SHORT).show()
+        else inlineStatus = "Microphone permission is required for dictation." to true
     }
 
     val mediaPickerLauncher = rememberLauncherForActivityResult(
@@ -390,7 +401,7 @@ fun AskScreen(
                 pendingAttachment = attachment
                 haptics.confirm()
             } else {
-                Toast.makeText(context, "No readable text found in that image.", Toast.LENGTH_SHORT).show()
+                inlineStatus = "No readable text found in that image." to true
             }
         }
     }
@@ -419,7 +430,8 @@ fun AskScreen(
 
     LaunchedEffect(displayMessages.size, showThinkingDots, streamingMessage?.text?.length) {
         val last = listState.layoutInfo.totalItemsCount - 1
-        if (displayMessages.isNotEmpty() && last >= 0) {
+        val visible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: last
+        if (displayMessages.isNotEmpty() && last >= 0 && (streamingMessage != null || last - visible <= 2)) {
             listState.animateScrollToItem(last)
         }
     }
@@ -503,6 +515,8 @@ fun AskScreen(
                     )
                 )
                 if (response.actionSuccess) haptics.confirm() else haptics.reject()
+            } catch (cancel: kotlinx.coroutines.CancellationException) {
+                throw cancel
             } catch (e: Exception) {
                 onSaveMessage(
                     ChatHistoryEntity(
@@ -527,6 +541,7 @@ fun AskScreen(
     fun send(text: String) {
         val query = text.trim()
         if (query.isEmpty() || thinking) return
+        inlineStatus = null
         val editCutoff = editingFromTimestamp
         val priorHistory = if (editCutoff != null) {
             onDeleteMessagesFrom(activeThreadId, editCutoff)
@@ -587,8 +602,23 @@ fun AskScreen(
             AppMenuButton()
         },
         bottomBar = {
+            val away by remember(listState) { androidx.compose.runtime.derivedStateOf {
+                val info = listState.layoutInfo
+                (info.visibleItemsInfo.lastOrNull()?.index ?: info.totalItemsCount) < info.totalItemsCount - 3
+            } }
             Column(modifier = Modifier.fillMaxWidth()) {
-                if (displayMessages.isNotEmpty() && !WindowInsets.isImeVisible && !thinking) {
+                if (away && displayMessages.isNotEmpty()) {
+                    androidx.compose.material3.TextButton(
+                        onClick = {
+                            scope.launch {
+                                listState.animateScrollToItem((listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0))
+                            }
+                        },
+                        modifier = Modifier.padding(horizontal = Space.gutter)
+                    ) {
+                        Text("Jump to latest")
+                    }
+                } else if (displayMessages.isNotEmpty() && !WindowInsets.isImeVisible && !thinking) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -694,7 +724,7 @@ fun AskScreen(
                     verticalArrangement = Arrangement.spacedBy(Space.s)
                 ) {
                     Text("Quick actions", style = MaterialTheme.typography.labelMedium, color = colors.textMid)
-                    Capabilities.chunked(2).forEach { pair ->
+                    Capabilities.chunked(columns).forEach { pair ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(Space.s)
@@ -715,6 +745,19 @@ fun AskScreen(
             }
         }
 
+        inlineStatus?.let { (msg, isError) ->
+            item(key = "inline-status") {
+                Text(
+                    text = msg,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (isError) colors.danger else colors.accentText,
+                    modifier = Modifier
+                        .padding(horizontal = Space.gutter, vertical = Space.xs)
+                        .semantics { liveRegion = LiveRegionMode.Polite }
+                )
+            }
+        }
+
         itemsIndexed(
             items = displayMessages,
             key = { index, msg -> if (msg.isStreaming) "streaming-$activeThreadId" else "msg-$activeThreadId-${msg.id}-${msg.timestamp}-$index" }
@@ -726,12 +769,12 @@ fun AskScreen(
                 onCopy = {
                     copyToClipboard(context, msg.text)
                     haptics.tick()
-                    Toast.makeText(context, "Copied to clipboard", Toast.LENGTH_SHORT).show()
+                    inlineStatus = "Copied to clipboard" to false
                 },
                 onCopyCode = { code ->
                     copyToClipboard(context, code)
                     haptics.tick()
-                    Toast.makeText(context, "Code copied", Toast.LENGTH_SHORT).show()
+                    inlineStatus = "Code copied" to false
                 },
                 onEditUserMessage = if (msg.isUser && !thinking) ({
                     editingFromTimestamp = msg.timestamp
@@ -758,7 +801,10 @@ fun AskScreen(
 
         if (showThinkingDots) {
             item(key = "thinking-dots") {
-                AppleTypingIndicator()
+                Box(Modifier.semantics {
+                    contentDescription = "Thinking"
+                    liveRegion = LiveRegionMode.Polite
+                }) { AppleTypingIndicator() }
             }
         }
     }
@@ -766,16 +812,29 @@ fun AskScreen(
     if (showModelSwitcherSheet) {
         ModelSwitcherSheet(
             activeModelId = activeModelId,
+            isLlmLoaded = app?.extractionEngine?.isLlmLoaded() == true,
+            busy = switchingModel,
             onSelectModel = { model ->
+                if (switchingModel) return@ModelSwitcherSheet
                 val isInstalled = ModelCatalog.isInstalled(context, model.id)
                 if (isInstalled || model.isRuleBased) {
+                    switchingModel = true
                     scope.launch {
-                        val path = if (model.isRuleBased) null else ModelCatalog.getModelFile(context, model.id).absolutePath
-                        app?.extractionEngine?.switchModel(path, model.name)
-                        ModelCatalog.setActiveModelId(context, model.id)
-                        activeModelId = model.id
-                        haptics.confirm()
-                        Toast.makeText(context, "Active mode: ${model.displayLabel()}", Toast.LENGTH_SHORT).show()
+                        try {
+                            val path = if (model.isRuleBased) null else ModelCatalog.getModelFile(context, model.id).absolutePath
+                            val loaded = app?.extractionEngine?.switchModel(path, model.name) ?: model.isRuleBased
+                            if (!loaded) {
+                                haptics.reject()
+                                inlineStatus = "Could not load ${model.displayLabel()}. Check available memory." to true
+                                return@launch
+                            }
+                            ModelCatalog.setActiveModelId(context, model.id)
+                            activeModelId = model.id
+                            haptics.confirm()
+                            inlineStatus = "Active mode: ${model.displayLabel()}" to false
+                        } finally {
+                            switchingModel = false
+                        }
                     }
                     showModelSwitcherSheet = false
                 } else {
@@ -808,7 +867,7 @@ fun AskScreen(
                 if (summary.isNotBlank()) {
                     pinnedSummary = summary
                     haptics.confirm()
-                    Toast.makeText(context, "Older turns compacted into context memory", Toast.LENGTH_SHORT).show()
+                    inlineStatus = "Older turns compacted into context memory" to false
                 }
             },
             onNewChat = { startNewThread() },
@@ -1052,7 +1111,7 @@ private fun Composer(
             val attachInteraction = remember { MutableInteractionSource() }
             Box(
                 modifier = Modifier
-                    .size(38.dp)
+                    .size(Space.touch)
                     .pressScale(attachInteraction, 0.9f)
                     .clip(CircleShape)
                     .clickable(
@@ -1098,15 +1157,15 @@ private fun Composer(
                     }
                 }
             )
-
             if (value.isNotEmpty() && !isListening && !isGenerating) {
                 Box(
                     modifier = Modifier
-                        .size(34.dp)
+                        .size(Space.touch)
                         .clip(CircleShape)
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null,
+                            role = Role.Button,
                             onClick = { onValueChange("") }
                         ),
                     contentAlignment = Alignment.Center
@@ -1138,7 +1197,7 @@ private fun Composer(
             val interaction = remember { MutableInteractionSource() }
             Box(
                 modifier = Modifier
-                    .size(44.dp)
+                    .size(Space.touch)
                     .pressScale(interaction, 0.9f)
                     .clickable(
                         interactionSource = interaction,
@@ -1438,6 +1497,21 @@ private fun MessageActionIcon(
 @Composable
 private fun AppleTypingIndicator(modifier: Modifier = Modifier) {
     val colors = Tokito.colors
+    if (rememberReducedMotion()) {
+        Box(
+            modifier = modifier
+                .fillMaxWidth()
+                .padding(horizontal = Space.gutter, vertical = Space.xs),
+            contentAlignment = Alignment.CenterStart
+        ) {
+            Text(
+                text = "Thinking…",
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.textMid
+            )
+        }
+        return
+    }
     val transition = rememberInfiniteTransition(label = "dotsTransition")
     val dot1 by transition.animateFloat(0.25f, 1f, infiniteRepeatable(tween(550, 0), RepeatMode.Reverse), label = "dot1")
     val dot2 by transition.animateFloat(0.25f, 1f, infiniteRepeatable(tween(550, 180), RepeatMode.Reverse), label = "dot2")
@@ -1489,11 +1563,10 @@ private suspend fun extractImageAttachment(context: Context, uri: Uri): ChatAtta
         val extracted = VisualContextExtractor.extractVisualText(bitmap)
         val fraudReport = MirageVLM.detectVisualFraud(context, bitmap)
         val label = uri.lastPathSegment?.substringAfterLast('/')?.take(28)?.ifBlank { "Image" } ?: "Image"
-        val warning = if (fraudReport.isFraudSuspected && fraudReport.indicators.isNotEmpty()) {
-            fraudReport.indicators.joinToString(", ")
-        } else {
-            null
-        }
+        val warning = fraudReport
+            ?.takeIf { it.isFraudSuspected && it.indicators.isNotEmpty() }
+            ?.indicators
+            ?.joinToString(", ")
         ChatAttachment(label = label, extractedText = extracted, sourceType = "Image OCR", warning = warning)
     } finally {
         runCatching { bitmap.recycle() }

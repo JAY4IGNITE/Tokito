@@ -3,9 +3,13 @@ package com.teamtokito.tokito.ui.settings
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.graphics.pdf.LoadParams
 import android.graphics.pdf.PdfRenderer
+import android.os.Build
 import android.os.ParcelFileDescriptor
 import androidx.compose.foundation.Image
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -61,39 +65,120 @@ fun DocumentViewerScreen(documentId: Long, onDeleted: () -> Unit, onBack: (() ->
     val scope = rememberCoroutineScope()
     val haptics = rememberHaptics()
     var doc by remember { mutableStateOf<PersonalDocument?>(null) }
-    var pages by remember { mutableStateOf<List<ImageBitmap>>(emptyList()) }
+    var pdf by remember(documentId) { mutableStateOf<PdfRenderer?>(null) }
+    var image by remember(documentId) { mutableStateOf<ImageBitmap?>(null) }
+    var pageCount by remember(documentId) { mutableStateOf(0) }
+    var fieldError by remember(documentId) { mutableStateOf(false) }
+    var retry by remember(documentId) { mutableStateOf(0) }
     var fields by remember { mutableStateOf(ExtractedFields()) }
     var confirmDelete by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
+    var failureReason by remember(documentId) { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(documentId) {
+    androidx.lifecycle.compose.LifecycleResumeEffect(documentId) {
+        if (!AppLock.sensitiveUnlocked()) {
+            image = null
+            pdf = null
+            pageCount = 0
+            fields = ExtractedFields()
+            (onBack ?: onDeleted).invoke()
+        }
+        onPauseOrDispose { }
+    }
+
+    LaunchedEffect(documentId, retry) {
+        failed = false
+        failureReason = null
+        fieldError = false
         if (!AppLock.sensitiveUnlocked()) {
             (onBack ?: onDeleted).invoke() // bounced back: the list screen asks for the unlock
             return@LaunchedEffect
         }
         val d = AppDatabase.getDatabase(context).personalDocumentDao().getById(documentId) ?: run { (onBack ?: onDeleted).invoke(); return@LaunchedEffect }
         doc = d
-        fields = runCatching { DocumentIntake.readFields(context, d) }.getOrDefault(ExtractedFields())
-        pages = withContext(Dispatchers.IO) {
-            runCatching {
-                val bytes = Vault.read(context, d.fileName) ?: return@runCatching emptyList()
-                if (d.mimeType == "application/pdf") renderPdf(context.cacheDir, bytes)
-                else listOfNotNull(BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap())
-            }.getOrElse { emptyList() }
-        }
-        failed = pages.isEmpty()
+        try {
+            withContext(Dispatchers.IO) {
+                fields = runCatching { DocumentIntake.readFields(context, d) }
+                    .onFailure { fieldError = true }.getOrDefault(ExtractedFields())
+                val bytes = requireNotNull(Vault.read(context, d.fileName))
+                if (d.mimeType == "application/pdf") {
+                    val pdfPassword = runCatching { DocumentIntake.readPdfPassword(context, d) }.getOrNull()
+                    if (pdfPassword != null && Build.VERSION.SDK_INT < 35) {
+                        throw UnsupportedOperationException("Password-protected PDFs require Android 15 or newer.")
+                    }
+                    val tmp = File.createTempFile("view", ".pdf", context.cacheDir)
+                    val reader = try {
+                        tmp.writeBytes(bytes)
+                        val fd = ParcelFileDescriptor.open(tmp, ParcelFileDescriptor.MODE_READ_ONLY)
+                        try {
+                            if (pdfPassword != null && Build.VERSION.SDK_INT >= 35) {
+                                PdfRenderer(fd, LoadParams.Builder().setPassword(pdfPassword).build())
+                            } else {
+                                PdfRenderer(fd)
+                            }
+                        } catch (e: Exception) {
+                            fd.close()
+                            throw e
+                        }
+                    } finally { tmp.delete() }
+                    try {
+                        require(reader.pageCount > 0)
+                        pdf = reader
+                        pageCount = reader.pageCount
+                        kotlinx.coroutines.awaitCancellation()
+                    } finally { synchronized(reader) { reader.close() } }
+                } else {
+                    val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+                    require(options.outWidth > 0 && options.outHeight > 0)
+                    options.inJustDecodeBounds = false
+                    while (maxOf(options.outWidth, options.outHeight) / options.inSampleSize > 2048) {
+                        options.inSampleSize *= 2
+                    }
+                    image = requireNotNull(BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)).asImageBitmap()
+                    pageCount = 1
+                }
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: UnsupportedOperationException) {
+            failed = true
+            failureReason = e.message
+        } catch (_: Exception) { failed = true }
     }
 
-    val d = doc ?: return
+    val d = doc
+    if (d == null) {
+        LargeTitleScaffold(title = "Opening document", onBack = onBack ?: onDeleted) {
+            item { androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth()) }
+        }
+        return
+    }
     LargeTitleScaffold(
         title = d.title,
         subtitle = { LargeTitleSubtitle("Encrypted on this phone") },
         onBack = onBack ?: onDeleted,
         actions = { BarIconButton(icon = AppleSymbols.Trash, contentDescription = "Delete document", tint = colors.danger, onClick = { confirmDelete = true }) }
     ) {
-        pages.forEachIndexed { i, page ->
-            item(key = "page-$i") {
-                Image(
+        if (pageCount == 0 && !failed) item { androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth()) }
+        if (fieldError) item { Text("Saved fields could not be read.", color = colors.danger) }
+        items(count = pageCount, key = { "page-$it" }) { i ->
+            val reader = pdf
+            var attempt by remember { mutableStateOf(0) }
+            var pageFailed by remember(attempt) { mutableStateOf(false) }
+            val page = androidx.compose.runtime.produceState(image, reader, i, attempt) {
+                if (reader != null) {
+                    value = withContext(Dispatchers.IO) {
+                        runCatching { renderPage(reader, i) }.getOrNull()
+                    }
+                    pageFailed = value == null
+                }
+            }.value
+            androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().heightIn(min = 320.dp)) {
+                Text("Page ${i + 1} of $pageCount", modifier = Modifier.padding(Space.s), color = colors.textMid)
+                if (pageFailed) LinkButton("Retry page", { attempt++ })
+                else if (page == null) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
+                else Image(
                     bitmap = page,
                     contentDescription = "Page ${i + 1} of ${d.title}",
                     contentScale = ContentScale.FillWidth,
@@ -106,7 +191,13 @@ fun DocumentViewerScreen(documentId: Long, onDeleted: () -> Unit, onBack: (() ->
         }
         if (failed) {
             item(key = "failed") {
-                Text("This document couldn't be opened.", style = MaterialTheme.typography.bodyLarge, color = colors.textMid, modifier = Modifier.padding(Space.gutter))
+                LinkButton("Retry", { retry++ })
+                Text(
+                    failureReason ?: "This document couldn't be opened.",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = colors.textMid,
+                    modifier = Modifier.padding(Space.gutter)
+                )
             }
         }
         val rows = listOf(
@@ -146,23 +237,13 @@ fun DocumentViewerScreen(documentId: Long, onDeleted: () -> Unit, onBack: (() ->
     }
 }
 
-private fun renderPdf(cacheDir: File, bytes: ByteArray): List<ImageBitmap> {
-    val tmp = File.createTempFile("view", ".pdf", cacheDir)
-    try {
-        tmp.writeBytes(bytes)
-        ParcelFileDescriptor.open(tmp, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
-            PdfRenderer(pfd).use { r ->
-                return (0 until minOf(r.pageCount, 10)).map { i ->
-                    r.openPage(i).use { page ->
-                        val bmp = Bitmap.createBitmap(page.width * 2, page.height * 2, Bitmap.Config.ARGB_8888)
-                        bmp.eraseColor(Color.WHITE)
-                        page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                        bmp.asImageBitmap()
-                    }
-                }
-            }
-        }
-    } finally {
-        tmp.delete()
+private fun renderPage(renderer: PdfRenderer, index: Int): ImageBitmap = synchronized(renderer) {
+    renderer.openPage(index).use { page ->
+        val scale = 1800f / maxOf(page.width, page.height)
+        val bitmap = Bitmap.createBitmap((page.width * scale).toInt().coerceAtLeast(1),
+            (page.height * scale).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+        bitmap.eraseColor(Color.WHITE)
+        page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+        bitmap.asImageBitmap()
     }
 }

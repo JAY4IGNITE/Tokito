@@ -9,6 +9,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 class TokitoApp : Application() {
     val database by lazy { AppDatabase.getDatabase(this) }
@@ -47,9 +50,39 @@ class TokitoApp : Application() {
     }
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val chatHistoryMutex = Mutex()
+
+    suspend fun writeMessageSync(message: com.teamtokito.tokito.db.entities.ChatHistoryEntity): Long? =
+        withContext(Dispatchers.IO) {
+            chatHistoryMutex.withLock {
+                try {
+                    database.chatHistoryDao().insertMessage(message)
+                } catch (e: android.database.SQLException) {
+                    Log.w("Tokito", "Unable to persist conversation", e)
+                    null
+                }
+            }
+        }
+
+    suspend fun clearChatHistorySync() = withContext(Dispatchers.IO) {
+        chatHistoryMutex.withLock {
+            try {
+                database.chatHistoryDao().deleteAllMessages()
+            } catch (e: android.database.SQLException) {
+                Log.w("Tokito", "Unable to clear conversation", e)
+            }
+        }
+    }
+
+    fun writeMessage(message: com.teamtokito.tokito.db.entities.ChatHistoryEntity) {
+        appScope.launch {
+            writeMessageSync(message)
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
+        com.teamtokito.tokito.account.SessionManager.initialize(this)
         // Warm DB, model catalog cache, embedders, and active inference engine off the UI thread
         // so initial activity launch and tab navigation never stall on flash storage.
         appScope.launch {

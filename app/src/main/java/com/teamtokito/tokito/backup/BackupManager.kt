@@ -12,11 +12,15 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.teamtokito.tokito.account.Backend
+import com.teamtokito.tokito.account.BackendException
 import com.teamtokito.tokito.account.BackupMeta
+import com.teamtokito.tokito.account.SessionManager
 import com.teamtokito.tokito.db.AppDatabase
 import com.teamtokito.tokito.documents.IdentityStore
 import com.teamtokito.tokito.security.Vault
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
@@ -46,6 +50,12 @@ object BackupManager {
     private const val PREFS = "tokito_backup"
     private const val DB_ENTRY = "database/${AppDatabase.NAME}"
     private const val WORK = "tokito-auto-backup"
+    private val opMutex = Mutex()
+
+    @Volatile
+    var ownerProvider: () -> String? = {
+        SessionManager.auth?.currentUser?.takeIf { it.isEmailVerified }?.uid
+    }
 
     enum class Frequency { Off, Daily, Weekly }
 
@@ -53,6 +63,8 @@ object BackupManager {
 
     fun status(context: Context): Status {
         val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val currentOwner = owner() ?: return Status(0L, 0L, Frequency.Off, true)
+        if (p.getString("owner", null) != currentOwner) return Status(0L, 0L, Frequency.Off, true)
         return Status(
             lastBackupAt = p.getLong("last_at", 0L),
             lastBackupSize = p.getLong("last_size", 0L),
@@ -61,27 +73,45 @@ object BackupManager {
         )
     }
 
-    fun hasPassword(context: Context): Boolean = runCatching { Vault.read(context, KEY_FILE) != null }.getOrDefault(false)
+    private fun owner(): String? = ownerProvider()?.takeIf { it.isNotBlank() }
+
+    fun hasPassword(context: Context): Boolean = runCatching { loadKey(context) != null }.getOrDefault(false)
 
     /** Derives and keeps the backup key. Takes a second or two by design (600,000 PBKDF2 rounds). */
-    suspend fun setPassword(context: Context, password: CharArray) = withContext(Dispatchers.Default) {
-        val salt = BackupCrypto.newSalt()
-        val key = BackupCrypto.deriveKey(password, salt)
-        storeKey(context, key.encoded, salt, BackupCrypto.DEFAULT_ITERATIONS)
+    suspend fun setPassword(context: Context, password: CharArray) = opMutex.withLock {
+        val activeOwner = owner() ?: throw BackendException("Sign in with a verified account first.", 401)
+        val (encoded, salt, iterations) = withContext(Dispatchers.Default) {
+            val salt = BackupCrypto.newSalt()
+            val key = BackupCrypto.deriveKey(password, salt)
+            Triple(key.encoded, salt, BackupCrypto.DEFAULT_ITERATIONS)
+        }
+        if (owner() != activeOwner) throw BackendException("Account changed. Sign in again.", 401)
+        withContext(Dispatchers.IO) {
+            storeKey(context, activeOwner, encoded, salt, iterations)
+        }
     }
 
-    private fun storeKey(context: Context, key: ByteArray, salt: ByteArray, iterations: Int) {
+    private fun storeKey(context: Context, activeOwner: String, key: ByteArray, salt: ByteArray, iterations: Int) {
         val json = JSONObject()
+            .put("owner", activeOwner)
             .put("key", Base64.encodeToString(key, Base64.NO_WRAP))
             .put("salt", Base64.encodeToString(salt, Base64.NO_WRAP))
             .put("iterations", iterations)
         Vault.write(context, KEY_FILE, json.toString().toByteArray())
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (prefs.getString("owner", null) != activeOwner) {
+            setSchedule(context, Frequency.Off, true)
+            prefs.edit().putString("owner", activeOwner).remove("last_at").remove("last_size").apply()
+        }
     }
 
     private data class StoredKey(val key: ByteArray, val salt: ByteArray, val iterations: Int)
 
-    private fun loadKey(context: Context): StoredKey? {
+    private fun loadKey(context: Context, expectedOwner: String? = owner()): StoredKey? {
+        val activeOwner = expectedOwner ?: return null
         val o = Vault.read(context, KEY_FILE)?.let { JSONObject(String(it)) } ?: return null
+        val keyOwner = o.optString("owner", "")
+        if (keyOwner.isBlank() || keyOwner != activeOwner) return null
         return StoredKey(
             Base64.decode(o.getString("key"), Base64.NO_WRAP),
             Base64.decode(o.getString("salt"), Base64.NO_WRAP),
@@ -89,44 +119,59 @@ object BackupManager {
         )
     }
 
+    fun signOut(context: Context) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val wifiOnly = prefs.getBoolean("wifi_only", true)
+        setSchedule(context, Frequency.Off, wifiOnly)
+        SessionManager.auth?.signOut()
+    }
+
     // ---------------------------------------------------------------- backup
 
-    suspend fun backUpNow(context: Context, onProgress: (Stage, Float) -> Unit = { _, _ -> }): BackupMeta = withContext(Dispatchers.IO) {
-        val stored = loadKey(context) ?: throw IllegalStateException("Set a backup password first.")
-        val cache = File(context.cacheDir, "backup").apply { mkdirs() }
-        val plain = File(cache, "plain.zip")
-        val sealed = File(cache, "backup.chtb")
-        try {
-            onProgress(Stage.Preparing, 0f)
-            Backend.wake()
-            writeZip(context, plain)
+    suspend fun backUpNow(context: Context, onProgress: (Stage, Float) -> Unit = { _, _ -> }): BackupMeta = opMutex.withLock {
+        withContext(Dispatchers.IO) {
+            val activeOwner = owner() ?: throw BackendException("Sign in required before backing up.", 401)
+            val stored = loadKey(context, activeOwner) ?: throw IllegalStateException("Set a backup password first.")
+            val cache = File(context.cacheDir, "backup").apply { mkdirs() }
+            val plain = File(cache, "plain.zip")
+            val sealed = File(cache, "backup.chtb")
+            try {
+                onProgress(Stage.Preparing, 0f)
+                Backend.wake()
+                writeZip(context, plain)
 
-            onProgress(Stage.Encrypting, 0f)
-            plain.inputStream().use { input ->
-                sealed.outputStream().use { out ->
-                    BackupCrypto.encrypt(input, out, SecretKeySpec(stored.key, "AES"), stored.salt, stored.iterations)
+                onProgress(Stage.Encrypting, 0f)
+                plain.inputStream().use { input ->
+                    sealed.outputStream().use { out ->
+                        BackupCrypto.encrypt(input, out, SecretKeySpec(stored.key, "AES"), stored.salt, stored.iterations)
+                    }
                 }
-            }
-            plain.delete()
+                plain.delete()
 
-            onProgress(Stage.Uploading, 0f)
-            val meta = Backend.uploadBackup(
-                file = sealed,
-                sha256 = sha256Hex(sealed),
-                iterations = stored.iterations,
-                saltBase64 = Base64.encodeToString(stored.salt, Base64.NO_WRAP),
-                // HTTP headers must be ASCII; some device names are not.
-                device = "${Build.MANUFACTURER} ${Build.MODEL}".filter { it.code in 32..126 }.ifBlank { "Android" },
-                onProgress = { onProgress(Stage.Uploading, it) }
-            )
-            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-                .putLong("last_at", System.currentTimeMillis())
-                .putLong("last_size", meta.size)
-                .apply()
-            meta
-        } finally {
-            plain.delete()
-            sealed.delete()
+                if (owner() != activeOwner) throw BackendException("Account changed. Backup cancelled.", 401)
+
+                onProgress(Stage.Uploading, 0f)
+                val meta = Backend.uploadBackup(
+                    file = sealed,
+                    sha256 = sha256Hex(sealed),
+                    iterations = stored.iterations,
+                    saltBase64 = Base64.encodeToString(stored.salt, Base64.NO_WRAP),
+                    // HTTP headers must be ASCII; some device names are not.
+                    device = "${Build.MANUFACTURER} ${Build.MODEL}".filter { it.code in 32..126 }.ifBlank { "Android" },
+                    onProgress = { onProgress(Stage.Uploading, it) }
+                )
+                if (owner() == activeOwner) {
+                    context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                        .putString("owner", activeOwner)
+                        .putLong("last_at", System.currentTimeMillis())
+                        .putLong("last_size", meta.size)
+                        .apply()
+                }
+                meta
+            } finally {
+                plain.delete()
+                sealed.delete()
+            }
         }
     }
 
@@ -167,43 +212,51 @@ object BackupManager {
      * Throws [BackupCrypto.WrongPasswordException] before anything is replaced if the password is
      * wrong. After success the caller should call [restartApp].
      */
-    suspend fun restore(context: Context, password: CharArray, onProgress: (Stage, Float) -> Unit = { _, _ -> }) = withContext(Dispatchers.IO) {
-        val cache = File(context.cacheDir, "restore").apply { mkdirs() }
-        val sealed = File(cache, "backup.chtb")
-        val plain = File(cache, "plain.zip")
-        try {
-            onProgress(Stage.Downloading, 0f)
-            Backend.downloadBackup(sealed) { onProgress(Stage.Downloading, it) }
+    suspend fun restore(context: Context, password: CharArray, onProgress: (Stage, Float) -> Unit = { _, _ -> }) = opMutex.withLock {
+        withContext(Dispatchers.IO) {
+            val activeOwner = owner() ?: throw BackendException("Sign in required before restoring backups.", 401)
+            val cache = File(context.cacheDir, "restore").apply { mkdirs() }
+            val sealed = File(cache, "backup.chtb")
+            val plain = File(cache, "plain.zip")
+            try {
+                onProgress(Stage.Downloading, 0f)
+                Backend.downloadBackup(sealed) { onProgress(Stage.Downloading, it) }
 
-            onProgress(Stage.Decrypting, 0f)
-            val key = sealed.inputStream().buffered().use { input ->
-                val header = BackupCrypto.readHeader(input)
-                val key = BackupCrypto.deriveKey(password, header.salt, header.iterations)
-                plain.outputStream().use { out -> BackupCrypto.decrypt(input, out, key, header) }
-                Triple(key.encoded, header.salt, header.iterations)
+                onProgress(Stage.Decrypting, 0f)
+                val key = sealed.inputStream().buffered().use { input ->
+                    val header = BackupCrypto.readHeader(input)
+                    val key = BackupCrypto.deriveKey(password, header.salt, header.iterations)
+                    plain.outputStream().use { out -> BackupCrypto.decrypt(input, out, key, header) }
+                    Triple(key.encoded, header.salt, header.iterations)
+                }
+
+                onProgress(Stage.Restoring, 0f)
+                val entries = readZip(plain)
+                val dbBytes = entries[DB_ENTRY] ?: throw BackupCrypto.CorruptBackupException("Backup has no database")
+                if (owner() != activeOwner) throw BackendException("Account changed. Restore cancelled.", 401)
+
+                AppDatabase.replaceDatabaseFiles(context, dbBytes)
+
+                for (name in Vault.list(context)) if (name != KEY_FILE) Vault.delete(context, name)
+                entries.filterKeys { it.startsWith("vault/") }.forEach { (path, bytes) ->
+                    Vault.write(context, path.removePrefix("vault/"), bytes)
+                }
+                // Keep the key so this phone can keep backing up without asking for the password.
+                storeKey(context, activeOwner, key.first, key.second, key.third)
+                IdentityStore.invalidate()
+            } finally {
+                sealed.delete()
+                plain.delete()
             }
-
-            onProgress(Stage.Restoring, 0f)
-            val entries = readZip(plain)
-            val dbBytes = entries[DB_ENTRY] ?: throw BackupCrypto.CorruptBackupException("Backup has no database")
-
-            AppDatabase.replaceDatabaseFiles(context, dbBytes)
-
-            for (name in Vault.list(context)) if (name != KEY_FILE) Vault.delete(context, name)
-            entries.filterKeys { it.startsWith("vault/") }.forEach { (path, bytes) ->
-                Vault.write(context, path.removePrefix("vault/"), bytes)
-            }
-            // Keep the key so this phone can keep backing up without asking for the password.
-            storeKey(context, key.first, key.second, key.third)
-            IdentityStore.invalidate()
-        } finally {
-            sealed.delete()
-            plain.delete()
         }
     }
 
+    private const val MAX_RESTORE_BYTES = 128L * 1024L * 1024L
+
     private fun readZip(file: File): Map<String, ByteArray> {
         val out = mutableMapOf<String, ByteArray>()
+        var totalBytes = 0L
+        val buf = ByteArray(16 * 1024)
         ZipInputStream(file.inputStream().buffered()).use { zip ->
             while (true) {
                 val entry = zip.nextEntry ?: break
@@ -211,7 +264,19 @@ object BackupManager {
                 // Only the paths a Tokito backup can contain; anything else (or "..") is ignored.
                 val allowed = name == "manifest.json" || name == DB_ENTRY ||
                     (name.startsWith("vault/") && name.removePrefix("vault/").matches(Regex("[A-Za-z0-9._-]+")))
-                if (allowed && !entry.isDirectory) out[name] = zip.readBytes()
+                if (allowed && !entry.isDirectory) {
+                    val baos = java.io.ByteArrayOutputStream()
+                    while (true) {
+                        val n = zip.read(buf)
+                        if (n <= 0) break
+                        totalBytes += n
+                        if (totalBytes > MAX_RESTORE_BYTES) {
+                            throw BackupCrypto.CorruptBackupException("Backup exceeds maximum allowed restore size.")
+                        }
+                        baos.write(buf, 0, n)
+                    }
+                    out[name] = baos.toByteArray()
+                }
             }
         }
         return out
@@ -267,6 +332,18 @@ class AutoBackupWorker(context: Context, params: WorkerParameters) : CoroutineWo
         return try {
             BackupManager.backUpNow(applicationContext)
             Result.success()
+        } catch (e: BackendException) {
+            if (e.code == 401 || e.code == 403) {
+                val status = BackupManager.status(applicationContext)
+                BackupManager.setSchedule(applicationContext, BackupManager.Frequency.Off, status.wifiOnly)
+                Result.failure()
+            } else if (runAttemptCount < 3) {
+                Result.retry()
+            } else {
+                Result.failure()
+            }
+        } catch (e: IllegalStateException) {
+            Result.failure()
         } catch (e: Exception) {
             if (runAttemptCount < 3) Result.retry() else Result.failure()
         }

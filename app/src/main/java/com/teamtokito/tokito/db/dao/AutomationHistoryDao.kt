@@ -6,8 +6,8 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface AutomationHistoryDao {
-    @Query("SELECT * FROM automation_history ORDER BY executedAt DESC")
-    fun getAllHistory(): Flow<List<AutomationHistory>>
+    @Query("SELECT COUNT(*) FROM automation_history")
+    fun observeCount(): Flow<Int>
 
     @Query("SELECT * FROM automation_history ORDER BY executedAt DESC LIMIT :limit")
     fun getRecentHistory(limit: Int = 50): Flow<List<AutomationHistory>>

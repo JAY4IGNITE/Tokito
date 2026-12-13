@@ -93,8 +93,4 @@ enum class ActionId(
         "Open camera for picture capture",
         requiredPermissions = listOf(Manifest.permission.CAMERA),
     );
-
-    companion object {
-        fun fromId(id: String): ActionId? = entries.find { it.name == id }
-    }
 }

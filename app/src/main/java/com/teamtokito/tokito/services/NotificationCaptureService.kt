@@ -108,7 +108,8 @@ class NotificationCaptureService : NotificationListenerService() {
         Log.d(TAG, "Stored raw notification #$notifId from $packageName")
 
         // STEP 3.5: LinkGuard — scan any URLs in the message, warn on danger
-        try {
+        val choices = getSharedPreferences("tokito_prefs", 0)
+        if (choices.getBoolean("check_notification_links", true)) try {
             for (url in LinkScanner.extractUrls(text)) {
                 // On-device check, plus Google Safe Browsing when online.
                 val verdict = LinkChecker.check(applicationContext, url)
@@ -190,6 +191,7 @@ class NotificationCaptureService : NotificationListenerService() {
         val layaDecisions = app.layaDecisionEngine?.decide(text, layaQuestions)
 
         // Use the rule-based fallback if the engine is unavailable so notifications are never parked.
+        if (!choices.getBoolean("watch_deadlines", true)) return
         val engine = app.extractionEngine
         var extracted = engine?.extract(text) ?: ExtractionEngine.ruleBased(text)
 

@@ -5,7 +5,6 @@ import android.app.DatePickerDialog
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.PickVisualMediaRequest
@@ -21,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -49,7 +49,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -138,28 +140,68 @@ fun ProfileScreen(onOpenDocument: (Long) -> Unit = {}, onBack: (() -> Unit)? = n
 
     var unlocked by remember { mutableStateOf(AppLock.sensitiveUnlocked()) }
     var noScreenLock by remember { mutableStateOf(false) }
+    var prompting by remember { mutableStateOf(false) }
     suspend fun unlock() {
-        if (activity == null) return
-        when (AppLock.authenticate(activity, "Unlock personal details", "Your ID documents are protected")) {
-            AppLock.Outcome.Unlocked -> unlocked = true
-            AppLock.Outcome.NoScreenLock -> {
-                noScreenLock = true
-                unlocked = true
+        if (activity == null || prompting) return
+        prompting = true
+        try {
+            when (AppLock.authenticate(activity, "Unlock personal details", "Your ID documents are protected")) {
+                AppLock.Outcome.Unlocked -> {
+                    noScreenLock = false
+                    unlocked = true
+                }
+                AppLock.Outcome.NoScreenLock -> {
+                    noScreenLock = true
+                }
+                AppLock.Outcome.Cancelled -> Unit
             }
-            AppLock.Outcome.Cancelled -> Unit
+        } finally {
+            prompting = false
         }
     }
     LaunchedEffect(Unit) { if (!unlocked) unlock() }
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+        if (!AppLock.isExternalTaskActive()) {
+            if (!AppLock.sensitiveUnlocked()) {
+                IdentityStore.invalidate()
+                if (unlocked) {
+                    unlocked = false
+                    scope.launch { unlock() }
+                }
+            } else if (unlocked) {
+                scope.launch { IdentityStore.load(context) }
+            }
+        }
+        onPauseOrDispose { }
+    }
 
     if (!unlocked) {
-        LockedPlaceholder(onUnlock = { scope.launch { unlock() } }, onBack = onBack)
+        LockedPlaceholder(noScreenLock, onUnlock = {
+            if (AppLock.isAvailable(context)) scope.launch { unlock() }
+            else context.startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS))
+        }, onBack = onBack)
         return
     }
-    PersonalDetailsContent(noScreenLock = noScreenLock, onOpenDocument = onOpenDocument, onBack = onBack)
+    PersonalDetailsContent(
+        onOpenDocument = { docId ->
+            if (AppLock.sensitiveUnlocked()) onOpenDocument(docId)
+            else {
+                IdentityStore.invalidate()
+                unlocked = false
+                scope.launch { unlock() }
+            }
+        },
+        onSessionExpired = {
+            IdentityStore.invalidate()
+            unlocked = false
+            scope.launch { unlock() }
+        },
+        onBack = onBack
+    )
 }
 
 @Composable
-private fun LockedPlaceholder(onUnlock: () -> Unit, onBack: (() -> Unit)? = null) {
+private fun LockedPlaceholder(noScreenLock: Boolean, onUnlock: () -> Unit, onBack: (() -> Unit)? = null) {
     val colors = Tokito.colors
     Column(
         modifier = Modifier.fillMaxSize().padding(horizontal = Space.xxl),
@@ -170,9 +212,9 @@ private fun LockedPlaceholder(onUnlock: () -> Unit, onBack: (() -> Unit)? = null
         Spacer(Modifier.height(Space.m))
         Text("Personal details are locked", style = MaterialTheme.typography.headlineSmall, color = colors.textHigh, textAlign = TextAlign.Center)
         Spacer(Modifier.height(Space.xs))
-        Text("Your ID documents stay encrypted until you unlock.", style = MaterialTheme.typography.bodyMedium, color = colors.textMid, textAlign = TextAlign.Center)
+        Text(if (noScreenLock) "Set a device screen lock, then return here to unlock your documents." else "Your ID documents stay encrypted until you unlock.", style = MaterialTheme.typography.bodyMedium, color = colors.textMid, textAlign = TextAlign.Center)
         Spacer(Modifier.height(Space.xl))
-        PrimaryButton(text = "Unlock", onClick = onUnlock, fill = false)
+        PrimaryButton(text = if (noScreenLock) "Set up screen lock" else "Unlock", onClick = onUnlock, fill = false)
         if (onBack != null) {
             Spacer(Modifier.height(Space.s))
             LinkButton(text = "Back", color = colors.textMid, onClick = onBack)
@@ -182,7 +224,14 @@ private fun LockedPlaceholder(onUnlock: () -> Unit, onBack: (() -> Unit)? = null
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PersonalDetailsContent(noScreenLock: Boolean, onOpenDocument: (Long) -> Unit, onBack: (() -> Unit)? = null) {
+private fun PersonalDetailsContent(
+    onOpenDocument: (Long) -> Unit,
+    onSessionExpired: () -> Unit = {},
+    onBack: (() -> Unit)? = null
+) {
+    fun requireSensitive(action: () -> Unit) {
+        if (AppLock.sensitiveUnlocked()) action() else onSessionExpired()
+    }
     val context = LocalContext.current
     val colors = Tokito.colors
     val scope = rememberCoroutineScope()
@@ -239,18 +288,20 @@ private fun PersonalDetailsContent(noScreenLock: Boolean, onOpenDocument: (Long)
     var working by remember { mutableStateOf<String?>(null) }
     var draft by remember { mutableStateOf<DocumentDraft?>(null) }
     var pdfNeedingPassword by remember { mutableStateOf<Uri?>(null) }
+    var statusMessage by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
 
     fun handle(result: IntakeResult, pdfUri: Uri? = null) {
         working = null
         when (result) {
             is IntakeResult.Ready -> {
+                statusMessage = null
                 haptics.confirm()
                 draft = result.draft
             }
             IntakeResult.NeedsPassword -> pdfNeedingPassword = pdfUri
             is IntakeResult.Failed -> {
                 haptics.reject()
-                Toast.makeText(context, result.message, Toast.LENGTH_SHORT).show()
+                statusMessage = result.message to true
             }
         }
     }
@@ -290,7 +341,7 @@ private fun PersonalDetailsContent(noScreenLock: Boolean, onOpenDocument: (Long)
                 scanLauncher.launch(IntentSenderRequest.Builder(it).build())
             }
             .addOnFailureListener {
-                Toast.makeText(context, "The scanner isn't available on this phone. Choose a photo instead.", Toast.LENGTH_LONG).show()
+                statusMessage = "The scanner isn't available on this phone. Choose a photo instead." to true
             }
     }
 
@@ -309,6 +360,7 @@ private fun PersonalDetailsContent(noScreenLock: Boolean, onOpenDocument: (Long)
                         scope.launch {
                             db.userProfileDao().insertOrUpdateProfile(current)
                             saved = current
+                            statusMessage = "Details saved." to false
                             haptics.confirm()
                         }
                     }
@@ -316,21 +368,19 @@ private fun PersonalDetailsContent(noScreenLock: Boolean, onOpenDocument: (Long)
             }
         }
     ) {
-        if (noScreenLock) {
-            insetSection(key = "warning") {
-                row("warn", Inset.iconInset) {
-                    InsetRow(
-                        title = "Set a screen lock to protect these",
-                        subtitle = "Without a PIN, pattern or fingerprint on your phone, anyone holding it can open this screen.",
-                        subtitleLines = 3,
-                        icon = AppleSymbols.Warning,
-                        iconTint = colors.warning,
-                        chevron = true,
-                        onClick = { context.startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS)) }
-                    )
-                }
+        statusMessage?.let { (msg, isError) ->
+            item(key = "profile-status") {
+                Text(
+                    text = msg,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (isError) colors.danger else colors.success,
+                    modifier = Modifier
+                        .padding(horizontal = Space.gutter, vertical = Space.xs)
+                        .semantics { liveRegion = LiveRegionMode.Polite }
+                )
             }
         }
+
 
         insetSection(
             key = "ids",
@@ -343,7 +393,7 @@ private fun PersonalDetailsContent(noScreenLock: Boolean, onOpenDocument: (Long)
                     icon = AppleSymbols.TouchId,
                     iconTint = colors.accent,
                     value = identity.aadhaarNumber.ifBlank { "Not added" }.let { if (revealAadhaar) it else IdParser.maskAadhaar(it) },
-                    onClick = if (identity.aadhaarNumber.isNotBlank()) ({ revealAadhaar = !revealAadhaar }) else null
+                    onClick = if (identity.aadhaarNumber.isNotBlank()) ({ requireSensitive { revealAadhaar = !revealAadhaar } }) else null
                 )
             }
             row("pan", Inset.iconInset) {
@@ -352,7 +402,7 @@ private fun PersonalDetailsContent(noScreenLock: Boolean, onOpenDocument: (Long)
                     icon = AppleSymbols.CreditCard,
                     iconTint = colors.info,
                     value = identity.panNumber.ifBlank { "Not added" }.let { if (revealPan) it else IdParser.maskPan(it) },
-                    onClick = if (identity.panNumber.isNotBlank()) ({ revealPan = !revealPan }) else null
+                    onClick = if (identity.panNumber.isNotBlank()) ({ requireSensitive { revealPan = !revealPan } }) else null
                 )
             }
             row("ration", Inset.iconInset) {
@@ -364,7 +414,7 @@ private fun PersonalDetailsContent(noScreenLock: Boolean, onOpenDocument: (Long)
                 )
             }
             row("edit") {
-                InsetRow(title = "Edit ID details", chevron = true, onClick = { editingIdentity = true })
+                InsetRow(title = "Edit ID details", chevron = true, onClick = { requireSensitive { editingIdentity = true } })
             }
         }
 
@@ -387,7 +437,7 @@ private fun PersonalDetailsContent(noScreenLock: Boolean, onOpenDocument: (Long)
                     icon = AppleSymbols.PersonCard,
                     iconTint = colors.info,
                     value = identity.accountNumber.ifBlank { "Not added" }.let { if (revealAccount) it else IdParser.maskAccount(it) },
-                    onClick = if (identity.accountNumber.isNotBlank()) ({ revealAccount = !revealAccount }) else null
+                    onClick = if (identity.accountNumber.isNotBlank()) ({ requireSensitive { revealAccount = !revealAccount } }) else null
                 )
             }
             row("ifsc", Inset.iconInset) {
@@ -411,7 +461,7 @@ private fun PersonalDetailsContent(noScreenLock: Boolean, onOpenDocument: (Long)
                     icon = AppleSymbols.CreditCard,
                     iconTint = colors.accent,
                     value = identity.cardNumber.ifBlank { "Not added" }.let { if (revealCard) it else IdParser.maskCard(it) },
-                    onClick = if (identity.cardNumber.isNotBlank()) ({ revealCard = !revealCard }) else null
+                    onClick = if (identity.cardNumber.isNotBlank()) ({ requireSensitive { revealCard = !revealCard } }) else null
                 )
             }
             row("expiry", Inset.iconInset) {
@@ -428,7 +478,7 @@ private fun PersonalDetailsContent(noScreenLock: Boolean, onOpenDocument: (Long)
                     icon = AppleSymbols.Key,
                     iconTint = colors.warning,
                     value = identity.atmPin.ifBlank { "Not added" }.let { if (revealAtmPin || it.isBlank()) it else "••••" },
-                    onClick = if (identity.atmPin.isNotBlank()) ({ revealAtmPin = !revealAtmPin }) else null
+                    onClick = if (identity.atmPin.isNotBlank()) ({ requireSensitive { revealAtmPin = !revealAtmPin } }) else null
                 )
             }
         }
@@ -444,12 +494,12 @@ private fun PersonalDetailsContent(noScreenLock: Boolean, onOpenDocument: (Long)
                     icon = AppleSymbols.Lock,
                     iconTint = colors.accent,
                     value = identity.mobilePin.ifBlank { "Not added" }.let { if (revealMobilePin || it.isBlank()) it else "••••" },
-                    onClick = if (identity.mobilePin.isNotBlank()) ({ revealMobilePin = !revealMobilePin }) else null
+                    onClick = if (identity.mobilePin.isNotBlank()) ({ requireSensitive { revealMobilePin = !revealMobilePin } }) else null
                 )
             }
             if (passwords.isNotEmpty()) {
                 rows(passwords, key = { it.id }, separatorInset = Inset.iconInset) { pwd ->
-                    PasswordRow(pwd)
+                    PasswordRow(pwd, onRequireSensitive = { requireSensitive(it) })
                 }
             }
             row("add_pwd") {
@@ -457,7 +507,7 @@ private fun PersonalDetailsContent(noScreenLock: Boolean, onOpenDocument: (Long)
                     title = "Add account password",
                     icon = AppleSymbols.Plus,
                     iconTint = colors.accent,
-                    onClick = { addPasswordSheet = true }
+                    onClick = { requireSensitive { addPasswordSheet = true } }
                 )
             }
         }
@@ -522,7 +572,7 @@ private fun PersonalDetailsContent(noScreenLock: Boolean, onOpenDocument: (Long)
     // ---- sheets and dialogs
     if (addSheet) {
         ModalBottomSheet(onDismissRequest = { addSheet = false }, containerColor = colors.background) {
-            InsetGroup(header = "Add a document", modifier = Modifier.navigationBarsPadding().padding(bottom = Space.l)) {
+            InsetGroup(header = "Add a document", modifier = Modifier.navigationBarsPadding().imePadding().padding(bottom = Space.l)) {
                 row("scan", Inset.iconInset) {
                     InsetRow(
                         title = "Scan with camera",
@@ -614,7 +664,7 @@ private fun PersonalDetailsContent(noScreenLock: Boolean, onOpenDocument: (Long)
                     if (useForAutofill) applyToProfile(context, fields)
                     haptics.confirm()
                     draft = null
-                    Toast.makeText(context, "Saved and encrypted", Toast.LENGTH_SHORT).show()
+                    statusMessage = "Document saved and encrypted." to false
                 }
             }
         )
@@ -629,7 +679,7 @@ private fun PersonalDetailsContent(noScreenLock: Boolean, onOpenDocument: (Long)
                     IdentityStore.save(context, updated)
                     haptics.confirm()
                     addPasswordSheet = false
-                    Toast.makeText(context, "Password saved to hardware vault", Toast.LENGTH_SHORT).show()
+                    statusMessage = "Password saved to hardware vault." to false
                 }
             }
         )
@@ -685,7 +735,7 @@ private fun DocumentRow(doc: PersonalDocument, onClick: () -> Unit) {
 }
 
 @Composable
-private fun PasswordRow(pwd: VaultPasswordEntry) {
+private fun PasswordRow(pwd: VaultPasswordEntry, onRequireSensitive: (() -> Unit) -> Unit) {
     val colors = Tokito.colors
     var showPwd by remember { mutableStateOf(false) }
     InsetRow(
@@ -694,7 +744,7 @@ private fun PasswordRow(pwd: VaultPasswordEntry) {
         icon = AppleSymbols.Key,
         iconTint = colors.info,
         value = if (showPwd) pwd.secret else "••••••••",
-        onClick = { showPwd = !showPwd }
+        onClick = { onRequireSensitive { showPwd = !showPwd } }
     )
 }
 
@@ -735,7 +785,7 @@ private fun ReviewSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .navigationBarsPadding()
+                .navigationBarsPadding().imePadding()
                 .padding(bottom = Space.xl)
         ) {
             Text(
@@ -852,7 +902,7 @@ private fun IdentityEditor(initial: Identity, onDismiss: () -> Unit, onSave: (Id
         containerColor = colors.background
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding()
+            modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().imePadding()
                 .padding(horizontal = Space.gutter).padding(bottom = Space.xl),
             verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(Space.s)
         ) {
@@ -909,7 +959,7 @@ private fun AddPasswordSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .navigationBarsPadding()
+                .navigationBarsPadding().imePadding()
                 .padding(horizontal = Space.gutter)
                 .padding(bottom = Space.xl),
             verticalArrangement = Arrangement.spacedBy(Space.s)

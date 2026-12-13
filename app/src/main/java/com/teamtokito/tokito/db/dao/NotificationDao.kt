@@ -6,6 +6,12 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface NotificationDao {
+    @Query("SELECT * FROM notifications ORDER BY postTime DESC LIMIT 1")
+    fun latest(): Flow<List<NotificationEntity>>
+
+    @Query("SELECT COUNT(*) FROM notifications")
+    fun observeCount(): Flow<Int>
+
     @Query("SELECT * FROM notifications ORDER BY postTime DESC")
     fun getAllNotifications(): Flow<List<NotificationEntity>>
 

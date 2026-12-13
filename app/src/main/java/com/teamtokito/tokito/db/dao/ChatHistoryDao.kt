@@ -6,11 +6,17 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface ChatHistoryDao {
+    @Query("SELECT COUNT(*) FROM chat_history")
+    fun observeCount(): Flow<Int>
+
     @Query("SELECT * FROM chat_history ORDER BY timestamp ASC, id ASC")
     fun getAllMessages(): Flow<List<ChatHistoryEntity>>
 
     @Query("SELECT * FROM chat_history WHERE threadId = :threadId ORDER BY timestamp ASC, id ASC")
     fun getMessagesForThread(threadId: String): Flow<List<ChatHistoryEntity>>
+
+    @Query("SELECT * FROM (SELECT * FROM chat_history ORDER BY timestamp DESC, id DESC LIMIT :limit) ORDER BY timestamp, id")
+    fun recent(limit: Int): Flow<List<ChatHistoryEntity>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertMessage(message: ChatHistoryEntity): Long

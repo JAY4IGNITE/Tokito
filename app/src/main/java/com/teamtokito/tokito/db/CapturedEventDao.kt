@@ -8,8 +8,14 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface CapturedEventDao {
+    @Query("SELECT COUNT(*) FROM events")
+    fun observeCount(): Flow<Int>
+
     @Query("SELECT * FROM events ORDER BY timestamp DESC")
     fun getAllEvents(): Flow<List<CapturedEvent>>
+
+    @Query("SELECT * FROM events ORDER BY timestamp DESC")
+    suspend fun getAllEventsSync(): List<CapturedEvent>
 
     @Insert
     suspend fun insertEvent(event: CapturedEvent): Long

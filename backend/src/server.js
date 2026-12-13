@@ -16,31 +16,26 @@ function required(name) {
 }
 
 const mongoUri = required('MONGODB_URI');
-const projectId = process.env.FIREBASE_PROJECT_ID;
+const projectId = required('FIREBASE_PROJECT_ID');
 const serviceAccountB64 = process.env.FIREBASE_SERVICE_ACCOUNT_BASE64;
 const maxBackupBytes = Number(process.env.MAX_BACKUP_BYTES) || 52428800;
 const port = Number(process.env.PORT) || 8080;
 
-let verifyToken = null;
-if (projectId) {
-  let checkRevoked = false;
-  if (serviceAccountB64) {
-    const serviceAccount = JSON.parse(Buffer.from(serviceAccountB64, 'base64').toString('utf8'));
-    if (serviceAccount.project_id !== projectId) {
-      logger.fatal(`FIREBASE_SERVICE_ACCOUNT_BASE64 is for project ${serviceAccount.project_id}, not ${projectId}`);
-      process.exit(1);
-    }
-    initializeApp({ credential: cert(serviceAccount), projectId });
-    checkRevoked = true;
-  } else {
-    initializeApp({ projectId });
-    logger.info('No service account: ID tokens are verified, revocation is not checked');
+let checkRevoked = false;
+if (serviceAccountB64) {
+  const serviceAccount = JSON.parse(Buffer.from(serviceAccountB64, 'base64').toString('utf8'));
+  if (serviceAccount.project_id !== projectId) {
+    logger.fatal(`FIREBASE_SERVICE_ACCOUNT_BASE64 is for project ${serviceAccount.project_id}, not ${projectId}`);
+    process.exit(1);
   }
-  const firebaseAuth = getAuth();
-  verifyToken = (idToken) => firebaseAuth.verifyIdToken(idToken, checkRevoked);
+  initializeApp({ credential: cert(serviceAccount), projectId });
+  checkRevoked = true;
 } else {
-  logger.info('FIREBASE_PROJECT_ID not set: running backend in no-auth mode');
+  initializeApp({ projectId });
+  logger.info('No service account: ID tokens are verified, revocation is not checked');
 }
+const firebaseAuth = getAuth();
+const verifyToken = (idToken) => firebaseAuth.verifyIdToken(idToken, checkRevoked);
 
 const client = new MongoClient(mongoUri, { maxPoolSize: 10 });
 await client.connect();

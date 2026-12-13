@@ -54,7 +54,7 @@ import com.teamtokito.tokito.ui.theme.Tokito
  */
 object Inset {
     /** Outer grouped card corner radius (Echo-Music 24dp standard). */
-    val corner = 24.dp
+    val corner = Space.cardRadius
     /** Inner segmented cell corner radius. */
     val innerCorner = 6.dp
     /** Gap between segmented cells in a group. */

@@ -25,24 +25,6 @@ object WhistleSTT {
         "money transfer"
     )
 
-    /**
-     * Transcribes 16kHz 16-bit mono PCM audio on-device using Whistle weights.
-     * Incorporates keyword biasing to maximize recall on scam coercion terms.
-     */
-    fun transcribe(
-        context: Context,
-        pcmAudio: ShortArray,
-        keywords: List<String> = DEFAULT_SECURITY_KEYWORDS
-    ): String {
-        if (!CactusEngine.isWhistleAvailable(context)) return ""
-        return try {
-            val modelFile = CactusEngine.getWhistleModelFile(context)
-            if (!modelFile.exists()) return ""
-            Log.i(TAG, "Transcribing with Whistle STT (${pcmAudio.size} samples, ${keywords.size} biased keywords)")
-            ""
-        } catch (t: Throwable) {
-            Log.w(TAG, "Whistle STT error: ${t.message}")
-            ""
-        }
-    }
+    // Unavailable until a supported engine has been initialized.
+    fun transcribe(context: Context, pcmAudio: ShortArray, keywords: List<String> = DEFAULT_SECURITY_KEYWORDS): String? = null
 }

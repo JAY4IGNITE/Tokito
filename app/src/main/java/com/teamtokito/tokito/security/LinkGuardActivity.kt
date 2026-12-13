@@ -26,13 +26,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.GppBad
-import androidx.compose.material.icons.rounded.GppGood
-import androidx.compose.material.icons.rounded.GppMaybe
-import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -55,6 +48,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.teamtokito.tokito.ui.components.AppleSymbols
 import com.teamtokito.tokito.ui.components.Inset
 import com.teamtokito.tokito.ui.components.InsetGroup
 import com.teamtokito.tokito.ui.components.InsetRow
@@ -214,9 +208,9 @@ private fun Result(
 ) {
     val colors = Tokito.colors
     val (icon: ImageVector, tint: Color, headline: String) = when (v.level) {
-        LinkScanner.RiskLevel.SAFE -> Triple(Icons.Rounded.GppGood, colors.success, "This link looks safe")
-        LinkScanner.RiskLevel.CAUTION -> Triple(Icons.Rounded.GppMaybe, colors.warning, "Be careful with this link")
-        LinkScanner.RiskLevel.DANGER -> Triple(Icons.Rounded.GppBad, colors.danger, "This link is not safe")
+        LinkScanner.RiskLevel.SAFE -> Triple(AppleSymbols.ShieldCheck, colors.success, "This link looks safe")
+        LinkScanner.RiskLevel.CAUTION -> Triple(AppleSymbols.ShieldAlert, colors.warning, "Be careful with this link")
+        LinkScanner.RiskLevel.DANGER -> Triple(AppleSymbols.ShieldAlert, colors.danger, "This link is not safe")
     }
     val safe = v.level == LinkScanner.RiskLevel.SAFE
 
@@ -265,7 +259,7 @@ private fun Result(
                     InsetRow(
                         title = "No warning signs",
                         subtitle = "Checked on this phone: the address, the domain and known scam patterns",
-                        icon = Icons.Rounded.CheckCircle,
+                        icon = AppleSymbols.CheckCircle,
                         iconTint = colors.success
                     )
                 }
@@ -281,7 +275,7 @@ private fun Result(
                             subtitle = detail,
                             titleLines = Int.MAX_VALUE,
                             subtitleLines = Int.MAX_VALUE,
-                            icon = if (i == 0 && v.level == LinkScanner.RiskLevel.DANGER) Icons.Rounded.GppBad else Icons.Rounded.Warning,
+                            icon = if (i == 0 && v.level == LinkScanner.RiskLevel.DANGER) AppleSymbols.ShieldAlert else AppleSymbols.Warning,
                             iconTint = if (v.level == LinkScanner.RiskLevel.DANGER) colors.danger else colors.warning
                         )
                     }
@@ -339,36 +333,36 @@ private fun GoogleRow(status: LinkChecker.GoogleStatus, stopped: Boolean = false
             title = "Not on Google's list yet",
             subtitle = "New scam sites are often not listed yet. Tokito caught this one on the phone.",
             subtitleLines = Int.MAX_VALUE,
-            icon = Icons.Rounded.Info,
+            icon = AppleSymbols.InfoCircle,
             iconTint = colors.textMid
         )
         LinkChecker.GoogleStatus.NotListed -> InsetRow(
             title = "Not on Google's unsafe list",
             subtitle = "Google Safe Browsing does not list this page as phishing or malware",
-            icon = Icons.Rounded.CheckCircle,
+            icon = AppleSymbols.CheckCircle,
             iconTint = colors.success
         )
         LinkChecker.GoogleStatus.Listed -> InsetRow(
             title = "On Google's unsafe list",
-            icon = Icons.Rounded.GppBad,
+            icon = AppleSymbols.ShieldAlert,
             iconTint = colors.danger
         )
         LinkChecker.GoogleStatus.Offline -> InsetRow(
             title = "Google check unavailable",
             subtitle = "No connection, so only the on-phone check ran",
-            icon = Icons.Rounded.Info,
+            icon = AppleSymbols.InfoCircle,
             iconTint = colors.textMid
         )
         LinkChecker.GoogleStatus.NotConfigured -> InsetRow(
             title = "Google check not set up",
             subtitle = "Only the on-phone check ran",
-            icon = Icons.Rounded.Info,
+            icon = AppleSymbols.InfoCircle,
             iconTint = colors.textMid
         )
         LinkChecker.GoogleStatus.NotApplicable -> InsetRow(
             title = "Checked on this phone",
             subtitle = "Google only checks web links",
-            icon = Icons.Rounded.Info,
+            icon = AppleSymbols.InfoCircle,
             iconTint = colors.textMid
         )
     }

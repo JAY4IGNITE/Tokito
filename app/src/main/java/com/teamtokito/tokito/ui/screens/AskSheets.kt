@@ -24,15 +24,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CheckCircle
+import com.teamtokito.tokito.ui.components.SquishSwitch
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -105,6 +102,8 @@ fun buildChatThreadSummaries(history: List<ChatHistoryEntity>): List<ChatThreadS
 @Composable
 fun ModelSwitcherSheet(
     activeModelId: String,
+    isLlmLoaded: Boolean = false,
+    busy: Boolean = false,
     onSelectModel: (ModelItem) -> Unit,
     onOpenModelManager: () -> Unit,
     onDismiss: () -> Unit
@@ -151,7 +150,7 @@ fun ModelSwitcherSheet(
                             borderColor = if (isCurrent) colors.accent.copy(alpha = 0.55f) else colors.cardBorder,
                             shape = RoundedCornerShape(20.dp),
                             padding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
-                            onClick = { onSelectModel(model) }
+                            onClick = { if (!busy) onSelectModel(model) }
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -170,10 +169,15 @@ fun ModelSwitcherSheet(
                                         }
                                     }
                                     Spacer(Modifier.height(2.dp))
+                                    val statusText = when {
+                                        isCurrent && isLlmLoaded -> "Loaded"
+                                        isInstalled -> "Downloaded"
+                                        else -> "Download required"
+                                    }
                                     val detail = if (model.isRuleBased) {
                                         "Built-in · Instant actions · ${model.contextLengthTokens}t window"
                                     } else {
-                                        "${model.formattedSize} · ${model.contextLengthTokens}t ctx · ${if (isInstalled) "Ready offline" else "Download required"}"
+                                        "${model.formattedSize} · ${model.contextLengthTokens}t ctx · $statusText"
                                     }
                                     Text(
                                         text = detail,
@@ -182,7 +186,7 @@ fun ModelSwitcherSheet(
                                     )
                                 }
                                 if (isCurrent) {
-                                    Icon(Icons.Rounded.CheckCircle, contentDescription = "Active", tint = colors.accent, modifier = Modifier.size(20.dp))
+                                    Icon(AppleSymbols.CheckCircle, contentDescription = "Active", tint = colors.accent, modifier = Modifier.size(20.dp))
                                 } else if (!isInstalled && !model.isRuleBased) {
                                     Text("Download", style = MaterialTheme.typography.labelLarge, color = colors.accentText)
                                 }
@@ -710,13 +714,9 @@ private fun SettingSwitchRow(
             Text(title, style = MaterialTheme.typography.titleSmall, color = colors.textHigh)
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = colors.textMid)
         }
-        Switch(
+        SquishSwitch(
             checked = checked,
-            onCheckedChange = onCheckedChange,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = colors.onAccent,
-                checkedTrackColor = colors.accent
-            )
+            onCheckedChange = onCheckedChange
         )
     }
 }

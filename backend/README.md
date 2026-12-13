@@ -12,6 +12,8 @@ A small Node 22 / Express 5 service for the Tokito Android app. It does two thin
 
 ## API
 
+Backup routes also require a verified email claim. An unverified account receives HTTP 403.
+
 All `/v1/*` routes need `Authorization: Bearer <Firebase ID token>`. A missing, invalid, expired or revoked token
 gets `401 {"error":"unauthorized"}`. Every route acts only on the token's `uid`, so one user can never reach
 another user's data. Errors are JSON: `{"error":"<code>","message":"..."}`.

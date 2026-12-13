@@ -4,6 +4,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -77,13 +78,9 @@ class LibraryActions(
 @Composable
 fun AppIcon(packageName: String, size: Dp = Inset.iconWell) {
     val context = LocalContext.current
-    val bitmap: ImageBitmap? = remember(packageName) {
-        try {
-            context.packageManager.getApplicationIcon(packageName).toBitmap(96, 96).asImageBitmap()
-        } catch (e: Exception) {
-            null
-        }
-    }
+    val bitmap = androidx.compose.runtime.produceState<ImageBitmap?>(null, packageName) {
+        value = withContextIcon(context, packageName)
+    }.value
     if (bitmap != null) {
         Image(bitmap, contentDescription = null, modifier = Modifier.size(size).clip(RoundedCornerShape(size * 0.24f)))
     } else {
@@ -92,7 +89,7 @@ fun AppIcon(packageName: String, size: Dp = Inset.iconWell) {
             modifier = Modifier.size(size).clip(RoundedCornerShape(size * 0.24f)).background(colors.fill),
             contentAlignment = Alignment.Center
         ) {
-            Text(appLabel(context, packageName).take(1), style = MaterialTheme.typography.labelLarge, color = colors.textMid)
+            Text(packageName.substringAfterLast(".").take(1).uppercase(), style = MaterialTheme.typography.labelLarge, color = colors.textMid)
         }
     }
 }
@@ -107,7 +104,16 @@ fun NotificationRow(notification: NotificationEntity, actions: LibraryActions, r
     val colors = Tokito.colors
     val context = LocalContext.current
     var expanded by remember { mutableStateOf(false) }
-    val app = remember(notification.packageName) { appLabel(context, notification.packageName) }
+    val app by androidx.compose.runtime.produceState(notification.packageName, notification.packageName) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { appLabel(context, notification.packageName) }
+    }
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val rowBg by animateColorAsState(
+        if (pressed) colors.fill else androidx.compose.ui.graphics.Color.Transparent,
+        if (pressed) Motion.snappy() else Motion.standard(),
+        label = "notifRowBg"
+    )
     SwipeActionBox(
         startAction = if (notification.processed) null else SwipeAction(
             label = "Handled",
@@ -127,8 +133,9 @@ fun NotificationRow(notification: NotificationEntity, actions: LibraryActions, r
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .background(rowBg)
                 .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
+                    interactionSource = interaction,
                     indication = null,
                     role = Role.Button,
                     onClickLabel = if (expanded) "Show less" else "Read all"
@@ -275,7 +282,7 @@ fun ChoiceCapsule(label: String, selected: Boolean, onClick: () -> Unit) {
     Box(
         modifier = Modifier
             .heightIn(min = 48.dp)
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.Tab, onClick = onClick)
+            .clickable(role = Role.Tab, onClick = onClick)
             .semantics { this.selected = selected },
         contentAlignment = Alignment.Center
     ) {
@@ -290,3 +297,12 @@ fun ChoiceCapsule(label: String, selected: Boolean, onClick: () -> Unit) {
         )
     }
 }
+
+private val iconCache = android.util.LruCache<String, ImageBitmap>(64)
+private suspend fun withContextIcon(context: android.content.Context, pkg: String) =
+    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        iconCache.get(pkg) ?: runCatching {
+            context.packageManager.getApplicationIcon(pkg).toBitmap(96, 96).asImageBitmap()
+                .also { iconCache.put(pkg, it) }
+        }.getOrNull()
+    }

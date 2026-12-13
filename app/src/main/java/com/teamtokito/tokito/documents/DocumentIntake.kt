@@ -15,7 +15,6 @@ import android.util.Log
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
-import com.teamtokito.tokito.cactus.MirageVLM
 import com.teamtokito.tokito.db.entities.PersonalDocument
 import com.teamtokito.tokito.security.Vault
 import kotlinx.coroutines.Dispatchers
@@ -34,7 +33,8 @@ class DocumentDraft(
     val bytes: ByteArray,
     val mimeType: String,
     val pageCount: Int,
-    val fields: ExtractedFields
+    val fields: ExtractedFields,
+    val pdfPassword: String? = null
 )
 
 sealed interface IntakeResult {
@@ -55,7 +55,7 @@ object DocumentIntake {
 
     private const val TAG = "DocumentIntake"
     private const val MAX_EDGE = 2200
-    private const val MAX_PDF_PAGES = 4
+    private const val MAX_OCR_PDF_PAGES = 4
 
     suspend fun fromImages(context: Context, uris: List<Uri>): IntakeResult = withContext(Dispatchers.IO) {
         try {
@@ -70,7 +70,7 @@ object DocumentIntake {
                 out.toByteArray()
             }
             val ocrText = text.toString()
-            val fields = MirageVLM.extractDocumentFields(context, stored, ocrText) ?: IdParser.parse(ocrText)
+            val fields = IdParser.parse(ocrText)
             IntakeResult.Ready(DocumentDraft(bytes, "image/jpeg", bitmaps.size, fields))
         } catch (e: Exception) {
             Log.w(TAG, "Image intake failed: ${e.message}")
@@ -105,35 +105,26 @@ object DocumentIntake {
                 return@withContext IntakeResult.Failed("Couldn't read PDF: ${e.message}")
             }
             renderer.use { r ->
-                val pages = minOf(r.pageCount, MAX_PDF_PAGES)
+                val ocrPages = minOf(r.pageCount, MAX_OCR_PDF_PAGES)
                 val text = StringBuilder()
-                val rendered = mutableListOf<Bitmap>()
-                for (i in 0 until pages) {
+                for (i in 0 until ocrPages) {
                     r.openPage(i).use { page ->
                         val scale = 2
                         val bmp = Bitmap.createBitmap(page.width * scale, page.height * scale, Bitmap.Config.ARGB_8888)
-                        bmp.eraseColor(Color.WHITE)
-                        page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                        text.append(recognise(bmp)).append('\n')
-                        if (password != null) rendered += bmp else bmp.recycle()
+                        try {
+                            bmp.eraseColor(Color.WHITE)
+                            page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                            text.append(recognise(bmp)).append('\n')
+                        } finally {
+                            bmp.recycle()
+                        }
                     }
                 }
                 val ocrText = text.toString()
-                val firstBmp = rendered.firstOrNull()
-                val fields = (if (firstBmp != null) MirageVLM.extractDocumentFields(context, firstBmp, ocrText) else null)
-                    ?: IdParser.parse(ocrText)
-                if (password != null) {
-                    // A password-protected PDF could not be shown again without the password, so
-                    // keep the rendered pages instead (the vault is their protection).
-                    val image = if (rendered.size == 1) rendered[0] else stack(rendered)
-                    val jpeg = ByteArrayOutputStream().use { out ->
-                        image.compress(Bitmap.CompressFormat.JPEG, 88, out)
-                        out.toByteArray()
-                    }
-                    IntakeResult.Ready(DocumentDraft(jpeg, "image/jpeg", pages, fields))
-                } else {
-                    IntakeResult.Ready(DocumentDraft(bytes, "application/pdf", r.pageCount, fields))
-                }
+                val fields = IdParser.parse(ocrText)
+                // Keep the original PDF (and seal the password in Vault if present) so the viewer
+                // can render all pages on demand without rasterizing large multi-page bitmaps.
+                IntakeResult.Ready(DocumentDraft(bytes, "application/pdf", r.pageCount, fields, pdfPassword = password))
             }
         } catch (e: Exception) {
             Log.w(TAG, "PDF intake failed: ${e.message}")
@@ -147,6 +138,9 @@ object DocumentIntake {
     suspend fun save(context: Context, draft: DocumentDraft, fields: ExtractedFields, title: String): Long = withContext(Dispatchers.IO) {
         val fileName = "doc-" + UUID.randomUUID().toString() + if (draft.mimeType == "application/pdf") ".pdf.bin" else ".jpg.bin"
         Vault.write(context, fileName, draft.bytes)
+        if (!draft.pdfPassword.isNullOrEmpty()) {
+            Vault.write(context, "$fileName.pw", draft.pdfPassword.toByteArray(Charsets.UTF_8))
+        }
         val sealed = Vault.seal(context, fieldsToJson(fields).toString().toByteArray(), "doc-fields:$fileName")
         com.teamtokito.tokito.db.AppDatabase.getDatabase(context).personalDocumentDao().insert(
             PersonalDocument(
@@ -162,8 +156,12 @@ object DocumentIntake {
 
     suspend fun delete(context: Context, document: PersonalDocument) = withContext(Dispatchers.IO) {
         Vault.delete(context, document.fileName)
+        Vault.delete(context, "${document.fileName}.pw")
         com.teamtokito.tokito.db.AppDatabase.getDatabase(context).personalDocumentDao().delete(document)
     }
+
+    fun readPdfPassword(context: Context, document: PersonalDocument): String? =
+        Vault.read(context, "${document.fileName}.pw")?.toString(Charsets.UTF_8)
 
     fun readFields(context: Context, document: PersonalDocument): ExtractedFields {
         val sealed = document.fieldsSealed ?: return ExtractedFields()

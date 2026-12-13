@@ -37,6 +37,7 @@ android {
 
     defaultConfig {
         applicationId = "com.teamtokito.tokito"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         minSdk = 26
         targetSdk = 36
         versionCode = tokitoVersionCode
@@ -55,6 +56,9 @@ android {
         fun local(key: String, default: String = "") =
             "\"${localProperties.getProperty(key, default)}\""
         buildConfigField("String", "BACKEND_URL", local("BACKEND_URL"))
+        for (key in listOf("FIREBASE_APP_ID", "FIREBASE_PROJECT_ID", "FIREBASE_API_KEY", "GOOGLE_WEB_CLIENT_ID")) {
+            buildConfigField("String", key, local(key))
+        }
         buildConfigField("String", "HF_TOKEN", local("HF_TOKEN"))
     }
 
@@ -77,7 +81,8 @@ android {
         }
         release {
             signingConfig = signingConfigs.findByName("release")
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -107,6 +112,15 @@ kotlin {
 }
 
 dependencies {
+    implementation("com.google.firebase:firebase-auth:23.2.0")
+    implementation("androidx.credentials:credentials:1.5.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.5.0")
+    implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.10.2")
+    androidTestImplementation("androidx.test.espresso:espresso-core:3.7.0")
+    androidTestImplementation("androidx.compose.ui:ui-test-junit4")
+    androidTestImplementation(platform("androidx.compose:compose-bom:2026.09.00"))
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
     implementation("androidx.core:core-ktx:1.19.0")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.11.0")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.0")
@@ -125,9 +139,10 @@ dependencies {
     implementation("com.google.crypto.tink:tink-android:1.23.0")
     implementation("androidx.biometric:biometric:1.1.0")
 
-    // Personal documents: on-device document scanner (edge detection, crop, cleanup) and OCR
+    // Personal documents & Live Vision: on-device document scanner, OCR, and image labeling
     implementation("com.google.android.gms:play-services-mlkit-document-scanner:16.0.0")
     implementation("com.google.mlkit:text-recognition:16.0.1")
+    implementation("com.google.mlkit:image-labeling:17.0.9")
 
     // CameraX for Live Camera Vision Mode
     val cameraxVersion = "1.4.1"

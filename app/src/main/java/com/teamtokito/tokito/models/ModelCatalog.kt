@@ -64,6 +64,7 @@ object ModelCatalog {
     fun invalidateCache() {
         installedCache.clear()
         cachedActiveModelId = null
+        cachedModelDir = null
     }
 
     fun warmCache(context: Context) {
@@ -110,7 +111,7 @@ object ModelCatalog {
             sizeBytes = 1_346_427_328L,
             fileName = "gemma-1.1-2b-it-cpu-int4.bin",
             downloadUrl = "https://huggingface.co/AmareshHebbar/pocketllm-models/resolve/main/gemma-1.1-2b-it-cpu-int4.bin",
-            description = "Instruction-tuned 2B model optimized for on-device task extraction, smart replies, and question answering. Verified 1-click download.",
+            description = "Instruction-tuned 2B model for on-device task extraction, smart replies, and question answering.",
             category = ModelCategory.GENERAL,
             isRecommended = true,
             contextLengthTokens = 2048
@@ -235,7 +236,7 @@ object ModelCatalog {
             sizeBytes = 0L,
             fileName = "",
             downloadUrl = "",
-            description = "Offline non-autoregressive decision model running in sub-5ms. Provides calibrated intent classification, urgency gating, and conformal prediction sets with zero hallucination.",
+            description = "Classifies requests and prioritizes commitments using on-device predictions.",
             category = ModelCategory.BUILT_IN,
             isRecommended = true,
             isRuleBased = true,
@@ -244,13 +245,13 @@ object ModelCatalog {
         ModelItem(
             id = ID_RULE_BASED,
             name = "Rule-Based Regex",
-            subtitle = "Zero-Overhead Built-in",
+            subtitle = "Built-in commands",
             params = "0",
             quant = "None",
             sizeBytes = 0L,
             fileName = "",
             downloadUrl = "",
-            description = "Instant, offline rule-based natural language parser. Uses zero extra RAM and zero battery.",
+            description = "Handles supported commands on this phone without a model download.",
             category = ModelCategory.BUILT_IN,
             isRuleBased = true,
             contextLengthTokens = 2048
@@ -306,19 +307,20 @@ object ModelCatalog {
 
     fun getActiveModelId(context: Context): String {
         cachedActiveModelId?.let { cached ->
-            if (cached == ID_RULE_BASED || isInstalled(context, cached)) return cached
+            if (cached !in SENTRY_BUNDLE_IDS && isInstalled(context, cached)) return cached
         }
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val saved = prefs.getString(KEY_ACTIVE, null)
         val resolved = when {
-            !saved.isNullOrBlank() && isInstalled(context, saved) -> saved
-            else -> models.firstOrNull { isLlmModel(it) && isInstalled(context, it.id) }?.id ?: ID_RULE_BASED
+            !saved.isNullOrBlank() && saved !in SENTRY_BUNDLE_IDS && isInstalled(context, saved) -> saved
+            else -> ID_RULE_BASED
         }
         cachedActiveModelId = resolved
         return resolved
     }
 
     fun setActiveModelId(context: Context, id: String) {
+        require(id !in SENTRY_BUNDLE_IDS)
         cachedActiveModelId = id
         installedCache.remove(id)
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -340,7 +342,6 @@ object ModelCatalog {
         }
         return null
     }
-
     fun getInstalledModels(context: Context): List<ModelItem> =
         models.filter { isInstalled(context, it.id) }
 

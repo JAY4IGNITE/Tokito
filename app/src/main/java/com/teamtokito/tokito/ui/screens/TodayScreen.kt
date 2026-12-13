@@ -7,10 +7,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Block
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.History
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -69,16 +65,33 @@ fun TodayScreen(
 ) {
     val colors = Tokito.colors
     val context = LocalContext.current
-    val today = remember { SimpleDateFormat("EEEE d MMMM", Locale.getDefault()).format(Date()) }
-    val urgent = events.filter { it.urgency.equals("high", ignoreCase = true) }
-    val rest = events.filterNot { it.urgency.equals("high", ignoreCase = true) }
-    val sourceNames = remember(events) { events.associate { it.id to appLabel(context, it.sourceApp) } }
+    var capture by remember { androidx.compose.runtime.mutableStateOf(false) }
+    var access by remember { androidx.compose.runtime.mutableStateOf(false) }
+    androidx.lifecycle.compose.LifecycleResumeEffect(context) {
+        capture = context.getSharedPreferences("tokito_prefs", 0).getBoolean("watch_deadlines", true)
+        access = com.teamtokito.tokito.automation.PermissionChecker.hasNotificationListenerPermission(context)
+        onPauseOrDispose { }
+    }
+    val now = rememberMinute()
+    val today = remember(now) { SimpleDateFormat("EEEE d MMMM", Locale.getDefault()).format(Date()) }
+    val (urgent, rest) = remember(events) { events.partition { it.urgency.equals("high", ignoreCase = true) } }
+    val sourceNames by androidx.compose.runtime.produceState(emptyMap<Int, String>(), events) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val names = events.map { it.sourceApp }.distinct().associateWith { appLabel(context, it) }
+            events.associate { it.id to names.getValue(it.sourceApp) }
+        }
+    }
     var filterIndex by rememberSaveable { mutableIntStateOf(0) }
 
     LargeTitleScaffold(
         title = "Today",
         eyebrow = today,
-        subtitle = { if (!loading) TodayCounts(total = events.size, urgent = urgent.size) },
+        subtitle = {
+            if (!capture || !access) androidx.compose.material3.Text(
+                if (!capture) "Commitment capture paused" else "Notification access is off",
+                style = androidx.compose.material3.MaterialTheme.typography.bodyMedium, color = colors.textMid
+            ) else if (!loading) TodayCounts(total = events.size, urgent = urgent.size)
+        },
         actions = {
             BarIconButton(
                 icon = AppleSymbols.History,
@@ -136,13 +149,34 @@ fun TodayScreen(
             }
         }
 
-        if (events.isEmpty()) {
+        if (!capture || !access || events.isEmpty() || (filterIndex == 1 && urgent.isEmpty())) {
             item(key = "empty") {
-                EmptyState(
-                    icon = AppleSymbols.CheckCircle,
-                    title = "Nothing needs you",
-                    message = "Tokito reads your notifications on this phone and surfaces items that need action here."
-                )
+                androidx.compose.material3.Surface(
+                    modifier = Modifier.fillMaxWidth().padding(Space.gutter),
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(Space.cardRadius),
+                    color = colors.surface
+                ) {
+                    androidx.compose.foundation.layout.Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+                        EmptyState(
+                            icon = if (!capture || !access) AppleSymbols.Bell else AppleSymbols.CheckCircle,
+                            title = when {
+                                !capture -> "Resume commitments"
+                                !access -> "Find deadlines in notifications"
+                                filterIndex == 1 -> "No urgent commitments"
+                                else -> "Nothing needs you"
+                            },
+                            message = when {
+                                !capture -> "Turn on Find commitments in Settings to collect new items."
+                                !access -> "Allow notification access to see new commitments here. You can still use Ask."
+                                else -> "New commitments will appear here as they arrive."
+                            }
+                        )
+                        if (!capture || !access) com.teamtokito.tokito.ui.components.PrimaryButton(
+                            "Open settings", onOpenSettings, Modifier.padding(horizontal = Space.l)
+                        )
+                        com.teamtokito.tokito.ui.components.LinkButton("Ask Tokito", onOpenAsk)
+                    }
+                }
             }
         }
 
@@ -245,7 +279,7 @@ fun ActionRow(item: AutomationHistory, colors: TokitoColors) {
 private fun outcomeLook(outcome: Outcome, colors: TokitoColors): Triple<ImageVector, Color, String?> = when (outcome) {
     Outcome.Success -> Triple(AppleSymbols.CheckCircle, colors.success, null)
     Outcome.Failed -> Triple(AppleSymbols.ExclamationCircle, colors.danger, "Failed")
-    Outcome.Cancelled -> Triple(Icons.Rounded.Block, colors.warning, "Cancelled")
+    Outcome.Cancelled -> Triple(AppleSymbols.Block, colors.warning, "Cancelled")
     Outcome.Pending -> Triple(AppleSymbols.Alarm, colors.textMid, "Pending")
     Outcome.Other -> Triple(AppleSymbols.InfoCircle, colors.info, null)
 }

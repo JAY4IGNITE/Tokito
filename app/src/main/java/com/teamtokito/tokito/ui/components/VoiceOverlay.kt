@@ -187,30 +187,52 @@ fun VoiceOverlay(
                 }
             )
     ) {
-        // Frosted backdrop veil
-        GlassSurface(
-            modifier = Modifier.fillMaxSize(),
-            depth = GlassDepth.Regular,
-            overlay = true,
-            progress = presence * 0.72f
-        )
-
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer { alpha = presence }
-                .background(
-                    Brush.verticalGradient(
-                        0f to Color(0x6E020307),
-                        0.45f to Color(0xB303040A),
-                        0.78f to Color(0xEB020308),
-                        1f to Color(0xFC010205)
+        if (isCameraActive) {
+            LiveCameraPreview(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { alpha = presence },
+                onFrameProviderReady = onFrameProviderReady
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { alpha = presence }
+                    .background(
+                        Brush.verticalGradient(
+                            0f to Color(0x99020307),
+                            0.28f to Color(0x18020307),
+                            0.65f to Color(0x4D020308),
+                            1f to Color(0xEB010205)
+                        )
                     )
-                )
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
-                    onDismiss()
-                }
-        )
+            )
+        } else {
+            // Frosted backdrop veil
+            GlassSurface(
+                modifier = Modifier.fillMaxSize(),
+                depth = GlassDepth.Regular,
+                overlay = true,
+                progress = presence * 0.72f
+            )
+
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { alpha = presence }
+                    .background(
+                        Brush.verticalGradient(
+                            0f to Color(0x6E020307),
+                            0.45f to Color(0xB303040A),
+                            0.78f to Color(0xEB020308),
+                            1f to Color(0xFC010205)
+                        )
+                    )
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+                        onDismiss()
+                    }
+            )
+        }
 
         // Voice-reactive rounded-corner wavy perimeter ambient glow
         GeminiWavyEdgeCanvas(
@@ -233,9 +255,69 @@ fun VoiceOverlay(
             verticalArrangement = Arrangement.Bottom,
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            if (isCameraActive) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = Space.gutter, vertical = Space.s),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(Color(0xB304060B))
+                            .border(0.75.dp, VoicePalette.CyanGlow.copy(alpha = 0.45f), CircleShape)
+                            .padding(horizontal = 12.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(VoicePalette.CyanAccent)
+                        )
+                        Text(
+                            text = "Camera · Point & ask",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = Color.White
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(Space.touch)
+                            .clip(CircleShape)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                role = Role.Button,
+                                onClick = onToggleCamera
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xB304060B))
+                                .border(0.75.dp, Color.White.copy(alpha = 0.16f), CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = AppleSymbols.ClearCircle,
+                                contentDescription = "Close camera",
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.weight(1f))
+            }
             Column(
                 modifier = Modifier
-                    .weight(1f, fill = false)
+                    .then(if (isCameraActive) Modifier else Modifier.weight(1f, fill = false))
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.Bottom,
@@ -523,7 +605,7 @@ fun VoiceOverlay(
                 )
                 Box(
                     modifier = Modifier
-                        .size(40.dp)
+                        .size(Space.touch)
                         .pressScale(plusInteraction, 0.9f)
                         .clip(CircleShape)
                         .clickable(interactionSource = plusInteraction, indication = null, role = Role.Button) {
@@ -622,10 +704,9 @@ fun VoiceOverlay(
                     val sendInteraction = remember { MutableInteractionSource() }
                     Box(
                         modifier = Modifier
-                            .size(44.dp)
+                            .size(Space.touch)
                             .pressScale(sendInteraction, 0.92f)
                             .clip(CircleShape)
-                            .background(VoicePalette.BluePrimary)
                             .clickable(interactionSource = sendInteraction, indication = null, role = Role.Button) {
                                 val trimmed = draftText.trim()
                                 if (trimmed.isNotEmpty()) {
@@ -638,12 +719,20 @@ fun VoiceOverlay(
                             .semantics { contentDescription = "Send" },
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            imageVector = AppleSymbols.ArrowUp,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(20.dp)
-                        )
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(CircleShape)
+                                .background(VoicePalette.BluePrimary),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = AppleSymbols.ArrowUp,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
                     }
                 } else {
                     val micInteraction = remember { MutableInteractionSource() }
@@ -660,7 +749,7 @@ fun VoiceOverlay(
                         label = "geminiMicPulse"
                     )
                     Box(
-                        modifier = Modifier.size(46.dp),
+                        modifier = Modifier.size(Space.touch),
                         contentAlignment = Alignment.Center
                     ) {
                         if (isListening || isSpeaking || isThinking) {
@@ -672,22 +761,8 @@ fun VoiceOverlay(
                         }
                         Box(
                             modifier = Modifier
-                                .size(44.dp)
-                                .graphicsLayer {
-                                    scaleX = micScale
-                                    scaleY = micScale
-                                }
-                                .pressScale(micInteraction, 0.9f)
+                                .size(Space.touch)
                                 .clip(CircleShape)
-                                .background(
-                                    Brush.radialGradient(
-                                        colors = when {
-                                            isListening || isSpeaking -> listOf(VoicePalette.BlueBright, VoicePalette.Violet, VoicePalette.BluePrimary)
-                                            isThinking -> listOf(VoicePalette.Indigo, VoicePalette.BluePrimary, VoicePalette.Iris)
-                                            else -> listOf(Color(0xFF15252C), Color(0xFF0F1C22), Color(0xFF0B1217))
-                                        }
-                                    )
-                                )
                                 .clickable(interactionSource = micInteraction, indication = null, role = Role.Button) {
                                     haptics.press()
                                     isTypingMode = false
@@ -702,12 +777,33 @@ fun VoiceOverlay(
                                 },
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(
-                                imageVector = if (isSpeaking) AppleSymbols.StopFill else AppleSymbols.Mic,
-                                contentDescription = null,
-                                tint = VoicePalette.CyanAccent,
-                                modifier = Modifier.size(20.dp)
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .graphicsLayer {
+                                        scaleX = micScale
+                                        scaleY = micScale
+                                    }
+                                    .pressScale(micInteraction, 0.9f)
+                                    .clip(CircleShape)
+                                    .background(
+                                        Brush.radialGradient(
+                                            colors = when {
+                                                isListening || isSpeaking -> listOf(VoicePalette.BlueBright, VoicePalette.Violet, VoicePalette.BluePrimary)
+                                                isThinking -> listOf(VoicePalette.Indigo, VoicePalette.BluePrimary, VoicePalette.Iris)
+                                                else -> listOf(Color(0xFF15252C), Color(0xFF0F1C22), Color(0xFF0B1217))
+                                            }
+                                        )
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = if (isSpeaking) AppleSymbols.StopFill else AppleSymbols.Mic,
+                                    contentDescription = null,
+                                    tint = VoicePalette.CyanAccent,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -717,7 +813,7 @@ fun VoiceOverlay(
                 val voiceBarsActive = state == VoiceAssistantState.LISTENING || state == VoiceAssistantState.SPEAKING
                 Box(
                     modifier = Modifier
-                        .size(40.dp)
+                        .size(Space.touch)
                         .pressScale(liveInteraction, 0.9f)
                         .clip(CircleShape)
                         .background(if (voiceBarsActive) VoicePalette.BluePrimary.copy(alpha = 0.22f) else Color.Transparent)

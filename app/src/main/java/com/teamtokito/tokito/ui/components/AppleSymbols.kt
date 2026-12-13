@@ -1066,4 +1066,70 @@ object AppleSymbols {
             }
         }
     }
+
+    /** SF `nosign` / Block */
+    val Block: ImageVector by lazy {
+        symbol("Block") {
+            moveTo(12f, 3.5f)
+            arcTo(8.5f, 8.5f, 0f, true, true, 11.99f, 3.5f)
+            moveTo(6.2f, 6.2f); lineTo(17.8f, 17.8f)
+        }
+    }
+
+    /** SF `square.2.layers.3d` / Layers */
+    val Layers: ImageVector by lazy {
+        symbol("Layers") {
+            moveTo(12f, 4.5f); lineTo(20f, 9f); lineTo(12f, 13.5f); lineTo(4f, 9f); close()
+            moveTo(4f, 14.5f); lineTo(12f, 19f); lineTo(20f, 14.5f)
+        }
+    }
+
+    /** SF `textformat` / Typography */
+    val TextFormat: ImageVector by lazy {
+        symbol("TextFormat") {
+            moveTo(4.5f, 18f); lineTo(8.5f, 6.5f); lineTo(12.5f, 18f)
+            moveTo(5.8f, 14.2f); lineTo(11.2f, 14.2f)
+            moveTo(15.2f, 11.5f); quadTo(17.2f, 10.5f, 18.8f, 12f); lineTo(18.8f, 18f)
+            moveTo(18.8f, 14.5f); quadTo(15f, 14.2f, 15f, 16.5f); quadTo(15f, 18.2f, 18.8f, 17.5f)
+        }
+    }
+
+    /** SF `dock.rectangle` */
+    val DockBottom: ImageVector by lazy {
+        symbol("DockBottom") {
+            moveTo(5f, 4.5f); lineTo(19f, 4.5f)
+            arcTo(2f, 2f, 0f, false, true, 21f, 6.5f); lineTo(21f, 17.5f)
+            arcTo(2f, 2f, 0f, false, true, 19f, 19.5f); lineTo(5f, 19.5f)
+            arcTo(2f, 2f, 0f, false, true, 3f, 17.5f); lineTo(3f, 6.5f)
+            arcTo(2f, 2f, 0f, false, true, 5f, 4.5f); close()
+            moveTo(6.5f, 16f); lineTo(17.5f, 16f)
+        }
+    }
+
+    /** SF `checkmark.shield` */
+    val ShieldCheck: ImageVector by lazy {
+        symbol("ShieldCheck") {
+            moveTo(12f, 3.5f); lineTo(19f, 6.2f); lineTo(19f, 11.8f)
+            curveTo(19f, 16.2f, 15.8f, 19.3f, 12f, 20.6f)
+            curveTo(8.2f, 19.3f, 5f, 16.2f, 5f, 11.8f); lineTo(5f, 6.2f); close()
+            moveTo(9f, 12.2f); lineTo(11.2f, 14.4f); lineTo(15.4f, 9.8f)
+        }
+    }
+
+    /** SF `exclamationmark.shield` */
+    val ShieldAlert: ImageVector by lazy {
+        multiSymbol("ShieldAlert") {
+            strokePath {
+                moveTo(12f, 3.5f); lineTo(19f, 6.2f); lineTo(19f, 11.8f)
+                curveTo(19f, 16.2f, 15.8f, 19.3f, 12f, 20.6f)
+                curveTo(8.2f, 19.3f, 5f, 16.2f, 5f, 11.8f); lineTo(5f, 6.2f); close()
+                moveTo(12f, 8.2f); lineTo(12f, 12.6f)
+            }
+            fillPath {
+                moveTo(13f, 15.5f)
+                arcTo(1f, 1f, 0f, isMoreThanHalf = true, isPositiveArc = true, 11f, 15.5f)
+                arcTo(1f, 1f, 0f, isMoreThanHalf = true, isPositiveArc = true, 13f, 15.5f)
+            }
+        }
+    }
 }

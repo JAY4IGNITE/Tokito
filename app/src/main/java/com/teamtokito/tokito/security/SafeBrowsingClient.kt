@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import android.util.Log
+import android.util.LruCache
 import com.teamtokito.tokito.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -12,7 +13,6 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
-import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Google Safe Browsing (Lookup API v4): asks Google whether a URL is on its lists of phishing,
@@ -46,7 +46,7 @@ object SafeBrowsingClient {
     private val THREAT_TYPES = listOf("MALWARE", "SOCIAL_ENGINEERING", "UNWANTED_SOFTWARE", "POTENTIALLY_HARMFUL_APPLICATION")
 
     private data class Cached(val result: Result, val at: Long)
-    private val cache = ConcurrentHashMap<String, Cached>()
+    private val cache = LruCache<String, Cached>(256)
 
     @Volatile
     private var certSha1: String? = null
@@ -56,7 +56,7 @@ object SafeBrowsingClient {
     suspend fun check(context: Context, url: String): Result = withContext(Dispatchers.IO) {
         if (!isConfigured) return@withContext Result.Unavailable("not configured")
         val now = System.currentTimeMillis()
-        cache[url]?.takeIf { now - it.at < CACHE_MS }?.let { return@withContext it.result }
+        synchronized(cache) { cache.get(url) }?.takeIf { now - it.at < CACHE_MS }?.let { return@withContext it.result }
 
         val result = try {
             request(context, url)
@@ -65,7 +65,7 @@ object SafeBrowsingClient {
             Result.Unavailable(e.javaClass.simpleName)
         }
         // Only definite answers are cached; a failure should be retried next time.
-        if (result !is Result.Unavailable) cache[url] = Cached(result, now)
+        if (result !is Result.Unavailable) synchronized(cache) { cache.put(url, Cached(result, now)) }
         result
     }
 
