@@ -139,6 +139,9 @@ fun SettingsScreen(
     val linkOpener = remember(refresh) { BrowserRouter.isLinkOpener(context) }
     val browsers = remember(refresh) { BrowserRouter.installedBrowsers(context) }
     var safeBrowser by remember(refresh) { mutableStateOf(BrowserRouter.preferredBrowser(context)) }
+    val upiApps = remember(refresh) { com.teamtokito.tokito.security.UpiRouter.installedUpiApps(context) }
+    var defaultUpiPkg by remember(refresh) { mutableStateOf(com.teamtokito.tokito.security.UpiRouter.preferredUpiPackage(context)) }
+    var pickingUpi by remember { mutableStateOf(false) }
     val activeModelName = remember(refresh) {
         val activeId = com.teamtokito.tokito.models.ModelCatalog.getActiveModelId(context)
         com.teamtokito.tokito.models.ModelCatalog.getModelById(activeId)?.name ?: "Rule-Based Regex"
@@ -244,7 +247,7 @@ fun SettingsScreen(
 
         val showSecurity = matches("security", "app lock", "lock", "fingerprint", "biometric", "timer")
         val showAccess = matches("access", "notifications", "microphone", "calendar", "permissions")
-        val showLinks = matches("links", "linkguard", "browser", "safe browsing", "google")
+        val showLinks = matches("links", "linkguard", "scanguard", "qr", "upi", "payment", "browser", "safe browsing", "google")
         val showModels = matches("on this phone", "language model", "llm", "listening", "voice", "tts", "stt", activeModelName)
         val showStored = matches("stored", "clear", "commitments", "tasks", "found", "knows", "did", "conversation")
         val showErase = matches("erase", "delete", "reset", "wipe")
@@ -375,6 +378,28 @@ fun SettingsScreen(
                         value = if (SafeBrowsingClient.isConfigured) "On" else "Not set up"
                     )
                 }
+                row("scanguard-open", Inset.iconInset) {
+                    InsetRow(
+                        title = "Open ScanGuard scanner",
+                        subtitle = "Scan QR codes safely, block malicious links, launch UPI",
+                        icon = AppleSymbols.QrCode,
+                        iconTint = colors.accent,
+                        chevron = true,
+                        onClick = { com.teamtokito.tokito.security.ScanGuardActivity.open(context) }
+                    )
+                }
+                row("scanguard-upi", Inset.iconInset) {
+                    val activeLabel = upiApps.firstOrNull { it.packageName == defaultUpiPkg }?.label ?: "Ask every time"
+                    InsetRow(
+                        title = "Default UPI payment app",
+                        subtitle = "Used directly after verifying a UPI QR",
+                        icon = AppleSymbols.Bolt,
+                        iconTint = colors.accent,
+                        value = activeLabel,
+                        chevron = true,
+                        onClick = { pickingUpi = true }
+                    )
+                }
             }
         }
 
@@ -458,6 +483,54 @@ fun SettingsScreen(
                 }
             }
         }
+    }
+
+    if (pickingUpi) {
+        AlertDialog(
+            onDismissRequest = { pickingUpi = false },
+            shape = MaterialTheme.shapes.extraLarge,
+            containerColor = colors.surface,
+            title = { Text("Default UPI payment app", style = MaterialTheme.typography.titleLarge, color = colors.textHigh) },
+            text = {
+                Column {
+                    InsetRow(
+                        title = "Ask every time",
+                        onClick = {
+                            com.teamtokito.tokito.security.UpiRouter.setPreferredUpiPackage(context, null)
+                            defaultUpiPkg = null
+                            haptics.tick()
+                            pickingUpi = false
+                        },
+                        trailing = if (defaultUpiPkg == null) {
+                            { androidx.compose.material3.Icon(AppleSymbols.Checkmark, contentDescription = "Selected", tint = colors.accent) }
+                        } else null
+                    )
+                    upiApps.forEach { app ->
+                        InsetRow(
+                            title = app.label,
+                            onClick = {
+                                com.teamtokito.tokito.security.UpiRouter.setPreferredUpiPackage(context, app.packageName)
+                                defaultUpiPkg = app.packageName
+                                haptics.tick()
+                                pickingUpi = false
+                            },
+                            trailing = if (app.packageName == defaultUpiPkg) {
+                                { androidx.compose.material3.Icon(AppleSymbols.Checkmark, contentDescription = "Selected", tint = colors.accent) }
+                            } else null
+                        )
+                    }
+                    if (upiApps.isEmpty()) {
+                        Text(
+                            "No UPI app (PhonePe, Google Pay, Paytm, BHIM) detected yet.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.textMid,
+                            modifier = Modifier.padding(top = Space.s)
+                        )
+                    }
+                }
+            },
+            confirmButton = { LinkButton(text = "Done", onClick = { pickingUpi = false }) }
+        )
     }
 
     if (pickingBrowser) {

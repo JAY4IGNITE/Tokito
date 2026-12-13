@@ -90,6 +90,40 @@
             </intent-filter>
         </activity>
 
+        <!-- ScanGuard live QR/link/UPI scanner -->
+        <activity
+            android:name=".security.ScanGuardActivity"
+            android:exported="true"
+            android:label="ScanGuard"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Tokito" />
+
+        <!-- Notification Panel Quick Settings Tile for ScanGuard -->
+        <service
+            android:name=".security.ScanGuardTileService"
+            android:label="ScanGuard"
+            android:icon="@drawable/ic_scanguard_tile"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <!-- Home Screen Widget for ScanGuard -->
+        <receiver
+            android:name=".security.ScanGuardWidgetProvider"
+            android:label="ScanGuard QR &amp; UPI"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/scanguard_widget_info" />
+        </receiver>
+
         <!-- LinkGuard: on-device link scanning interstitial.
              Registered as a BROWSABLE http/https handler so the user can route taps on
              links through Tokito; safe links are forwarded to the real browser instantly. -->

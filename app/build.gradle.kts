@@ -139,10 +139,11 @@ dependencies {
     implementation("com.google.crypto.tink:tink-android:1.23.0")
     implementation("androidx.biometric:biometric:1.1.0")
 
-    // Personal documents & Live Vision: on-device document scanner, OCR, and image labeling
+    // Personal documents & Live Vision: on-device document scanner, OCR, image labeling & QR decode
     implementation("com.google.android.gms:play-services-mlkit-document-scanner:16.0.0")
     implementation("com.google.mlkit:text-recognition:16.0.1")
     implementation("com.google.mlkit:image-labeling:17.0.9")
+    implementation("com.google.zxing:core:3.5.3")
 
     // CameraX for Live Camera Vision Mode
     val cameraxVersion = "1.4.1"

@@ -1132,4 +1132,20 @@ object AppleSymbols {
             }
         }
     }
+
+    /** SF `qrcode.viewfinder` */
+    val QrCode: ImageVector by lazy {
+        multiSymbol("QrCode") {
+            strokePath {
+                moveTo(4f, 8f); lineTo(4f, 4f); lineTo(8f, 4f)
+                moveTo(16f, 4f); lineTo(20f, 4f); lineTo(20f, 8f)
+                moveTo(20f, 16f); lineTo(20f, 20f); lineTo(16f, 20f)
+                moveTo(8f, 20f); lineTo(4f, 20f); lineTo(4f, 16f)
+                moveTo(7.5f, 7.5f); lineTo(10.5f, 7.5f); lineTo(10.5f, 10.5f); lineTo(7.5f, 10.5f); close()
+                moveTo(13.5f, 7.5f); lineTo(16.5f, 7.5f); lineTo(16.5f, 10.5f); lineTo(13.5f, 10.5f); close()
+                moveTo(7.5f, 13.5f); lineTo(10.5f, 13.5f); lineTo(10.5f, 16.5f); lineTo(7.5f, 16.5f); close()
+                moveTo(13.5f, 13.5f); lineTo(16.5f, 13.5f); moveTo(16.5f, 16.5f); lineTo(13.5f, 16.5f)
+            }
+        }
+    }
 }

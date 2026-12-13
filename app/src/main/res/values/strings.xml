@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="accessibility_service_description">Allows Tokito Assistant to type messages and interact with apps on your behalf.</string>
+    <string name="scanguard_widget_desc">Scan QR codes safely, block malicious links, and open verified UPI apps</string>
 </resources>
