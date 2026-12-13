@@ -70,7 +70,7 @@ data class GlassEffectConfig(
 @Immutable
 data class TokitoThemeConfig(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
-    val pureBlack: Boolean = false,
+    val pureBlack: Boolean = true,
     val accentPreset: AccentPreset = AccentPreset.TOKITO_BRAND,
     val fontPreset: FontPreset = FontPreset.INTER,
     val glass: GlassEffectConfig = GlassEffectConfig()
@@ -95,8 +95,6 @@ class TokitoThemeController(private val prefs: SharedPreferences) {
 
     companion object {
         private const val KEY_THEME_MODE = "ui_theme_mode"
-        private const val KEY_PURE_BLACK = "ui_pure_black"
-        private const val KEY_ACCENT_PRESET = "ui_accent_preset_v4"
         private const val KEY_FONT_PRESET = "ui_font_preset"
         private const val KEY_GLASS_GLOBAL = "ui_glass_global"
         private const val KEY_GLASS_VIBRANCY = "ui_glass_vibrancy"
@@ -118,7 +116,7 @@ class TokitoThemeController(private val prefs: SharedPreferences) {
             val font = FontPreset.entries.getOrElse(prefs.getInt(KEY_FONT_PRESET, FontPreset.INTER.ordinal)) { FontPreset.INTER }
             return TokitoThemeConfig(
                 themeMode = mode,
-                pureBlack = prefs.getBoolean(KEY_PURE_BLACK, false),
+                pureBlack = true,
                 accentPreset = AccentPreset.TOKITO_BRAND,
                 fontPreset = font,
                 glass = GlassEffectConfig(
@@ -143,8 +141,6 @@ class TokitoThemeController(private val prefs: SharedPreferences) {
         fun save(prefs: SharedPreferences, config: TokitoThemeConfig) {
             prefs.edit()
                 .putInt(KEY_THEME_MODE, config.themeMode.ordinal)
-                .putBoolean(KEY_PURE_BLACK, config.pureBlack)
-                .putInt(KEY_ACCENT_PRESET, config.accentPreset.ordinal)
                 .putInt(KEY_FONT_PRESET, config.fontPreset.ordinal)
                 .putBoolean(KEY_GLASS_GLOBAL, config.glass.globalEnabled)
                 .putFloat(KEY_GLASS_VIBRANCY, config.glass.vibrancy)

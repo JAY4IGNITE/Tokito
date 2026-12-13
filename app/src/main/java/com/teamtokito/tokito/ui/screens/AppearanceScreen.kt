@@ -20,7 +20,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BlurOn
-import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.Dock
 import androidx.compose.material.icons.rounded.FontDownload
 import androidx.compose.material.icons.rounded.Layers
@@ -103,11 +102,11 @@ fun AppearanceScreen(onBack: () -> Unit) {
             )
         }
 
-        // Theme Mode & OLED
+        // Theme Mode
         insetSection(
             key = "theme",
             header = "Theme",
-            footer = "Pure Black uses true #000000 OLED backgrounds when dark mode is active."
+            footer = "Dark appearance uses true #000000 OLED backgrounds."
         ) {
             row("mode") {
                 Column(modifier = Modifier.padding(Space.m)) {
@@ -119,22 +118,6 @@ fun AppearanceScreen(onBack: () -> Unit) {
                         }
                     )
                 }
-            }
-            row("pure-black", Inset.iconInset) {
-                InsetRow(
-                    title = "Pure Black (OLED)",
-                    subtitle = "True black background in dark theme",
-                    icon = Icons.Rounded.Contrast,
-                    iconTint = colors.accent,
-                    trailing = {
-                        SquishSwitch(
-                            checked = config.pureBlack,
-                            onCheckedChange = { on ->
-                                controller?.update { it.copy(pureBlack = on) }
-                            }
-                        )
-                    }
-                )
             }
         }
 

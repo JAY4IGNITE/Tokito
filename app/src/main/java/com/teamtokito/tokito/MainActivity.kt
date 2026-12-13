@@ -63,6 +63,7 @@ import com.teamtokito.tokito.automation.ActionExecutor
 import com.teamtokito.tokito.automation.AppLauncher
 import com.teamtokito.tokito.automation.AssistantIntentDispatcher
 import com.teamtokito.tokito.automation.AssistantResponse
+import com.teamtokito.tokito.automation.ChatAttachment
 import com.teamtokito.tokito.automation.ReminderScheduler
 import com.teamtokito.tokito.db.entities.Memory
 import com.teamtokito.tokito.services.SpeechToTextManager
@@ -77,6 +78,7 @@ import com.teamtokito.tokito.ui.components.LocalGlass
 import com.teamtokito.tokito.ui.components.LocalTabBarScrollConnection
 import com.teamtokito.tokito.ui.components.Motion
 import com.teamtokito.tokito.ui.components.Space
+import com.teamtokito.tokito.ui.components.TokitoCameraSheet
 import com.teamtokito.tokito.ui.components.VoiceAssistantState
 import com.teamtokito.tokito.ui.components.VoiceOverlay
 import com.teamtokito.tokito.ui.components.backdrop.backdrops.rememberLayerBackdrop
@@ -189,9 +191,11 @@ class MainActivity : FragmentActivity() {
                 var queryGen by remember { mutableIntStateOf(0) }
                 var queryJob by remember { mutableStateOf<Job?>(null) }
 
-                // Live Camera Vision frame handles
-                var cameraFrameProvider by remember { mutableStateOf<(() -> Bitmap?)?>(null) }
-                var activeTurnFrame by remember { mutableStateOf<Bitmap?>(null) }
+                // Camera bottom sheet & captured visual frame handles
+                var showCameraSheet by remember { mutableStateOf(false) }
+                var cameraForAsk by remember { mutableStateOf(false) }
+                var pendingAskFrame by remember { mutableStateOf<Bitmap?>(null) }
+                var pendingAskAttachment by remember { mutableStateOf<ChatAttachment?>(null) }
 
                 fun runVoiceQuery(finalQuery: String) {
                     sttManager?.stopListening()
@@ -200,15 +204,19 @@ class MainActivity : FragmentActivity() {
                     val gen = ++queryGen
                     queryJob?.cancel()
 
-                    val frameToProcess = activeTurnFrame ?: if (voiceUi.isCameraActive) cameraFrameProvider?.invoke() else null
-                    activeTurnFrame = null
+                    val frameToProcess = voiceUi.pendingFrame
+                    voiceUi.pendingFrame = null
+                    val attachmentToSend = voiceUi.pendingAttachment
+                    voiceUi.pendingAttachment = null
 
                     queryJob = scope.launch {
                         val response = try {
-                            dispatcher.processQuery(
+                            dispatcher.processChatTurn(
                                 query = finalQuery,
+                                history = emptyList(),
                                 events = latestEvents.value,
                                 memories = latestMemories.value,
+                                attachment = attachmentToSend,
                                 shouldSpeak = true,
                                 capturedFrame = frameToProcess
                             )
@@ -238,9 +246,6 @@ class MainActivity : FragmentActivity() {
                         context = context,
                         onPartialResult = { partial ->
                             voiceUi.transcript = partial
-                            if (voiceUi.isCameraActive && activeTurnFrame == null && partial.isNotBlank()) {
-                                activeTurnFrame = cameraFrameProvider?.invoke()
-                            }
                         },
                         onFinalResult = { finalQuery -> runVoiceQuery(finalQuery) },
                         onRmsLevel = { rms -> voiceUi.rmsLevel = rms },
@@ -307,25 +312,20 @@ class MainActivity : FragmentActivity() {
 
                 val cameraPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
                     if (granted) {
-                        voiceUi.isCameraActive = true
+                        showCameraSheet = true
                     } else {
-                        voiceUi.isCameraActive = false
-                        Toast.makeText(context, "Camera permission needed for live visual intelligence", Toast.LENGTH_SHORT).show()
+                        showCameraSheet = false
+                        Toast.makeText(context, "Camera permission needed to capture photos", Toast.LENGTH_SHORT).show()
                     }
                 }
 
-                fun toggleCamera() {
-                    if (!voiceUi.isCameraActive) {
-                        val hasPerm = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
-                        if (hasPerm) {
-                            voiceUi.isCameraActive = true
-                        } else {
-                            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
-                        }
+                fun openCameraSheet(forAsk: Boolean) {
+                    cameraForAsk = forAsk
+                    val hasPerm = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+                    if (hasPerm) {
+                        showCameraSheet = true
                     } else {
-                        voiceUi.isCameraActive = false
-                        activeTurnFrame?.recycle()
-                        activeTurnFrame = null
+                        cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
                     }
                 }
 
@@ -352,8 +352,9 @@ class MainActivity : FragmentActivity() {
                     stt.stopListening()
                     tts.stop()
                     voiceUi.voiceState = VoiceAssistantState.IDLE
-                    activeTurnFrame?.recycle()
-                    activeTurnFrame = null
+                    voiceUi.pendingAttachment = null
+                    voiceUi.pendingFrame?.let { if (!it.isRecycled) it.recycle() }
+                    voiceUi.pendingFrame = null
                 }
 
                 // ----- Data from Room
@@ -570,6 +571,13 @@ class MainActivity : FragmentActivity() {
                                         onDeleteMessagesFrom = { tid, ts -> scope.launch { db.chatHistoryDao().deleteMessagesFrom(tid, ts) } },
                                         onSaveMemory = { key, value -> libraryActions.onSaveMemory(null, key, value, "General") },
                                         onOpenModelManager = { navController.navigate(Routes.MODELS) { launchSingleTop = true } },
+                                        onOpenLiveCamera = { openCameraSheet(forAsk = true) },
+                                        cameraCapturedFrame = pendingAskFrame,
+                                        cameraCapturedAttachment = pendingAskAttachment,
+                                        onConsumeCameraCapture = {
+                                            pendingAskFrame = null
+                                            pendingAskAttachment = null
+                                        },
                                         ttsEngine = tts
                                     )
                                 }
@@ -667,8 +675,12 @@ class MainActivity : FragmentActivity() {
                                 },
                                 onMic = { startVoiceInput() },
                                 onMicLongPress = {
-                                    toggleCamera()
-                                    startVoiceInput()
+                                    openCameraSheet(forAsk = false)
+                                    if (voiceUi.voiceState == VoiceAssistantState.IDLE) {
+                                        voiceUi.transcript = ""
+                                        voiceUi.voiceResponse = null
+                                        voiceUi.voiceState = VoiceAssistantState.RESULT
+                                    }
                                 },
                                 modifier = Modifier.align(Alignment.BottomCenter)
                             )
@@ -679,15 +691,38 @@ class MainActivity : FragmentActivity() {
                             onMicClick = { startVoiceInput() },
                             onDismiss = {
                                 cancelVoice()
-                                voiceUi.isCameraActive = false
+                                showCameraSheet = false
                             },
                             onStopSpeech = {
                                 tts.stop()
                                 voiceUi.voiceState = VoiceAssistantState.RESULT
                             },
-                            onToggleCamera = { toggleCamera() },
-                            onFrameProviderReady = { provider -> cameraFrameProvider = provider },
+                            onOpenCamera = { openCameraSheet(forAsk = false) },
                             onQuickQuery = { q -> runVoiceQuery(q) }
+                        )
+
+                        TokitoCameraSheet(
+                            visible = showCameraSheet,
+                            onDismiss = { showCameraSheet = false },
+                            onPhotoConfirmed = { bitmap, attachment ->
+                                showCameraSheet = false
+                                if (cameraForAsk) {
+                                    pendingAskFrame?.let { if (!it.isRecycled) it.recycle() }
+                                    pendingAskFrame = bitmap
+                                    pendingAskAttachment = attachment
+                                } else {
+                                    voiceUi.pendingFrame?.let { if (!it.isRecycled) it.recycle() }
+                                    voiceUi.pendingFrame = bitmap
+                                    if (attachment != null) {
+                                        voiceUi.pendingAttachment = attachment
+                                    }
+                                    if (voiceUi.voiceState == VoiceAssistantState.IDLE) {
+                                        voiceUi.transcript = ""
+                                        voiceUi.voiceResponse = null
+                                        voiceUi.voiceState = VoiceAssistantState.RESULT
+                                    }
+                                }
+                            }
                         )
 
                         if (locked && !showSplash) {
@@ -781,7 +816,8 @@ private class VoiceUiHolder {
     var transcript by mutableStateOf("")
     var rmsLevel by mutableFloatStateOf(0f)
     var voiceResponse by mutableStateOf<AssistantResponse?>(null)
-    var isCameraActive by mutableStateOf(false)
+    var pendingFrame by mutableStateOf<Bitmap?>(null)
+    var pendingAttachment by mutableStateOf<ChatAttachment?>(null)
 }
 
 @Composable
@@ -790,8 +826,7 @@ private fun VoiceOverlayHost(
     onMicClick: () -> Unit,
     onDismiss: () -> Unit,
     onStopSpeech: () -> Unit,
-    onToggleCamera: () -> Unit,
-    onFrameProviderReady: (() -> Bitmap?) -> Unit,
+    onOpenCamera: () -> Unit,
     onQuickQuery: (String) -> Unit
 ) {
     VoiceOverlay(
@@ -802,9 +837,14 @@ private fun VoiceOverlayHost(
         onMicClick = onMicClick,
         onDismiss = onDismiss,
         onStopSpeech = onStopSpeech,
-        isCameraActive = voiceUi.isCameraActive,
-        onToggleCamera = onToggleCamera,
-        onFrameProviderReady = onFrameProviderReady,
+        onOpenCamera = onOpenCamera,
+        hasCapturedFrame = voiceUi.pendingFrame != null,
+        onClearCapturedFrame = {
+            voiceUi.pendingFrame?.let { if (!it.isRecycled) it.recycle() }
+            voiceUi.pendingFrame = null
+        },
+        pendingAttachment = voiceUi.pendingAttachment,
+        onAttachmentChange = { voiceUi.pendingAttachment = it },
         onQuickQuery = onQuickQuery
     )
 }

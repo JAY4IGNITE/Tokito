@@ -20,7 +20,6 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
@@ -37,10 +36,11 @@ import kotlin.math.sin
 
 internal object VoicePalette {
     val BluePrimary = Color(0xFF0F2E35)
+    val TealGlow = Color(0xFF287482)
     val BlueBright = Color(0xFFD96B2B)
-    val CyanGlow = Color(0xFFE57F42)
+    val CyanGlow = Color(0xFFE8864A)
     val CyanAccent = Color(0xFFF7EFE6)
-    val Indigo = Color(0xFF1A4B56)
+    val Indigo = Color(0xFF1A4E59)
     val Violet = Color(0xFFB35118)
     val Iris = Color(0xFF0B1217)
 }
@@ -213,69 +213,41 @@ internal fun MicOrbAuraRing(
 
         val cx = size.width / 2f
         val cy = size.height / 2f
-        val coreRadius = size.minDimension * 0.34f
-        val maxExpand = size.minDimension * 0.15f
+        val coreRadius = 20.5.dp.toPx().coerceAtMost(size.minDimension * 0.40f)
+        val maxExpand = (size.minDimension * 0.5f - coreRadius - 1.dp.toPx()).coerceAtLeast(2.dp.toPx())
 
         if (state == VoiceAssistantState.THINKING) {
-            val spin = if (reduce) 0f else (t * 210f) % 360f
-            val arcRadius = coreRadius + 3.dp.toPx()
-            val arcSize = Size(arcRadius * 2f, arcRadius * 2f)
-            val arcTopLeft = Offset(cx - arcRadius, cy - arcRadius)
+            val spin = if (reduce) 0f else (t * 240f) % 360f
+            val ringR = coreRadius + 2.5.dp.toPx()
             drawArc(
-                color = VoicePalette.CyanAccent.copy(alpha = 0.88f),
+                color = VoicePalette.BlueBright.copy(alpha = 0.90f),
                 startAngle = spin,
-                sweepAngle = 115f,
+                sweepAngle = 210f,
                 useCenter = false,
-                topLeft = arcTopLeft,
-                size = arcSize,
-                style = Stroke(width = 2.2.dp.toPx(), cap = StrokeCap.Round)
-            )
-            drawArc(
-                color = VoicePalette.BlueBright.copy(alpha = 0.72f),
-                startAngle = spin + 180f,
-                sweepAngle = 85f,
-                useCenter = false,
-                topLeft = arcTopLeft,
-                size = arcSize,
-                style = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round)
+                topLeft = Offset(cx - ringR, cy - ringR),
+                size = Size(ringR * 2f, ringR * 2f),
+                style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
             )
             return@Canvas
         }
 
-        // Expanding concentric ripples (2 staggered waves)
+        // Expanding concentric ripples (2 staggered waves cleanly inside bounds)
         val rippleSpeed = if (state == VoiceAssistantState.LISTENING) 0.85f + 0.70f * env else 1.05f
         val rippleCount = 2
         for (i in 0 until rippleCount) {
             val phase = if (reduce) 0.35f + i * 0.4f else ((t * rippleSpeed + i * 0.5f) % 1f)
             val fade = (1f - phase).pow(1.6f)
-            val ampBoost = if (state == VoiceAssistantState.LISTENING) (0.55f + 0.45f * env) else 0.75f
-            val r = coreRadius + phase * maxExpand * (0.75f + 0.45f * env)
-            val strokeW = (1.8f * fade + 0.6f).dp.toPx()
+            val ampBoost = if (state == VoiceAssistantState.LISTENING) (0.58f + 0.42f * env) else 0.75f
+            val r = coreRadius + phase * maxExpand
+            val strokeW = (1.6f * fade + 0.6f).dp.toPx()
             val ringColor = if (i == 0) VoicePalette.BlueBright else VoicePalette.CyanAccent
             drawCircle(
-                color = ringColor.copy(alpha = (0.78f * fade * ampBoost).coerceIn(0f, 0.85f)),
+                color = ringColor.copy(alpha = (0.80f * fade * ampBoost).coerceIn(0f, 0.85f)),
                 radius = r,
                 center = Offset(cx, cy),
                 style = Stroke(width = strokeW)
             )
         }
-
-        // Crisp specular rim on the orb edge
-        val pulse = 0.5f + 0.5f * sin(t * 4.8f)
-        val strokePx = (1.3f + 0.85f * env + 0.35f * pulse).dp.toPx()
-        drawCircle(
-            brush = Brush.sweepGradient(
-                listOf(
-                    VoicePalette.CyanGlow.copy(alpha = 0.82f + 0.16f * env),
-                    VoicePalette.BlueBright.copy(alpha = 0.70f + 0.25f * pulse),
-                    VoicePalette.CyanAccent.copy(alpha = 0.78f),
-                    VoicePalette.CyanGlow.copy(alpha = 0.82f + 0.16f * env)
-                )
-            ),
-            radius = coreRadius,
-            center = Offset(cx, cy),
-            style = Stroke(width = strokePx)
-        )
     }
 }
 
@@ -398,35 +370,35 @@ internal fun GeminiWavyEdgeCanvas(
             cache.ambientShader = SweepGradient(
                 cx, cy,
                 intArrayOf(
-                    VoicePalette.Iris.copy(alpha = 0.82f).toArgb(),
-                    VoicePalette.BluePrimary.copy(alpha = 0.90f).toArgb(),
-                    VoicePalette.BlueBright.copy(alpha = 0.94f).toArgb(),
-                    VoicePalette.Indigo.copy(alpha = 0.90f).toArgb(),
-                    VoicePalette.Violet.copy(alpha = 0.86f).toArgb(),
-                    VoicePalette.Iris.copy(alpha = 0.82f).toArgb()
+                    VoicePalette.TealGlow.copy(alpha = 0.88f).toArgb(),
+                    VoicePalette.BlueBright.copy(alpha = 0.92f).toArgb(),
+                    VoicePalette.CyanGlow.copy(alpha = 0.94f).toArgb(),
+                    VoicePalette.TealGlow.copy(alpha = 0.88f).toArgb(),
+                    VoicePalette.Indigo.copy(alpha = 0.88f).toArgb(),
+                    VoicePalette.TealGlow.copy(alpha = 0.88f).toArgb()
                 ),
                 floatArrayOf(0f, 0.22f, 0.45f, 0.68f, 0.86f, 1f)
             )
             cache.primaryShader = SweepGradient(
                 cx, cy,
                 intArrayOf(
-                    VoicePalette.BluePrimary.copy(alpha = 0.94f).toArgb(),
+                    VoicePalette.TealGlow.copy(alpha = 0.94f).toArgb(),
                     VoicePalette.BlueBright.copy(alpha = 0.98f).toArgb(),
-                    VoicePalette.CyanGlow.copy(alpha = 0.98f).toArgb(),
-                    VoicePalette.Indigo.copy(alpha = 0.96f).toArgb(),
-                    VoicePalette.Violet.copy(alpha = 0.94f).toArgb(),
-                    VoicePalette.BluePrimary.copy(alpha = 0.94f).toArgb()
+                    VoicePalette.CyanAccent.copy(alpha = 0.96f).toArgb(),
+                    VoicePalette.TealGlow.copy(alpha = 0.94f).toArgb(),
+                    VoicePalette.CyanGlow.copy(alpha = 0.95f).toArgb(),
+                    VoicePalette.TealGlow.copy(alpha = 0.94f).toArgb()
                 ),
                 floatArrayOf(0f, 0.20f, 0.44f, 0.66f, 0.84f, 1f)
             )
             cache.lumaShader = SweepGradient(
                 cx, cy,
                 intArrayOf(
-                    VoicePalette.BlueBright.copy(alpha = 0.96f).toArgb(),
+                    VoicePalette.CyanGlow.copy(alpha = 0.96f).toArgb(),
                     VoicePalette.CyanAccent.copy(alpha = 1.00f).toArgb(),
-                    VoicePalette.Indigo.copy(alpha = 0.94f).toArgb(),
-                    VoicePalette.Violet.copy(alpha = 0.92f).toArgb(),
-                    VoicePalette.BlueBright.copy(alpha = 0.96f).toArgb()
+                    VoicePalette.TealGlow.copy(alpha = 0.94f).toArgb(),
+                    VoicePalette.BlueBright.copy(alpha = 0.94f).toArgb(),
+                    VoicePalette.CyanGlow.copy(alpha = 0.96f).toArgb()
                 ),
                 floatArrayOf(0f, 0.25f, 0.52f, 0.78f, 1f)
             )
@@ -631,60 +603,5 @@ internal fun GeminiWavyEdgeCanvas(
             ),
             blendMode = BlendMode.DstIn
         )
-    }
-}
-
-/** Gemini Live 4-bar equalizer glyph on the right side of the bottom pill. */
-@Composable
-internal fun GeminiLiveBarsGlyph(
-    state: VoiceAssistantState,
-    level: Float,
-    activeTint: Color,
-    modifier: Modifier = Modifier
-) {
-    val reduce = rememberReducedMotion()
-    val listening = state == VoiceAssistantState.LISTENING
-    val speaking = state == VoiceAssistantState.SPEAKING
-    val thinking = state == VoiceAssistantState.THINKING
-
-    val envelope = remember { EnvelopeHolder() }
-    val clock = rememberTokitoClock(running = !reduce && (listening || speaking || thinking))
-
-    Canvas(modifier = modifier) {
-        val target = if (listening) level.coerceIn(0f, 1f) else 0f
-        envelope.value += (target - envelope.value) * if (target > envelope.value) 0.42f else 0.12f
-        val env = envelope.value
-        val t = if (reduce) 0f else clock.floatValue
-        val barWidth = 2.5.dp.toPx()
-        val gap = 2.4.dp.toPx()
-        val totalWidth = 4 * barWidth + 3 * gap
-        val startX = (size.width - totalWidth) / 2f
-        val centerY = size.height / 2f
-        val baseFractions = floatArrayOf(0.38f, 0.78f, 0.62f, 0.40f)
-        val centerWeights = floatArrayOf(0.75f, 1.0f, 0.95f, 0.75f)
-
-        val brush = if (listening || speaking || thinking) {
-            Brush.horizontalGradient(listOf(VoicePalette.CyanAccent, VoicePalette.BlueBright, VoicePalette.Violet))
-        } else {
-            SolidColor(activeTint)
-        }
-
-        for (i in 0 until 4) {
-            val animMod = when {
-                reduce -> 0f
-                listening -> (0.18f * sin(t * 7.8f + i * 1.20f) + 0.58f * env) * centerWeights[i]
-                speaking -> (0.34f * sin(t * 9.8f + i * 1.30f) + 0.12f * cos(t * 5.1f - i)) * centerWeights[i]
-                thinking -> 0.28f * sin(t * 5.6f - i * 0.95f) * centerWeights[i]
-                else -> 0f
-            }
-            val barH = (size.height * (baseFractions[i] + animMod)).coerceIn(4.dp.toPx(), size.height * 0.96f)
-            val x = startX + i * (barWidth + gap)
-            drawRoundRect(
-                brush = brush,
-                topLeft = Offset(x, centerY - barH / 2f),
-                size = Size(barWidth, barH),
-                cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f)
-            )
-        }
     }
 }

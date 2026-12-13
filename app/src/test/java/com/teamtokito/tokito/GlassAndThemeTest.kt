@@ -59,7 +59,7 @@ class GlassAndThemeTest {
         assertEquals(AccentPreset.TOKITO_BRAND, defaults.accentPreset)
         assertEquals(1, AccentPreset.entries.size)
         assertEquals(FontPreset.INTER, defaults.fontPreset)
-        assertFalse(defaults.pureBlack)
+        assertTrue(defaults.pureBlack)
         assertTrue(defaults.glass.globalEnabled)
         assertTrue(defaults.glass.floatingNavBar)
         assertTrue(defaults.glass.translucentCards)

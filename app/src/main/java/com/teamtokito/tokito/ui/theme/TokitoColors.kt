@@ -101,13 +101,13 @@ val LightTokitoColors = TokitoColors(
 
 val DarkTokitoColors = TokitoColors(
     isDark = true,
-    background = Color(0xFF0B1217),
-    surface = Color(0xFF101B21),
-    surfaceRaised = Color(0xFF15252C),
-    cardTranslucent = Color(0xDF101B21),
+    background = Color.Black,
+    surface = Color(0xFF090E12),
+    surfaceRaised = Color(0xFF101A20),
+    cardTranslucent = Color(0xB80B1217),
     cardBorder = Color(0x24F7EFE6),
     fill = Color(0x1EF7EFE6),
-    separator = Color(0xFF1A2A31),
+    separator = Color(0xFF17242A),
     textHigh = Color(0xFFF7EFE6),
     textMid = Color(0xFFA9B7BA),
     textLow = Color(0xFF6B7D82),
@@ -123,12 +123,12 @@ val DarkTokitoColors = TokitoColors(
     danger = Color(0xFFE53E35),
     info = BrandPrimaryBrightDark,
     purple = BrandPrimary,
-    glassTint = Color(0xDE101B21),
-    glassFallback = Color(0xF70E171D),
+    glassTint = Color(0xB8090E12),
+    glassFallback = Color(0xF5090E12),
     glassTextMid = Color(0xFFB5C2C5),
     specular = Color(0x3DF7EFE6),
     ambientPrimary = Color(0x24D96B2B),
-    ambientSecondary = Color(0x280F2E35),
+    ambientSecondary = Color(0xFF0F2228),
     shadow = Color(0x80000000),
     scrim = Color(0x9905080B)
 )
@@ -140,25 +140,10 @@ fun resolveTokitoColors(
 ): TokitoColors {
     val base = if (darkTheme) DarkTokitoColors else LightTokitoColors
 
-    val withPureBlack = if (darkTheme && config.pureBlack) {
-        base.copy(
-            background = Color.Black,
-            surface = Color(0xFF090E12),
-            surfaceRaised = Color(0xFF101A20),
-            cardTranslucent = Color(0xB80B1217),
-            separator = Color(0xFF17242A),
-            glassTint = Color(0xB8090E12),
-            glassFallback = Color(0xF5090E12),
-            ambientSecondary = Color(0xFF0F2228)
-        )
+    return if (!config.glass.translucentCards) {
+        base.copy(cardTranslucent = base.surface)
     } else {
         base
-    }
-
-    return if (!config.glass.translucentCards) {
-        withPureBlack.copy(cardTranslucent = withPureBlack.surface)
-    } else {
-        withPureBlack
     }
 }
 

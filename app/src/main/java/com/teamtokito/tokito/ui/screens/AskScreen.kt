@@ -20,11 +20,15 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -78,6 +82,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
@@ -98,6 +103,7 @@ import com.teamtokito.tokito.db.CapturedEvent
 import com.teamtokito.tokito.db.entities.ChatHistoryEntity
 import com.teamtokito.tokito.db.entities.Memory
 import com.teamtokito.tokito.db.entities.NotificationEntity
+import com.teamtokito.tokito.documents.extractAttachmentFromUri
 import com.teamtokito.tokito.models.ModelCatalog
 import com.teamtokito.tokito.models.ModelItem
 import com.teamtokito.tokito.services.TtsEngine
@@ -113,6 +119,7 @@ import com.teamtokito.tokito.ui.components.LocalGlass
 import com.teamtokito.tokito.ui.components.MarkdownMessageText
 import com.teamtokito.tokito.ui.components.Motion
 import com.teamtokito.tokito.ui.components.Space
+import com.teamtokito.tokito.ui.components.TokitoAddActionMenu
 import com.teamtokito.tokito.ui.components.VoicePill
 import com.teamtokito.tokito.ui.components.VoicePillMode
 import com.teamtokito.tokito.ui.components.VoicePillStopReason
@@ -221,6 +228,10 @@ fun AskScreen(
     onDeleteMessagesFrom: (String, Long) -> Unit = { _, _ -> },
     onSaveMemory: (key: String, value: String) -> Unit = { _, _ -> },
     onOpenModelManager: () -> Unit = {},
+    onOpenLiveCamera: () -> Unit = {},
+    cameraCapturedFrame: Bitmap? = null,
+    cameraCapturedAttachment: ChatAttachment? = null,
+    onConsumeCameraCapture: () -> Unit = {},
     ttsEngine: TtsEngine? = null
 ) {
     val colors = Tokito.colors
@@ -265,7 +276,21 @@ fun AskScreen(
     var pinnedSummary by remember(activeThreadId) { mutableStateOf<String?>(null) }
     var measuredReport by remember(activeThreadId) { mutableStateOf<ContextWindowReport?>(null) }
     var pendingAttachment by remember { mutableStateOf<ChatAttachment?>(null) }
+    var pendingCameraFrame by remember { mutableStateOf<Bitmap?>(null) }
     var isScanningAttachment by remember { mutableStateOf(false) }
+
+    LaunchedEffect(cameraCapturedFrame, cameraCapturedAttachment) {
+        val frame = cameraCapturedFrame ?: return@LaunchedEffect
+        val previous = pendingCameraFrame
+        if (previous != null && previous !== frame && !previous.isRecycled) {
+            runCatching { previous.recycle() }
+        }
+        pendingCameraFrame = frame
+        if (cameraCapturedAttachment != null) {
+            pendingAttachment = cameraCapturedAttachment
+        }
+        onConsumeCameraCapture()
+    }
     var editingFromTimestamp by remember(activeThreadId) { mutableStateOf<Long?>(null) }
     var speakingTimestamp by remember { mutableStateOf<Long?>(null) }
 
@@ -294,6 +319,8 @@ fun AskScreen(
         pinnedSummary = null
         measuredReport = null
         pendingAttachment = null
+        pendingCameraFrame?.let { runCatching { if (!it.isRecycled) it.recycle() } }
+        pendingCameraFrame = null
         editingFromTimestamp = null
         input = ""
     }
@@ -376,29 +403,40 @@ fun AskScreen(
         else Toast.makeText(context, "Microphone permission is required for dictation.", Toast.LENGTH_SHORT).show()
     }
 
-    val mediaPickerLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.PickVisualMedia()
-    ) { uri: Uri? ->
-        if (uri == null) return@rememberLauncherForActivityResult
+    fun attachFromUri(uri: Uri?, emptyMessage: String) {
+        if (uri == null) return
         isScanningAttachment = true
         scope.launch {
             val attachment = withContext(Dispatchers.IO) {
-                extractImageAttachment(context, uri)
+                extractAttachmentFromUri(context, uri)
             }
             isScanningAttachment = false
             if (attachment != null && attachment.extractedText.isNotBlank()) {
                 pendingAttachment = attachment
                 haptics.confirm()
             } else {
-                Toast.makeText(context, "No readable text found in that image.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, emptyMessage, Toast.LENGTH_SHORT).show()
             }
         }
+    }
+
+    val mediaPickerLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickVisualMedia()
+    ) { uri: Uri? ->
+        attachFromUri(uri, "No readable text found in that image.")
+    }
+
+    val filePickerLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        attachFromUri(uri, "Couldn't read that file. Try an image, PDF, or text file.")
     }
 
     DisposableEffect(Unit) {
         onDispose {
             stopDictation()
             ttsEngine?.stop()
+            pendingCameraFrame?.let { runCatching { if (!it.isRecycled) it.recycle() } }
         }
     }
 
@@ -429,6 +467,7 @@ fun AskScreen(
         priorHistory: List<ChatHistoryEntity>,
         threadTitleHint: String,
         attachment: ChatAttachment?,
+        capturedFrame: Bitmap? = null,
         saveUserMessage: Boolean
     ) {
         thinking = true
@@ -451,7 +490,7 @@ fun AskScreen(
                     timestamp = userTs,
                     threadId = activeThreadId,
                     threadTitle = threadTitleHint,
-                    attachmentLabel = attachment?.label
+                    attachmentLabel = attachment?.label ?: if (capturedFrame != null) "Camera photo" else null
                 )
             )
         }
@@ -467,6 +506,7 @@ fun AskScreen(
                     attachment = attachment,
                     forcedSummary = pinnedSummary,
                     shouldSpeak = false,
+                    capturedFrame = capturedFrame,
                     onSaveMemory = { key, value -> onSaveMemory(key, value) },
                     onContextBuilt = { report -> measuredReport = report },
                     onStreamChunk = { partial ->
@@ -517,6 +557,7 @@ fun AskScreen(
                 )
                 haptics.reject()
             } finally {
+                capturedFrame?.let { runCatching { if (!it.isRecycled) it.recycle() } }
                 streamingMessage = null
                 thinking = false
                 cancelRequested = false
@@ -525,7 +566,15 @@ fun AskScreen(
     }
 
     fun send(text: String) {
-        val query = text.trim()
+        val frameToSend = pendingCameraFrame
+        val attachmentToSend = pendingAttachment
+        val query = text.trim().ifEmpty {
+            when {
+                frameToSend != null -> "What's in this photo?"
+                attachmentToSend != null -> "Summarize this file"
+                else -> ""
+            }
+        }
         if (query.isEmpty() || thinking) return
         val editCutoff = editingFromTimestamp
         val priorHistory = if (editCutoff != null) {
@@ -534,19 +583,20 @@ fun AskScreen(
         } else {
             threadEntities
         }
-        val attachmentToSend = pendingAttachment
         val titleHint = priorHistory.firstOrNull { it.role == "user" }?.threadTitle?.takeIf { it.isNotBlank() }
             ?: priorHistory.firstOrNull { it.role == "user" }?.message?.take(48)
             ?: query.take(48)
 
         input = ""
         pendingAttachment = null
+        pendingCameraFrame = null
         editingFromTimestamp = null
         runTurn(
             query = query,
             priorHistory = priorHistory,
             threadTitleHint = titleHint,
             attachment = attachmentToSend,
+            capturedFrame = frameToSend,
             saveUserMessage = true
         )
     }
@@ -605,19 +655,32 @@ fun AskScreen(
                 Composer(
                     value = input,
                     onValueChange = { input = it },
-                    canSend = input.isNotBlank() && !thinking,
+                    canSend = (input.isNotBlank() || pendingCameraFrame != null || pendingAttachment != null) && !thinking,
                     isGenerating = thinking,
                     isListening = isListening,
                     isScanningAttachment = isScanningAttachment,
                     attachment = pendingAttachment,
+                    hasCameraFrame = pendingCameraFrame != null,
                     editingActive = editingFromTimestamp != null,
                     voiceLevelProvider = voiceRms?.let { rms -> { rms } },
-                    onClearAttachment = { pendingAttachment = null },
+                    onClearAttachment = {
+                        pendingAttachment = null
+                        pendingCameraFrame?.let { runCatching { if (!it.isRecycled) it.recycle() } }
+                        pendingCameraFrame = null
+                    },
                     onCancelEdit = {
                         editingFromTimestamp = null
                         input = ""
                     },
-                    onPickAttachment = {
+                    onOpenCamera = {
+                        haptics.tick()
+                        onOpenLiveCamera()
+                    },
+                    onPickFile = {
+                        haptics.tick()
+                        filePickerLauncher.launch(arrayOf("image/*", "application/pdf", "text/*"))
+                    },
+                    onPickPhotos = {
                         haptics.tick()
                         mediaPickerLauncher.launch(
                             PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
@@ -961,11 +1024,14 @@ private fun Composer(
     isListening: Boolean,
     isScanningAttachment: Boolean,
     attachment: ChatAttachment?,
+    hasCameraFrame: Boolean,
     editingActive: Boolean,
     voiceLevelProvider: (() -> Float)?,
     onClearAttachment: () -> Unit,
     onCancelEdit: () -> Unit,
-    onPickAttachment: () -> Unit,
+    onOpenCamera: () -> Unit,
+    onPickFile: () -> Unit,
+    onPickPhotos: () -> Unit,
     onSend: () -> Unit,
     onStopGenerating: () -> Unit,
     onStartMic: () -> Unit,
@@ -979,6 +1045,10 @@ private fun Composer(
 
     val chrome = LocalBottomChrome.current
     val imeVisible = WindowInsets.isImeVisible
+    var showAttachTray by remember { mutableStateOf(false) }
+    LaunchedEffect(isGenerating) {
+        if (isGenerating) showAttachTray = false
+    }
     val actionFill by animateColorAsState(
         targetValue = when {
             isGenerating -> colors.danger
@@ -1010,7 +1080,7 @@ private fun Composer(
             .padding(horizontal = Space.gutter, vertical = Space.xs),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        if (editingActive || attachment != null || isScanningAttachment) {
+        if (editingActive || attachment != null || hasCameraFrame || isScanningAttachment) {
             Row(
                 modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1026,20 +1096,41 @@ private fun Composer(
                 }
                 if (isScanningAttachment) {
                     ComposerBannerChip(
-                        icon = AppleSymbols.Photo,
-                        label = "Scanning image OCR…",
+                        icon = AppleSymbols.DocText,
+                        label = "Reading attachment…",
                         tint = colors.accent,
                         onClear = null
                     )
-                } else if (attachment != null) {
+                } else if (attachment != null || hasCameraFrame) {
                     ComposerBannerChip(
-                        icon = AppleSymbols.DocText,
-                        label = "${attachment.label} · ${attachment.extractedText.length} chars",
+                        icon = if (hasCameraFrame) AppleSymbols.Camera else AppleSymbols.DocText,
+                        label = when {
+                            attachment != null -> "${attachment.label} · ${attachment.extractedText.length} chars"
+                            else -> "Camera photo · Ready"
+                        },
                         tint = colors.accentText,
                         onClear = onClearAttachment
                     )
                 }
             }
+        }
+
+        Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
+            TokitoAddActionMenu(
+                visible = showAttachTray && !isGenerating && !isScanningAttachment,
+                onCameraClick = {
+                    showAttachTray = false
+                    onOpenCamera()
+                },
+                onUploadFileClick = {
+                    showAttachTray = false
+                    onPickFile()
+                },
+                onPhotosClick = {
+                    showAttachTray = false
+                    onPickPhotos()
+                }
+            )
         }
 
         Row(
@@ -1050,25 +1141,33 @@ private fun Composer(
             verticalAlignment = Alignment.CenterVertically
         ) {
             val attachInteraction = remember { MutableInteractionSource() }
+            val plusRot by animateFloatAsState(
+                targetValue = if (showAttachTray) 45f else 0f,
+                animationSpec = Motion.snappy(),
+                label = "askPlusRot"
+            )
             Box(
                 modifier = Modifier
                     .size(38.dp)
                     .pressScale(attachInteraction, 0.9f)
                     .clip(CircleShape)
+                    .background(if (showAttachTray) colors.accent.copy(alpha = 0.16f) else Color.Transparent)
                     .clickable(
                         interactionSource = attachInteraction,
                         indication = null,
                         enabled = !isGenerating && !isScanningAttachment,
                         role = Role.Button,
-                        onClick = onPickAttachment
+                        onClick = { showAttachTray = !showAttachTray }
                     ),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = AppleSymbols.Plus,
-                    contentDescription = "Attach image or document",
-                    tint = if (!isGenerating) colors.textMid else colors.textLow,
-                    modifier = Modifier.size(18.dp)
+                    contentDescription = if (showAttachTray) "Hide attachments" else "Camera or upload file",
+                    tint = if (showAttachTray) colors.accentText else if (!isGenerating) colors.textMid else colors.textLow,
+                    modifier = Modifier
+                        .size(18.dp)
+                        .graphicsLayer { rotationZ = plusRot }
                 )
             }
 
@@ -1463,39 +1562,5 @@ private fun AppleTypingIndicator(modifier: Modifier = Modifier) {
             Box(Modifier.size(7.dp).clip(CircleShape).background(colors.textMid.copy(alpha = dot2)))
             Box(Modifier.size(7.dp).clip(CircleShape).background(colors.textMid.copy(alpha = dot3)))
         }
-    }
-}
-
-private suspend fun extractImageAttachment(context: Context, uri: Uri): ChatAttachment? {
-    val bitmap = runCatching {
-        val raw: Bitmap = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri)) { decoder, info, _ ->
-                val maxSide = maxOf(info.size.width, info.size.height)
-                if (maxSide > 1600) {
-                    val sample = (maxSide + 1599) / 1600
-                    decoder.setTargetSampleSize(sample)
-                }
-                decoder.isMutableRequired = true
-            }
-        } else {
-            @Suppress("DEPRECATION")
-            context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
-                ?: return null
-        }
-        raw
-    }.getOrNull() ?: return null
-
-    return try {
-        val extracted = VisualContextExtractor.extractVisualText(bitmap)
-        val fraudReport = MirageVLM.detectVisualFraud(context, bitmap)
-        val label = uri.lastPathSegment?.substringAfterLast('/')?.take(28)?.ifBlank { "Image" } ?: "Image"
-        val warning = if (fraudReport.isFraudSuspected && fraudReport.indicators.isNotEmpty()) {
-            fraudReport.indicators.joinToString(", ")
-        } else {
-            null
-        }
-        ChatAttachment(label = label, extractedText = extracted, sourceType = "Image OCR", warning = warning)
-    } finally {
-        runCatching { bitmap.recycle() }
     }
 }
