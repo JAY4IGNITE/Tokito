@@ -9,6 +9,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,10 +17,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -176,85 +178,101 @@ fun AuthScreen(
         }
 
         item(key = "auth-card") {
-            AnimatedContent(
-                targetState = mode,
-                transitionSpec = { fadeIn(Motion.fade(200)) togetherWith fadeOut(Motion.fade(140)) },
-                label = "authMode"
-            ) { currentMode ->
-                TranslucentCard(
-                    modifier = Modifier.padding(horizontal = Space.gutter),
-                    shape = RoundedCornerShape(24.dp)
-                ) {
-                    when (currentMode) {
-                        AuthMode.SignIn -> {
-                            Column(verticalArrangement = Arrangement.spacedBy(Space.m)) {
-                                TokitoTextField(
-                                    value = email,
-                                    onValueChange = { email = it; errorMsg = null },
-                                    placeholder = "you@example.com",
-                                    label = "Email",
-                                    leadingIcon = AppleSymbols.Envelope,
-                                    keyboardType = KeyboardType.Email,
-                                    imeAction = ImeAction.Next
-                                )
-                                TokitoTextField(
-                                    value = password,
-                                    onValueChange = { password = it; errorMsg = null },
-                                    placeholder = "Password",
-                                    label = "Password",
-                                    leadingIcon = AppleSymbols.Lock,
-                                    keyboardType = KeyboardType.Password,
-                                    visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
-                                    trailing = {
-                                        IconButton(onClick = { showPassword = !showPassword }) {
-                                            Icon(
-                                                imageVector = if (showPassword) AppleSymbols.EyeSlash else AppleSymbols.Eye,
-                                                contentDescription = if (showPassword) "Hide password" else "Show password",
-                                                tint = colors.textMid
-                                            )
+            Box(
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.Center
+            ) {
+                AnimatedContent(
+                    targetState = mode,
+                    transitionSpec = { fadeIn(Motion.fade(200)) togetherWith fadeOut(Motion.fade(140)) },
+                    label = "authMode"
+                ) { currentMode ->
+                    TranslucentCard(
+                        modifier = Modifier
+                            .widthIn(max = 460.dp)
+                            .padding(horizontal = Space.gutter),
+                        shape = RoundedCornerShape(24.dp)
+                    ) {
+                        when (currentMode) {
+                            AuthMode.SignIn -> {
+                                fun submitSignIn() {
+                                    when {
+                                        !isValidEmail(email) -> {
+                                            haptics.reject()
+                                            errorMsg = "Enter a valid email address."
+                                        }
+                                        password.length < 6 -> {
+                                            haptics.reject()
+                                            errorMsg = "Password must be at least 6 characters."
+                                        }
+                                        else -> {
+                                            haptics.confirm()
+                                            saveProfileIfProvided()
+                                            onAuthenticated()
                                         }
                                     }
-                                )
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.End
-                                ) {
-                                    LinkButton(
-                                        text = "Forgot password?",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        onClick = {
-                                            errorMsg = null
-                                            mode = AuthMode.ForgotPassword
+                                }
+                                Column(verticalArrangement = Arrangement.spacedBy(Space.m)) {
+                                    TokitoTextField(
+                                        value = email,
+                                        onValueChange = { email = it; errorMsg = null },
+                                        placeholder = "you@example.com",
+                                        label = "Email",
+                                        leadingIcon = AppleSymbols.Envelope,
+                                        keyboardType = KeyboardType.Email,
+                                        imeAction = ImeAction.Next
+                                    )
+                                    TokitoTextField(
+                                        value = password,
+                                        onValueChange = { password = it; errorMsg = null },
+                                        placeholder = "Password",
+                                        label = "Password",
+                                        leadingIcon = AppleSymbols.Lock,
+                                        keyboardType = KeyboardType.Password,
+                                        imeAction = ImeAction.Done,
+                                        onImeAction = ::submitSignIn,
+                                        visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                                        trailing = {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(36.dp)
+                                                    .clip(CircleShape)
+                                                    .clickable(role = Role.Button) { showPassword = !showPassword },
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(
+                                                    imageVector = if (showPassword) AppleSymbols.EyeSlash else AppleSymbols.Eye,
+                                                    contentDescription = if (showPassword) "Hide password" else "Show password",
+                                                    tint = colors.textMid,
+                                                    modifier = Modifier.size(19.dp)
+                                                )
+                                            }
                                         }
                                     )
-                                }
-                                if (errorMsg != null) {
-                                    Text(
-                                        text = errorMsg.orEmpty(),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = colors.danger
-                                    )
-                                }
-                                PrimaryButton(
-                                    text = "Sign in",
-                                    onClick = {
-                                        when {
-                                            !isValidEmail(email) -> {
-                                                haptics.reject()
-                                                errorMsg = "Enter a valid email address."
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.End
+                                    ) {
+                                        LinkButton(
+                                            text = "Forgot password?",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            onClick = {
+                                                errorMsg = null
+                                                mode = AuthMode.ForgotPassword
                                             }
-                                            password.length < 6 -> {
-                                                haptics.reject()
-                                                errorMsg = "Password must be at least 6 characters."
-                                            }
-                                            else -> {
-                                                haptics.confirm()
-                                                saveProfileIfProvided()
-                                                onAuthenticated()
-                                            }
-                                        }
+                                        )
                                     }
-                                )
+                                    if (errorMsg != null) {
+                                        Text(
+                                            text = errorMsg.orEmpty(),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = colors.danger
+                                        )
+                                    }
+                                    PrimaryButton(
+                                        text = "Sign in",
+                                        onClick = ::submitSignIn
+                                    )
 
                                 AuthDivider()
 
@@ -317,11 +335,18 @@ fun AuthScreen(
                                     imeAction = ImeAction.Next,
                                     visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
                                     trailing = {
-                                        IconButton(onClick = { showPassword = !showPassword }) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(36.dp)
+                                                .clip(CircleShape)
+                                                .clickable(role = Role.Button) { showPassword = !showPassword },
+                                            contentAlignment = Alignment.Center
+                                        ) {
                                             Icon(
                                                 imageVector = if (showPassword) AppleSymbols.EyeSlash else AppleSymbols.Eye,
                                                 contentDescription = if (showPassword) "Hide password" else "Show password",
-                                                tint = colors.textMid
+                                                tint = colors.textMid,
+                                                modifier = Modifier.size(19.dp)
                                             )
                                         }
                                     }
@@ -333,6 +358,7 @@ fun AuthScreen(
                                     label = "Confirm password",
                                     leadingIcon = AppleSymbols.Lock,
                                     keyboardType = KeyboardType.Password,
+                                    imeAction = ImeAction.Done,
                                     visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation()
                                 )
                                 if (errorMsg != null) {
@@ -475,6 +501,8 @@ fun AuthScreen(
                                         errorMsg = null
                                     },
                                     length = 6,
+                                    slotSize = 40.dp,
+                                    gap = 6.dp,
                                     status = otpStatus,
                                     autoFocus = true,
                                     onComplete = { code ->
@@ -558,6 +586,7 @@ fun AuthScreen(
                         }
                     }
                 }
+            }
             }
         }
     }

@@ -1,6 +1,7 @@
 package com.teamtokito.tokito.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -8,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -20,6 +22,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.teamtokito.tokito.db.AppDatabase
 import com.teamtokito.tokito.db.entities.UserProfile
@@ -77,7 +81,8 @@ fun OnboardingStepperScreen(
                 Text(
                     text = "Tokito catches deadlines from your notifications, screens suspicious links, and runs AI models directly on your phone.",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = colors.textMid
+                    color = colors.textMid,
+                    textAlign = TextAlign.Center
                 )
             }
         },
@@ -145,7 +150,9 @@ fun OnboardingStepperScreen(
                     value = displayName,
                     onValueChange = { displayName = it },
                     placeholder = "Your name",
-                    label = "First name"
+                    label = "First name",
+                    imeAction = ImeAction.Done,
+                    onImeAction = { currentStep = 4 }
                 )
             }
         },
@@ -188,31 +195,34 @@ fun OnboardingStepperScreen(
         }
     ) {
         item(key = "onboarding-stepper") {
-            Stepper(
-                steps = steps,
-                step = currentStep,
-                onStepChange = { currentStep = it },
-                onFinalStepCompleted = {
-                    val trimmed = displayName.trim()
-                    if (trimmed.isNotEmpty()) {
-                        scope.launch {
-                            val dao = AppDatabase.getDatabase(context).userProfileDao()
-                            val existing = dao.getUserProfileSync() ?: UserProfile()
-                            if (existing.firstName.isBlank()) {
-                                dao.insertOrUpdateProfile(existing.copy(id = 1, firstName = trimmed))
+            Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Stepper(
+                    steps = steps,
+                    step = currentStep,
+                    onStepChange = { currentStep = it },
+                    onFinalStepCompleted = {
+                        val trimmed = displayName.trim()
+                        if (trimmed.isNotEmpty()) {
+                            scope.launch {
+                                val dao = AppDatabase.getDatabase(context).userProfileDao()
+                                val existing = dao.getUserProfileSync() ?: UserProfile()
+                                if (existing.firstName.isBlank()) {
+                                    dao.insertOrUpdateProfile(existing.copy(id = 1, firstName = trimmed))
+                                }
                             }
                         }
-                    }
-                    onFinished()
-                },
-                indicator = StepperIndicator.Numbers,
-                backButtonText = "Back",
-                nextButtonText = "Continue",
-                completeButtonText = "Complete",
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = Space.gutter, vertical = Space.s)
-            )
+                        onFinished()
+                    },
+                    indicator = StepperIndicator.Numbers,
+                    backButtonText = "Back",
+                    nextButtonText = "Continue",
+                    completeButtonText = "Complete",
+                    modifier = Modifier
+                        .widthIn(max = 460.dp)
+                        .fillMaxWidth()
+                        .padding(horizontal = Space.gutter, vertical = Space.s)
+                )
+            }
         }
     }
 }

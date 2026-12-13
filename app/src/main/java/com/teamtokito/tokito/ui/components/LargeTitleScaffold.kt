@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -146,6 +147,7 @@ fun LargeTitleScaffold(
                 state = listState,
                 modifier = Modifier
                     .fillMaxSize()
+                    .then(if (bottomBar == null) Modifier.imePadding() else Modifier)
                     .then(
                         if (tabScrollConnection != null) Modifier.nestedScroll(tabScrollConnection)
                         else Modifier
@@ -203,7 +205,7 @@ fun LargeTitleScaffold(
                         .fillMaxWidth()
                         .padding(top = statusTop)
                         .height(NavBarHeight)
-                        .padding(start = Space.gutter, end = 13.dp)
+                        .padding(start = Space.gutter, end = 12.dp)
                 ) {
                     if (onBack != null) {
                         NavBarBackButton(
@@ -220,7 +222,7 @@ fun LargeTitleScaffold(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
                             .align(Alignment.Center)
-                            .padding(horizontal = if (onBack != null) 104.dp else 96.dp)
+                            .padding(horizontal = 108.dp)
                             .clearAndSetSemantics { }
                             .graphicsLayer { alpha = smoothStep(0.75f, 1f, progress) }
                     )

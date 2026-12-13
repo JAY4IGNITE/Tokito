@@ -23,7 +23,8 @@ import com.teamtokito.tokito.db.entities.*
     ],
     // 5: documents table removed with the file finder feature
     // 6: personal_documents (encrypted ID document vault)
-    version = 6,
+    // 7: multi-thread chat history + context token & model metadata
+    version = 7,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -43,7 +44,7 @@ abstract class AppDatabase : RoomDatabase() {
 
     companion object {
         const val NAME = "tokito_database"
-        const val VERSION = 6
+        const val VERSION = 7
 
         @Volatile
         private var INSTANCE: AppDatabase? = null
@@ -57,6 +58,20 @@ abstract class AppDatabase : RoomDatabase() {
                         "`title` TEXT NOT NULL, `mimeType` TEXT NOT NULL, `fileName` TEXT NOT NULL, " +
                         "`pageCount` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL, `fieldsSealed` BLOB)"
                 )
+            }
+        }
+
+        /** Adds multi-thread and context-window columns to chat_history without losing saved chats. */
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `chat_history` ADD COLUMN `threadId` TEXT NOT NULL DEFAULT 'default-thread'")
+                db.execSQL("ALTER TABLE `chat_history` ADD COLUMN `threadTitle` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `chat_history` ADD COLUMN `actionLabel` TEXT")
+                db.execSQL("ALTER TABLE `chat_history` ADD COLUMN `routedModelBadge` TEXT")
+                db.execSQL("ALTER TABLE `chat_history` ADD COLUMN `failed` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `chat_history` ADD COLUMN `promptTokens` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `chat_history` ADD COLUMN `contextMaxTokens` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `chat_history` ADD COLUMN `attachmentLabel` TEXT")
             }
         }
 
@@ -90,7 +105,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     NAME
                 )
-                .addMigrations(MIGRATION_5_6)
+                .addMigrations(MIGRATION_5_6, MIGRATION_6_7)
                 // Only for schema jumps with no migration path (development builds).
                 .fallbackToDestructiveMigration(dropAllTables = true)
                 .build()

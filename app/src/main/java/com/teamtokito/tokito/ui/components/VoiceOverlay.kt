@@ -430,7 +430,7 @@ fun VoiceOverlay(
                 }
             }
 
-            // Bottom Floating Gemini Pill Dock: [ +   Ask Tokito   (🎙)   |||| ]
+            // Bottom Floating Gemini Pill Dock: [ +  Ask Tokito  (📷)  (🎙)  |||| ]
             val pillShape = RoundedCornerShape(34.dp)
             Row(
                 modifier = Modifier
@@ -451,10 +451,10 @@ fun VoiceOverlay(
                         shape = pillShape
                     )
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
-                    .padding(horizontal = 10.dp, vertical = 8.dp)
+                    .padding(horizontal = 8.dp, vertical = 8.dp)
                     .heightIn(min = 48.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 val plusInteraction = remember { MutableInteractionSource() }
                 val plusRotation by animateFloatAsState(
@@ -464,7 +464,7 @@ fun VoiceOverlay(
                 )
                 Box(
                     modifier = Modifier
-                        .size(42.dp)
+                        .size(40.dp)
                         .pressScale(plusInteraction, 0.9f)
                         .clip(CircleShape)
                         .clickable(interactionSource = plusInteraction, indication = null, role = Role.Button) {
@@ -479,7 +479,7 @@ fun VoiceOverlay(
                         contentDescription = null,
                         tint = Color.White.copy(alpha = 0.92f),
                         modifier = Modifier
-                            .size(21.dp)
+                            .size(20.dp)
                             .graphicsLayer { rotationZ = plusRotation }
                     )
                 }
@@ -529,11 +529,34 @@ fun VoiceOverlay(
                             text = centerLabel,
                             style = MaterialTheme.typography.titleMedium.copy(
                                 fontWeight = FontWeight.Normal,
-                                fontSize = 18.sp
+                                fontSize = 17.sp
                             ),
                             color = Color.White.copy(alpha = if (state == VoiceAssistantState.THINKING) 0.72f else 0.90f)
                         )
                     }
+                }
+
+                // Explicit Camera button for Live Vision Mode
+                val cameraInteraction = remember { MutableInteractionSource() }
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .pressScale(cameraInteraction, 0.9f)
+                        .clip(CircleShape)
+                        .background(if (isCameraActive) VoicePalette.BluePrimary.copy(alpha = 0.28f) else Color.Transparent)
+                        .clickable(interactionSource = cameraInteraction, indication = null, role = Role.Button) {
+                            haptics.tick()
+                            onToggleCamera()
+                        }
+                        .semantics { contentDescription = if (isCameraActive) "Turn off Live Camera" else "Open Live Camera" },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = AppleSymbols.Camera,
+                        contentDescription = null,
+                        tint = if (isCameraActive) VoicePalette.CyanAccent else Color(0xFFB6C0D0),
+                        modifier = Modifier.size(19.dp)
+                    )
                 }
 
                 if (isTypingMode && draftText.isNotBlank()) {
@@ -619,24 +642,29 @@ fun VoiceOverlay(
                     }
                 }
 
+                // Voice waveform control (live voice listening / stop speaking — decoupled from Camera)
                 val liveInteraction = remember { MutableInteractionSource() }
+                val voiceBarsActive = state == VoiceAssistantState.LISTENING || state == VoiceAssistantState.SPEAKING
                 Box(
                     modifier = Modifier
-                        .size(42.dp)
+                        .size(40.dp)
                         .pressScale(liveInteraction, 0.9f)
                         .clip(CircleShape)
-                        .background(if (isCameraActive) VoicePalette.BluePrimary.copy(alpha = 0.25f) else Color.Transparent)
+                        .background(if (voiceBarsActive) VoicePalette.BluePrimary.copy(alpha = 0.22f) else Color.Transparent)
                         .clickable(interactionSource = liveInteraction, indication = null, role = Role.Button) {
                             haptics.tick()
-                            onToggleCamera()
+                            isTypingMode = false
+                            if (state == VoiceAssistantState.SPEAKING) onStopSpeech() else onMicClick()
                         }
-                        .semantics { contentDescription = if (isCameraActive) "Turn off Live Camera" else "Live Camera Vision" },
+                        .semantics {
+                            contentDescription = if (state == VoiceAssistantState.SPEAKING) "Stop voice reply" else "Live voice input"
+                        },
                     contentAlignment = Alignment.Center
                 ) {
                     GeminiLiveBarsGlyph(
                         state = state,
                         level = rmsLevel,
-                        activeTint = if (isCameraActive) VoicePalette.CyanAccent else Color(0xFFE2E8F0),
+                        activeTint = if (voiceBarsActive) VoicePalette.CyanAccent else Color(0xFFE2E8F0),
                         modifier = Modifier.size(22.dp)
                     )
                 }

@@ -66,8 +66,11 @@ export function createApp({ db, verifyToken, logger, maxBackupBytes = 52428800, 
   const users = db.collection('users');
 
   v1.post('/me', json, async (req, res) => {
-    const body = req.body;
-    if (!body || typeof body !== 'object' || Array.isArray(body)) throw new HttpError(400, 'bad_request', 'Body must be a JSON object');
+    const rawBody = req.body;
+    if (rawBody !== undefined && (rawBody === null || typeof rawBody !== 'object' || Array.isArray(rawBody))) {
+      throw new HttpError(400, 'bad_request', 'Body must be a JSON object');
+    }
+    const body = rawBody ?? {};
     if (body.displayName !== undefined && (typeof body.displayName !== 'string' || body.displayName.length > 100)) {
       throw new HttpError(400, 'bad_request', 'displayName must be a string of at most 100 characters');
     }

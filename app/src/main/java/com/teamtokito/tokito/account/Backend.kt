@@ -44,16 +44,32 @@ object Backend {
     private const val CONNECT_MS = 20_000
     private const val READ_MS = 75_000
 
+    @Volatile
+    var tokenProvider: (suspend () -> String?)? = null
+
     val isConfigured: Boolean get() = BuildConfig.BACKEND_URL.isNotBlank()
 
     private fun url(path: String) = URL(BuildConfig.BACKEND_URL.trimEnd('/') + path)
 
     private suspend fun open(path: String, method: String): HttpURLConnection {
         if (!isConfigured) throw BackendException("Backup server isn't set up in this build.")
+        val token = runCatching { tokenProvider?.invoke() }.getOrNull()?.trim().orEmpty()
         return (url(path).openConnection() as HttpURLConnection).apply {
             requestMethod = method
             connectTimeout = CONNECT_MS
             readTimeout = READ_MS
+            if (token.isNotEmpty()) {
+                setRequestProperty("Authorization", "Bearer $token")
+            }
+        }
+    }
+
+    private suspend fun <T> withConnection(path: String, method: String, block: suspend (HttpURLConnection) -> T): T = call {
+        val conn = open(path, method)
+        try {
+            block(conn)
+        } finally {
+            conn.disconnect()
         }
     }
 
@@ -89,16 +105,15 @@ object Backend {
     /** Starts a sleeping free-tier instance. Errors are ignored. */
     suspend fun wake() {
         if (!isConfigured) return
-        runCatching { call { open("/health", "GET").run { responseCode; disconnect() } } }
+        runCatching { withConnection("/health", "GET") { it.responseCode } }
     }
 
-    suspend fun backupMeta(): BackupMeta? = call {
-        val conn = open("/v1/backup/meta", "GET")
+    suspend fun backupMeta(): BackupMeta? = withConnection("/v1/backup/meta", "GET") { conn ->
         when (conn.responseCode) {
             200 -> BackupMeta.fromJson(JSONObject(conn.inputStream.bufferedReader().use { it.readText() }))
             404 -> null
             else -> fail(conn)
-        }.also { conn.disconnect() }
+        }
     }
 
     suspend fun uploadBackup(
@@ -108,8 +123,8 @@ object Backend {
         saltBase64: String,
         device: String,
         onProgress: (Float) -> Unit
-    ): BackupMeta = call {
-        val conn = open("/v1/backup", "PUT")
+    ): BackupMeta = withConnection("/v1/backup", "PUT") { conn ->
+        if (!file.exists() || file.length() <= 0L) throw BackendException("Backup file is missing or empty.")
         conn.doOutput = true
         conn.setFixedLengthStreamingMode(file.length())
         conn.setRequestProperty("Content-Type", "application/octet-stream")
@@ -129,16 +144,15 @@ object Backend {
                     if (n < 0) break
                     out.write(buf, 0, n)
                     sent += n
-                    onProgress(sent.toFloat() / total)
+                    onProgress((sent.toFloat() / total).coerceIn(0f, 1f))
                 }
             }
         }
         if (conn.responseCode !in 200..299) fail(conn)
-        BackupMeta.fromJson(JSONObject(conn.inputStream.bufferedReader().use { it.readText() })).also { conn.disconnect() }
+        BackupMeta.fromJson(JSONObject(conn.inputStream.bufferedReader().use { it.readText() }))
     }
 
-    suspend fun downloadBackup(target: File, onProgress: (Float) -> Unit) = call {
-        val conn = open("/v1/backup", "GET")
+    suspend fun downloadBackup(target: File, onProgress: (Float) -> Unit) = withConnection("/v1/backup", "GET") { conn ->
         if (conn.responseCode != 200) fail(conn)
         val total = conn.contentLengthLong
         conn.inputStream.use { input ->
@@ -150,16 +164,13 @@ object Backend {
                     if (n < 0) break
                     out.write(buf, 0, n)
                     got += n
-                    if (total > 0) onProgress((got.toFloat() / total).coerceAtMost(1f))
+                    if (total > 0) onProgress((got.toFloat() / total).coerceIn(0f, 1f))
                 }
             }
         }
-        conn.disconnect()
     }
 
-    suspend fun deleteBackup() = call {
-        val conn = open("/v1/backup", "DELETE")
+    suspend fun deleteBackup() = withConnection("/v1/backup", "DELETE") { conn ->
         if (conn.responseCode !in 200..299 && conn.responseCode != 404) fail(conn)
-        conn.disconnect()
     }
 }

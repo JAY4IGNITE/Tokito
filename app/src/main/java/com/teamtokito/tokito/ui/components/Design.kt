@@ -700,11 +700,16 @@ fun TokitoTextField(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 48.dp)
+                        .heightIn(min = 52.dp)
                         .clip(shape)
                         .background(containerColor)
                         .border(0.5.dp, colors.cardBorder, shape)
-                        .padding(horizontal = Space.m, vertical = Space.m),
+                        .padding(
+                            start = Space.m,
+                            end = if (trailing != null) Space.s else Space.m,
+                            top = if (trailing != null) Space.s else 14.dp,
+                            bottom = if (trailing != null) Space.s else 14.dp
+                        ),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     if (leadingIcon != null) {

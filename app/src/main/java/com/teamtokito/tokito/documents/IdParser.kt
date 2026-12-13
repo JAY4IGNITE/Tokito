@@ -65,7 +65,8 @@ object IdParser {
             "unique identification|authority|uidai|aadhaar|aadhar|virtual|vid|enrol|download|issue|print|date|" +
             "birth|male|female|transgender|address|father|mother|husband|wife|name|card|certificate|ration|" +
             "family|help|www|govt|valid|thru|bank|branch|ifsc|micr|debit|credit|visa|mastercard|rupay|" +
-            "platinum|classic|cardholder|s/o|d/o|w/o|c/o|\\bpin\\b"
+            "platinum|classic|cardholder|s/o|d/o|w/o|c/o|\\bpin\\b|schedule|hackathon|agenda|meeting|" +
+            "invoice|receipt|bill|ticket|menu|order|summary|notes|report|starts|day"
     )
 
     fun parse(text: String): ExtractedFields {
@@ -78,23 +79,35 @@ object IdParser {
             DocumentKind.BIRTH -> parseBirth(text, lines)
             DocumentKind.BANK_PASSBOOK -> parseBankPassbook(text, lines)
             DocumentKind.ATM_CARD -> parseAtmCard(text, lines)
-            DocumentKind.OTHER -> ExtractedFields(
-                kind = DocumentKind.OTHER,
-                name = titleCase(
-                    valueAfterLabel(lines, Regex("(?i)^name\\b"))
-                        ?: lines.firstOrNull { isName(it) }.orEmpty()
-                ),
-                dateOfBirth = findDate(lines, text),
-                gender = findGender(text),
-                fatherName = titleCase(RELATION.find(text)?.groupValues?.get(1)?.trim().orEmpty()),
-                address = findAddress(text),
-                aadhaarNumber = findAadhaar(text),
-                panNumber = PAN.find(text)?.value.orEmpty(),
-                rationCardNumber = RATION_NO.find(text)?.groupValues?.get(1)?.uppercase().orEmpty(),
-                accountNumber = ACCOUNT_NUMBER.find(text)?.groupValues?.get(1).orEmpty(),
-                ifscCode = IFSC.find(text)?.value.orEmpty(),
-                cardNumber = CARD_NUMBER.find(text)?.value.orEmpty()
-            )
+            DocumentKind.OTHER -> {
+                val labeledName = valueAfterLabel(lines, Regex("(?i)^name\\b"))
+                val dob = findDate(lines, text)
+                val gender = findGender(text)
+                val father = RELATION.find(text)?.groupValues?.get(1)?.trim().orEmpty()
+                val address = findAddress(text)
+                val aadhaar = findAadhaar(text)
+                val pan = PAN.find(text)?.value.orEmpty()
+                val ration = RATION_NO.find(text)?.groupValues?.get(1)?.uppercase().orEmpty()
+                val account = ACCOUNT_NUMBER.find(text)?.groupValues?.get(1).orEmpty()
+                val ifsc = IFSC.find(text)?.value.orEmpty()
+                val card = CARD_NUMBER.find(text)?.value.orEmpty()
+                val hasIdentitySignal = listOf(dob, gender, father, address, aadhaar, pan, ration, account, ifsc, card).any { it.isNotBlank() }
+                val inferredName = labeledName ?: if (hasIdentitySignal) lines.firstOrNull { isName(it) }.orEmpty() else ""
+                ExtractedFields(
+                    kind = DocumentKind.OTHER,
+                    name = titleCase(inferredName),
+                    dateOfBirth = dob,
+                    gender = gender,
+                    fatherName = titleCase(father),
+                    address = address,
+                    aadhaarNumber = aadhaar,
+                    panNumber = pan,
+                    rationCardNumber = ration,
+                    accountNumber = account,
+                    ifscCode = ifsc,
+                    cardNumber = card
+                )
+            }
         }
     }
 
