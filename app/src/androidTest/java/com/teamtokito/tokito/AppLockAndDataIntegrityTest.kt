@@ -221,4 +221,45 @@ class AppLockAndDataIntegrityTest {
             dl.delete()
         }
     }
+
+    @Test
+    fun emailVaultTokensAndRoomV9RoundTripAndCleanUp() = kotlinx.coroutines.runBlocking {
+        val accountId = "test-acc-${System.nanoTime()}"
+        val tokens = com.teamtokito.tokito.email.EmailTokens("access-xyz", "refresh-abc", 1800000000L)
+        val dao = AppDatabase.getDatabase(context).emailDao()
+        try {
+            com.teamtokito.tokito.email.EmailTokenStore.saveTokens(context, accountId, tokens)
+            val loaded = com.teamtokito.tokito.email.EmailTokenStore.loadTokens(context, accountId)
+            assertEquals(tokens, loaded)
+
+            val account = com.teamtokito.tokito.db.entities.EmailAccountEntity(
+                id = accountId,
+                provider = "GMAIL",
+                emailAddress = "pixeltest@gmail.com",
+                displayName = "Pixel Test"
+            )
+            dao.upsertAccount(account)
+            dao.upsertEmails(
+                listOf(
+                    com.teamtokito.tokito.db.entities.CachedEmailEntity(
+                        id = "$accountId:msg1",
+                        accountId = accountId,
+                        provider = "GMAIL",
+                        remoteId = "msg1",
+                        subject = "On-Device Verification",
+                        snippet = "Encrypted locally",
+                        isUnread = true
+                    )
+                )
+            )
+            assertEquals("pixeltest@gmail.com", dao.getAccountById(accountId)?.emailAddress)
+            assertEquals(1, dao.getRecentEmailsForAccountSync(accountId).size)
+        } finally {
+            com.teamtokito.tokito.email.EmailTokenStore.deleteTokens(context, accountId)
+            dao.deleteAllEmailsForAccount(accountId)
+            dao.deleteAccountById(accountId)
+            assertNull(com.teamtokito.tokito.email.EmailTokenStore.loadTokens(context, accountId))
+            assertNull(dao.getAccountById(accountId))
+        }
+    }
 }

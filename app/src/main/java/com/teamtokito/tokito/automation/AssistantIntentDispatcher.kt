@@ -175,6 +175,23 @@ class AssistantIntentDispatcher(
             }
         }
 
+        if (lower.startsWith("open scanguard") || lower.startsWith("scan qr") || lower == "scanguard") {
+            com.teamtokito.tokito.security.ScanGuardActivity.open(context)
+            return@withContext reply(
+                message = "Opening ScanGuard QR, link, and UPI scanner.",
+                spoken = "Opening ScanGuard scanner.",
+                type = ActionCategory.APP_LAUNCH,
+                label = "ScanGuard",
+                modelBadge = "ScanGuard · On-Device"
+            )
+        }
+
+        // Local Hermes-style Email Agent (Gmail & Outlook via on-device API tokens — zero cloud AI).
+        com.teamtokito.tokito.email.EmailAgentController.handleQuery(context, cleaned, actionExecutor)?.let { emailResp ->
+            if (shouldSpeak) ttsEngine.speak(emailResp.spokenText)
+            return@withContext emailResp
+        }
+
         // 7. App Launching Intent: "open whatsapp", "launch youtube", "open camera", "open ..."
         if (lower.startsWith("open ") || lower.startsWith("launch ") || lower.startsWith("start ") || lower.startsWith("go to ")) {
             val appResult = appLauncher.launch(lower)

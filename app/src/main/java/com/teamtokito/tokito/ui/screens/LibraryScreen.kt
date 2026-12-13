@@ -54,6 +54,8 @@ fun LibraryScreen(
     onOpenFound: () -> Unit,
     onOpenKnows: () -> Unit,
     onOpenVault: () -> Unit = {},
+    onOpenEmail: () -> Unit = {},
+    onOpenScanGuard: () -> Unit = {},
     loading: Boolean = false
 ) {
     val colors = Tokito.colors
@@ -140,6 +142,25 @@ fun LibraryScreen(
                             icon = AppleSymbols.PersonCard,
                             tint = colors.textHigh,
                             onClick = onOpenVault,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(Space.s)
+                    ) {
+                        ShortcutPillTile(
+                            title = "Emails",
+                            icon = AppleSymbols.Envelope,
+                            tint = colors.textHigh,
+                            onClick = onOpenEmail,
+                            modifier = Modifier.weight(1f)
+                        )
+                        ShortcutPillTile(
+                            title = "ScanGuard",
+                            icon = AppleSymbols.QrCode,
+                            tint = colors.accent,
+                            onClick = onOpenScanGuard,
                             modifier = Modifier.weight(1f)
                         )
                     }

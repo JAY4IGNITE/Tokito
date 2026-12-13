@@ -136,6 +136,7 @@ object Routes {
     const val APPEARANCE = "settings/appearance"
     const val PROFILE = "settings/profile"
     const val MODELS = "settings/models"
+    const val EMAIL = "library/email"
 
     const val BACKUP = "settings/backup"
     const val DOCUMENT = "settings/profile/doc/{id}"
@@ -576,6 +577,8 @@ class MainActivity : FragmentActivity() {
                                         onOpenFound = { navController.navigate(Routes.FOUND) { launchSingleTop = true } },
                                         onOpenKnows = { navController.navigate(Routes.KNOWS) { launchSingleTop = true } },
                                         onOpenVault = { navController.navigate(Routes.PROFILE) { launchSingleTop = true } },
+                                        onOpenEmail = { navController.navigate(Routes.EMAIL) { launchSingleTop = true } },
+                                        onOpenScanGuard = { com.teamtokito.tokito.security.ScanGuardActivity.open(context) },
                                         loading = notificationsOrNull == null || memoriesOrNull == null
                                     )
                                 }
@@ -622,6 +625,7 @@ class MainActivity : FragmentActivity() {
                                         onOpenBackup = { navController.navigate(Routes.BACKUP) { launchSingleTop = true } },
                                         onOpenAppearance = { navController.navigate(Routes.APPEARANCE) { launchSingleTop = true } },
                                         onOpenModels = { navController.navigate(Routes.MODELS) { launchSingleTop = true } },
+                                        onOpenEmail = { navController.navigate(Routes.EMAIL) { launchSingleTop = true } },
 
                                         onBack = { navController.safePopFrom(entry) }
                                     )
@@ -648,6 +652,9 @@ class MainActivity : FragmentActivity() {
                                 }
                                 composable(Routes.MODELS) { entry ->
                                     ModelManagerScreen(onBack = { navController.safePopFrom(entry) })
+                                }
+                                composable(Routes.EMAIL) { entry ->
+                                    com.teamtokito.tokito.ui.screens.EmailHubScreen(onBack = { navController.safePopFrom(entry) })
                                 }
 
                             }

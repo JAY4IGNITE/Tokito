@@ -108,7 +108,7 @@ fun SettingsScreen(
     onOpenBackup: () -> Unit,
     onOpenAppearance: () -> Unit = {},
     onOpenModels: () -> Unit,
-
+    onOpenEmail: () -> Unit = {},
     onBack: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
@@ -248,7 +248,7 @@ fun SettingsScreen(
         val showSecurity = matches("security", "app lock", "lock", "fingerprint", "biometric", "timer")
         val showAccess = matches("access", "notifications", "microphone", "calendar", "permissions")
         val showLinks = matches("links", "linkguard", "scanguard", "qr", "upi", "payment", "browser", "safe browsing", "google")
-        val showModels = matches("on this phone", "language model", "llm", "listening", "voice", "tts", "stt", activeModelName)
+        val showModels = matches("on this phone", "language model", "llm", "listening", "voice", "tts", "stt", activeModelName, "email", "gmail", "outlook", "mail")
         val showStored = matches("stored", "clear", "commitments", "tasks", "found", "knows", "did", "conversation")
         val showErase = matches("erase", "delete", "reset", "wipe")
         val showAbout = matches("about", "tokito", "version", "sentinel")
@@ -418,6 +418,16 @@ fun SettingsScreen(
                         value = activeModelName,
                         chevron = true,
                         onClick = onOpenModels
+                    )
+                }
+                row("emails-hub", Inset.iconInset) {
+                    InsetRow(
+                        title = "Connected emails (Gmail & Outlook)",
+                        subtitle = "Read, draft, send, and delete locally with Vault tokens",
+                        icon = AppleSymbols.Envelope,
+                        iconTint = colors.accent,
+                        chevron = true,
+                        onClick = onOpenEmail
                     )
                 }
                 row("stt", Inset.iconInset) {
