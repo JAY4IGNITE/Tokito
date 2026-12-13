@@ -56,7 +56,14 @@ android {
         fun local(key: String, default: String = "") =
             "\"${localProperties.getProperty(key, default)}\""
         buildConfigField("String", "BACKEND_URL", local("BACKEND_URL"))
-        for (key in listOf("FIREBASE_APP_ID", "FIREBASE_PROJECT_ID", "FIREBASE_API_KEY", "GOOGLE_WEB_CLIENT_ID")) {
+        for (key in listOf(
+            "FIREBASE_APP_ID",
+            "FIREBASE_PROJECT_ID",
+            "FIREBASE_API_KEY",
+            "GOOGLE_WEB_CLIENT_ID",
+            "GOOGLE_OAUTH_CLIENT_ID",
+            "MICROSOFT_OAUTH_CLIENT_ID"
+        )) {
             buildConfigField("String", key, local(key))
         }
         buildConfigField("String", "HF_TOKEN", local("HF_TOKEN"))
