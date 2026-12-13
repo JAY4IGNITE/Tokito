@@ -110,8 +110,6 @@ import com.teamtokito.tokito.services.TtsEngine
 import com.teamtokito.tokito.ui.components.AppMenuButton
 import com.teamtokito.tokito.ui.components.AppleSymbols
 import com.teamtokito.tokito.ui.components.BarIconButton
-import com.teamtokito.tokito.ui.components.ChipButton
-import com.teamtokito.tokito.ui.components.IconWell
 import com.teamtokito.tokito.ui.components.LargeTitleScaffold
 import com.teamtokito.tokito.ui.components.LargeTitleSubtitle
 import com.teamtokito.tokito.ui.components.LocalBottomChrome
@@ -152,50 +150,6 @@ data class ChatMessage(
     val contextMaxTokens: Int = 0,
     val attachmentLabel: String? = null,
     val isStreaming: Boolean = false
-)
-
-private data class Suggestion(val label: String, val query: String)
-
-private fun suggestionsFor(
-    context: Context,
-    events: List<CapturedEvent>,
-    notifications: List<NotificationEntity>,
-    memories: List<Memory>,
-    hasConversation: Boolean
-): List<Suggestion> {
-    if (hasConversation) {
-        return listOf(
-            Suggestion("Summarize", "summarize our conversation so far"),
-            Suggestion("Action items", "what's pending"),
-            Suggestion("My notes", "what do you remember about me")
-        )
-    }
-    val out = mutableListOf<Suggestion>()
-    if (events.isNotEmpty()) out += Suggestion("What's pending?", "what's pending")
-    memories.firstOrNull()?.let { m ->
-        val subject = m.key.trim().removePrefix("my ").removePrefix("My ").lowercase()
-        if (subject.isNotBlank()) out += Suggestion("What's my $subject?", "what is my $subject")
-    }
-    notifications.firstOrNull()?.let { n ->
-        val app = appLabel(context, n.packageName)
-        out += Suggestion("Open $app", "open $app")
-    }
-    val fallbacks = listOf(
-        Suggestion("Remind me in 10m", "remind me to check my tasks in 10 minutes"),
-        Suggestion("What can you do?", "what can you do"),
-        Suggestion("Time now", "what time is it")
-    )
-    for (f in fallbacks) if (out.size < 3) out += f
-    return out.take(3)
-}
-
-private data class Capability(val label: String, val detail: String, val icon: ImageVector, val query: String)
-
-private val Capabilities = listOf(
-    Capability("Pending tasks", "\"What's pending?\"", AppleSymbols.CheckCircle, "what's pending"),
-    Capability("Save a memory", "\"Remember my goal...\"", AppleSymbols.Bookmark, "what do you remember about me"),
-    Capability("Set a reminder", "\"Remind me in 30m\"", AppleSymbols.Alarm, "remind me to call mom in 30 minutes"),
-    Capability("Open an app", "\"Open WhatsApp\"", AppleSymbols.OpenExternal, "open whatsapp")
 )
 
 private fun ModelItem.displayLabel(): String =
@@ -618,11 +572,6 @@ fun AskScreen(
         )
     }
 
-    val idle = displayMessages.none { it.isUser }
-    val suggestions = remember(events.isEmpty(), notifications.firstOrNull()?.packageName, memories.firstOrNull()?.key, !idle) {
-        suggestionsFor(context, events, notifications, memories, hasConversation = !idle)
-    }
-
     LargeTitleScaffold(
         title = "Ask",
         subtitle = { LargeTitleSubtitle("Multi-turn AI · Context-managed · On-device") },
@@ -638,20 +587,6 @@ fun AskScreen(
         },
         bottomBar = {
             Column(modifier = Modifier.fillMaxWidth()) {
-                if (displayMessages.isNotEmpty() && !WindowInsets.isImeVisible && !thinking) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
-                            .padding(horizontal = Space.gutter)
-                            .padding(bottom = Space.xs),
-                        horizontalArrangement = Arrangement.spacedBy(Space.xs)
-                    ) {
-                        suggestions.forEach { s ->
-                            ChipButton(label = s.label, onClick = { send(s.query) })
-                        }
-                    }
-                }
                 Composer(
                     value = input,
                     onValueChange = { input = it },
@@ -727,55 +662,6 @@ fun AskScreen(
                     startNewThread()
                 }
             )
-        }
-
-        if (idle) {
-            item(key = "suggestions") {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = Space.gutter)
-                        .padding(top = Space.s),
-                    verticalArrangement = Arrangement.spacedBy(Space.xs)
-                ) {
-                    Text("Suggested", style = MaterialTheme.typography.labelMedium, color = colors.textMid)
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(Space.s),
-                        verticalArrangement = Arrangement.spacedBy(Space.xs)
-                    ) {
-                        suggestions.forEach { s -> ChipButton(label = s.label, onClick = { send(s.query) }) }
-                    }
-                }
-            }
-
-            item(key = "capability-grid") {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = Space.gutter)
-                        .padding(top = Space.l),
-                    verticalArrangement = Arrangement.spacedBy(Space.s)
-                ) {
-                    Text("Quick actions", style = MaterialTheme.typography.labelMedium, color = colors.textMid)
-                    Capabilities.chunked(2).forEach { pair ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(Space.s)
-                        ) {
-                            pair.forEach { cap ->
-                                CapabilityTile(
-                                    capability = cap,
-                                    onClick = {
-                                        haptics.tick()
-                                        send(cap.query)
-                                    },
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-                        }
-                    }
-                }
-            }
         }
 
         itemsIndexed(
@@ -1297,51 +1183,6 @@ private fun ComposerBannerChip(
                 contentDescription = "Remove",
                 tint = colors.textLow,
                 modifier = Modifier.size(15.dp).clickable(onClick = onClear)
-            )
-        }
-    }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun CapabilityTile(
-    capability: Capability,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val colors = Tokito.colors
-    val interaction = remember { MutableInteractionSource() }
-    val shape = RoundedCornerShape(20.dp)
-    val specularStroke = Brush.verticalGradient(
-        0f to colors.specular.copy(alpha = if (colors.isDark) 0.28f else 0.72f),
-        0.55f to colors.cardBorder,
-        1f to colors.cardBorder.copy(alpha = 0.25f)
-    )
-    Column(
-        modifier = modifier
-            .pressScale(interaction, 0.96f)
-            .clip(shape)
-            .background(colors.cardTranslucent)
-            .border(0.75.dp, specularStroke, shape)
-            .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        IconWell(icon = capability.icon, tint = colors.accent, size = 32.dp)
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                text = capability.label,
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                color = colors.textHigh,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = capability.detail,
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.textMid,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
             )
         }
     }
