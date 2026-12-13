@@ -81,6 +81,7 @@ fun TokitoTabBar(
     onSelect: (Tab) -> Unit,
     onMic: () -> Unit,
     modifier: Modifier = Modifier,
+    onScan: (() -> Unit)? = null,
     onMicLongPress: (() -> Unit)? = null
 ) {
     val colors = Tokito.colors
@@ -102,6 +103,7 @@ fun TokitoTabBar(
             selected = selected,
             onSelect = onSelect,
             onMic = onMic,
+            onScan = onScan,
             modifier = modifier
         )
         return
@@ -164,6 +166,7 @@ fun TokitoTabBar(
             contentKey = listOf(
                 selected.route,
                 showLabels,
+                onScan != null,
                 useLiquidGlass,
                 colors.isDark,
                 colors.accent,
@@ -201,6 +204,34 @@ fun TokitoTabBar(
                             haptics.tick()
                             onSelect(tab)
                         }
+                    }
+                )
+            }
+
+            if (onScan != null) {
+                tab(
+                    key = "scan_guard",
+                    title = {
+                        if (showLabels) Text(
+                            text = "Scan",
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp, lineHeight = 12.sp),
+                            fontWeight = FontWeight.Medium,
+                            color = unselectedColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
+                    icon = {
+                        Icon(
+                            imageVector = AppleSymbols.QrCode,
+                            contentDescription = if (showLabels) null else "Scan QR",
+                            tint = colors.accent,
+                            modifier = Modifier.size(21.dp)
+                        )
+                    },
+                    onClick = {
+                        haptics.press()
+                        onScan()
                     }
                 )
             }
@@ -243,6 +274,7 @@ private fun DockedGlassTabBar(
     selected: Tab,
     onSelect: (Tab) -> Unit,
     onMic: () -> Unit,
+    onScan: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val colors = Tokito.colors
@@ -277,6 +309,15 @@ private fun DockedGlassTabBar(
                                 haptics.tick()
                                 onSelect(tab)
                             }
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                if (onScan != null) {
+                    DockedScanTabItem(
+                        onClick = {
+                            haptics.press()
+                            onScan()
                         },
                         modifier = Modifier.weight(1f)
                     )
@@ -388,6 +429,49 @@ private fun DockedVoiceTabItem(
         Spacer(Modifier.height(2.dp))
         if (androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.3f) Text(
             text = "Voice",
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, lineHeight = 12.sp),
+            color = tint,
+            fontWeight = FontWeight.Medium
+        )
+    }
+}
+
+@Composable
+private fun DockedScanTabItem(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = Tokito.colors
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val tint by animateColorAsState(if (pressed) colors.accent else colors.textMid, Motion.snappy(), label = "scanTint")
+
+    Column(
+        modifier = modifier
+            .fillMaxHeight()
+            .pressScale(interaction, pressed = 0.94f)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick
+            )
+            .semantics {
+                role = Role.Button
+                contentDescription = "ScanGuard QR Scanner"
+            },
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Icon(
+            imageVector = AppleSymbols.QrCode,
+            contentDescription = null,
+            tint = colors.accent,
+            modifier = Modifier.size(21.dp)
+        )
+        Spacer(Modifier.height(2.dp))
+        if (androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.3f) Text(
+            text = "Scan",
             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, lineHeight = 12.sp),
             color = tint,
             fontWeight = FontWeight.Medium

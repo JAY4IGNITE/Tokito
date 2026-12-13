@@ -678,6 +678,9 @@ class MainActivity : FragmentActivity() {
                                             label = { androidx.compose.material3.Text(tab.label) }
                                         )
                                     }
+                                    androidx.compose.material3.TextButton(onClick = { com.teamtokito.tokito.security.ScanGuardActivity.open(context) }) {
+                                        androidx.compose.material3.Text("Scan")
+                                    }
                                     androidx.compose.material3.TextButton(onClick = { startVoiceInput() }) {
                                         androidx.compose.material3.Text("Voice")
                                     }
@@ -692,6 +695,7 @@ class MainActivity : FragmentActivity() {
                                     navController.selectTab(tab, route)
                                 },
                                 onMic = { startVoiceInput() },
+                                onScan = { com.teamtokito.tokito.security.ScanGuardActivity.open(context) },
                                 onMicLongPress = {
                                     toggleCamera()
                                     startVoiceInput()
