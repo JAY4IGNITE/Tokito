@@ -113,9 +113,7 @@ fun BackupScreen(onBack: (() -> Unit)? = null) {
     ) {
         insetSection(
             key = "last",
-            header = "Last backup",
-            footer = "Back up your conversation, what Tokito knows, your personal details and documents. " +
-                "Everything is encrypted on this phone before it is uploaded."
+            header = "Last backup"
         ) {
             row("when", Inset.iconInset) {
                 InsetRow(
@@ -174,9 +172,7 @@ fun BackupScreen(onBack: (() -> Unit)? = null) {
 
         insetSection(
             key = "encryption",
-            header = "Encryption",
-            footer = "Your backup is locked with this password before it leaves your phone. Tokito and its servers never " +
-                "see the password or your data, so nobody can reset it for you. If you forget it, the backup can't be restored."
+            header = "Encryption"
         ) {
             row("password", Inset.iconInset) {
                 InsetRow(
@@ -217,7 +213,7 @@ fun BackupScreen(onBack: (() -> Unit)? = null) {
             }
         }
 
-        insetSection(key = "restore", header = "Restore", footer = "Replaces what's on this phone with your backup. Tokito restarts afterwards.") {
+        insetSection(key = "restore", header = "Restore") {
             row("restore", Inset.iconInset) {
                 InsetRow(
                     title = "Restore from backup",
