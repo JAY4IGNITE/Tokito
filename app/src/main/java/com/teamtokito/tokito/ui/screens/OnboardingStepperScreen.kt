@@ -28,7 +28,6 @@ import androidx.compose.ui.unit.dp
 import com.teamtokito.tokito.db.AppDatabase
 import com.teamtokito.tokito.db.entities.UserProfile
 import com.teamtokito.tokito.ui.components.AppleSymbols
-import com.teamtokito.tokito.ui.components.FaceExpression
 import com.teamtokito.tokito.ui.components.LargeTitleScaffold
 import com.teamtokito.tokito.ui.components.LargeTitleSubtitle
 import com.teamtokito.tokito.ui.components.LinkButton
@@ -37,7 +36,7 @@ import com.teamtokito.tokito.ui.components.SquishSwitch
 import com.teamtokito.tokito.ui.components.Stepper
 import com.teamtokito.tokito.ui.components.StepperIndicator
 import com.teamtokito.tokito.ui.components.StepperStep
-import com.teamtokito.tokito.ui.components.TokitoFace
+import com.teamtokito.tokito.ui.components.TokitoLogo
 import com.teamtokito.tokito.ui.components.TokitoTextField
 import com.teamtokito.tokito.ui.theme.Tokito
 import kotlinx.coroutines.launch
@@ -68,8 +67,7 @@ fun OnboardingStepperScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(Space.m)
             ) {
-                TokitoFace(
-                    expression = FaceExpression(eyeOpen = 1f, lookX = 0f, squint = 0.4f),
+                TokitoLogo(
                     colors = colors,
                     modifier = Modifier.size(72.dp)
                 )

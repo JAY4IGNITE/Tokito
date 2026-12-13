@@ -22,10 +22,10 @@ Tokito/
 │           ├── security/        LinkScanner, SafeBrowsingClient, PromptInjectionGuard, ThreatVectorClassifier, Vault, AppLock
 │           ├── services/        NotificationCaptureService, ExtractionEngine, ImportanceScorer, SpeechToTextManager, TtsEngine, Accessibility, Autofill
 │           ├── ui/              Compose screens, Liquid Glass components, floating tab bar, voice overlay, theme
-│           │   ├── components/  Design tokens, LargeTitleScaffold, InsetList, AppMenu, Glass, VoiceOverlay, VoiceWaveVisuals, backdrop/, floatingtabbar/
+│           │   ├── components/  Design tokens, TokitoLogo, LargeTitleScaffold, InsetList, AppMenu, Glass, VoiceOverlay, VoiceWaveVisuals, backdrop/, floatingtabbar/
 │           │   ├── screens/     TodayScreen, AskScreen, LibraryScreen, HistoryScreen, SettingsScreen, AppearanceScreen, ModelManagerScreen, ModelSetupScreen, PermissionsOnboardingScreen, BackupScreen, LockScreen, SplashScreen
 │           │   ├── settings/    ProfileScreen, DocumentViewerScreen
-│           │   └── theme/       TokitoColors (Deep Sapphire / Obsidian Dark), TokitoThemeConfig, Type, Theme
+│           │   └── theme/       TokitoColors (Terracotta Teal / Warm Cream / Obsidian), TokitoThemeConfig, Type, Theme
 │           └── vision/          VisualContextExtractor for camera OCR queries
 ├── backend/                     Node.js / Express 5 encrypted backup server (MongoDB GridFS)
 ├── branding/                    Tokito SVG and PNG icon assets
@@ -53,10 +53,10 @@ Tokito/
 - **Liquid Glass & Scaffolds**:
   - `LargeTitleScaffold` isolates per-screen `HazeState` and `LayerBackdrop` inside `LocalGlass` (`onDetach` guarded in `LayerBackdropModifier`), renders a cached dot-matrix `ArchitecturalBackdrop`, aligns top bar chrome on a `16.dp` horizontal gutter, and supports sticky docked footers (`PermissionsOnboardingScreen`, `ModelSetupScreen`) above system navigation bars.
   - `AppMenuButton` renders the user's `Avatar` initial (or `AppleSymbols.Person` profile glyph) in the top-right bar across `Today`, `Ask`, and `Library`, opening `Personal details`, `Backup`, `Appearance & Glass`, and `Settings`.
-  - `DarkTokitoColors` uses deep OLED obsidian surfaces (`#04060A` / `#090D15`) paired with Deep Sapphire cobalt (`#1E56D9` / `#4B89EB`) and optional presets (`Ruby Crimson`, `Emerald Pine`, `Monochrome`, `Amber Gold`, `System Dynamic`).
+  - `DarkTokitoColors` uses deep obsidian surfaces (`#0B1217` / `#101B21` / `#15252C`) paired with burnt terracotta (`#D96B2B` / `#E57F42`) and deep teal (`#0F2E35`), alongside `LightTokitoColors` on warm cream (`#F7EFE6`) and optional Pure Black (OLED) mode.
 - **Voice Assistant Overlay & Single-Tap STT**:
-  - `VoiceOverlay` pairs a dark floating Gemini-style dock pill (`[ +  Ask Tokito  (🎙)  |||| ]`) and Live Camera preview with `VoiceWaveVisuals.kt`.
-  - `GeminiWavyEdgeCanvas` precomputes rounded `42.dp` U-perimeter geometry (`PerimeterGeometry`) and caches rotating `SweepGradient` + `RadialGradient` shaders with `BlendMode.DstIn` top alpha feathering for zero-allocation 60/120fps motion. Waves animate as a calm, autonomous ambient sapphire-indigo-violet aura decoupled from live speech or transcript text.
+  - `VoiceOverlay` pairs a dark floating dock pill (`[ +  Ask Tokito  (📷)  (🎙)  |||| ]`) and Live Camera preview with `VoiceWaveVisuals.kt`.
+  - `GeminiWavyEdgeCanvas` precomputes rounded `42.dp` U-perimeter geometry (`PerimeterGeometry`) and caches rotating `SweepGradient` + `RadialGradient` shaders with `BlendMode.DstIn` top alpha feathering for zero-allocation 60/120fps motion. Waves, expanding `MicOrbAuraRing` ripples, `ThinkingDotsGlyph`, and `GeminiLiveBarsGlyph` adapt cleanly across `LISTENING`, `THINKING`, `SPEAKING`, and `RESULT` states.
   - `SpeechToTextManager` uses a single explicit session per mic tap (`currentSessionId` guard, 6500 ms initial window, zero auto-restart chime loops) and `VoiceUiHolder` isolates 60 Hz RMS/transcript updates from `TokitoNavHost`.
 - **Startup Warmup & Memory Management**:
   - `TokitoApp.onCreate` asynchronously warms Room, `ModelCatalog`, `Model2VecEmbedder`, and `ExtractionEngine` off the main thread, and `onTrimMemory` unloads inference weights at `ComponentCallbacks2.TRIM_MEMORY_BACKGROUND`.

@@ -258,9 +258,10 @@ private fun ArchitecturalBackdrop(
     scrollOffsetPxProvider: () -> Float
 ) {
     val isDark = Tokito.colors.isDark
-    val baseTop = if (isDark) Color(0xFF080B12) else Color(0xFFF6F8FC)
-    val baseDeep = if (isDark) Color(0xFF04060A) else Color(0xFFE5EAF2)
-    val dotTint = if (isDark) Color.White else Color(0xFF0F172A)
+    val pureBlack = isDark && background == Color.Black
+    val baseTop = if (pureBlack) Color.Black else if (isDark) Color(0xFF0E181E) else Color(0xFFFCF7F1)
+    val baseDeep = if (pureBlack) Color.Black else if (isDark) Color(0xFF0B1217) else Color(0xFFEFE4D7)
+    val dotTint = if (isDark) Color(0xFFF7EFE6) else Color(0xFF0F2E35)
 
     Box(
         modifier = Modifier

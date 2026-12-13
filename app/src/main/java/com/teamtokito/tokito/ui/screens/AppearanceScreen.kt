@@ -4,9 +4,6 @@ import android.os.Build
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,12 +16,10 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BlurOn
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.Dock
 import androidx.compose.material.icons.rounded.FontDownload
@@ -64,9 +59,7 @@ import com.teamtokito.tokito.ui.components.SquishSwitch
 import com.teamtokito.tokito.ui.components.TranslucentCard
 import com.teamtokito.tokito.ui.components.insetSection
 import com.teamtokito.tokito.ui.components.isGlassSupported
-import com.teamtokito.tokito.ui.components.pressScale
 import com.teamtokito.tokito.ui.components.rememberHaptics
-import com.teamtokito.tokito.ui.theme.AccentPreset
 import com.teamtokito.tokito.ui.theme.FontPreset
 import com.teamtokito.tokito.ui.theme.LocalThemeConfig
 import com.teamtokito.tokito.ui.theme.LocalThemeController
@@ -89,7 +82,7 @@ fun AppearanceScreen(onBack: () -> Unit) {
 
     LargeTitleScaffold(
         title = "Appearance",
-        subtitle = { LargeTitleSubtitle("Liquid Glass, colors, and typography") },
+        subtitle = { LargeTitleSubtitle("Theme, Liquid Glass, and typography") },
         onBack = onBack,
         actions = {
             LinkButton(
@@ -142,68 +135,6 @@ fun AppearanceScreen(onBack: () -> Unit) {
                         )
                     }
                 )
-            }
-        }
-
-        // Accent Palette Presets
-        insetSection(
-            key = "accent",
-            header = "Accent Palette",
-            footer = "Ruby Crimson is the default palette. System Dynamic adapts to your wallpaper on Android 12+."
-        ) {
-            row("swatches") {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = Space.m, vertical = Space.m),
-                    horizontalArrangement = Arrangement.spacedBy(Space.m)
-                ) {
-                    AccentPreset.entries.forEach { preset ->
-                        if (preset == AccentPreset.DYNAMIC_SYSTEM && Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
-                            return@forEach
-                        }
-                        val selected = config.accentPreset == preset
-                        val interaction = remember { MutableInteractionSource() }
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier
-                                .pressScale(interaction, 0.94f)
-                                .clickable(interactionSource = interaction, indication = null) {
-                                    controller?.update { it.copy(accentPreset = preset) }
-                                    haptics.tick()
-                                }
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(44.dp)
-                                    .clip(CircleShape)
-                                    .background(preset.swatch)
-                                    .then(
-                                        if (selected) Modifier.border(2.5.dp, colors.textHigh, CircleShape)
-                                        else Modifier.border(0.5.dp, colors.cardBorder, CircleShape)
-                                    ),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                if (selected) {
-                                    Icon(
-                                        Icons.Rounded.Check,
-                                        contentDescription = "Selected",
-                                        tint = if (preset == AccentPreset.TOKITO_GOLD || preset == AccentPreset.EMERALD_PINE) Color.Black else Color.White,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                            }
-                            Spacer(Modifier.height(6.dp))
-                            Text(
-                                text = preset.label.split(" ").last(),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (selected) colors.textHigh else colors.textMid,
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
-                            )
-                        }
-                    }
-                }
             }
         }
 
@@ -472,7 +403,7 @@ private fun AppearancePreviewCard(modifier: Modifier = Modifier) {
             )
             val step = 16.dp.toPx()
             val dotR = 0.9.dp.toPx()
-            val dotColor = (if (colors.isDark) Color.White else Color(0xFF0F172A))
+            val dotColor = if (colors.isDark) Color(0xFFF7EFE6) else Color(0xFF0F2E35)
             var y = step * 0.5f
             while (y < size.height * 0.72f) {
                 val fade = (1f - y / (size.height * 0.72f)).coerceIn(0f, 1f)

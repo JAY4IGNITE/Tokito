@@ -1,6 +1,5 @@
 package com.teamtokito.tokito.ui.screens
 
-import android.content.Context
 import android.content.Intent
 import android.provider.Settings
 import android.widget.Toast
@@ -198,7 +197,7 @@ fun SettingsScreen(
                     row("appearance", separatorInset = Inset.iconInset) {
                         InsetRow(
                             title = "Appearance & Liquid Glass",
-                            subtitle = "${themeConfig.accentPreset.label} · ${if (themeConfig.glass.globalEnabled) "Glass On" else "Solid"}",
+                            subtitle = "${themeConfig.themeMode.label} · ${if (themeConfig.glass.globalEnabled) "Glass On" else "Solid"}",
                             icon = AppleSymbols.Appearance,
                             iconTint = colors.accent,
                             value = themeConfig.themeMode.label,

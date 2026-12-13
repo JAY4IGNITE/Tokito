@@ -53,10 +53,11 @@ class GlassAndThemeTest {
     }
 
     @Test
-    fun defaultThemeConfig_preservesDeepSapphireAndFloatingGlass() {
+    fun defaultThemeConfig_usesLogoBrandPaletteAndFloatingGlass() {
         val defaults = TokitoThemeConfig()
         assertEquals(ThemeMode.SYSTEM, defaults.themeMode)
-        assertEquals(AccentPreset.DEEP_SAPPHIRE, defaults.accentPreset)
+        assertEquals(AccentPreset.TOKITO_BRAND, defaults.accentPreset)
+        assertEquals(1, AccentPreset.entries.size)
         assertEquals(FontPreset.INTER, defaults.fontPreset)
         assertFalse(defaults.pureBlack)
         assertTrue(defaults.glass.globalEnabled)
