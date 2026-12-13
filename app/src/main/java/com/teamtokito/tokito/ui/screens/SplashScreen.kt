@@ -10,14 +10,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -56,8 +52,8 @@ private val ExitEase = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
  *
  *  1. The terracotta accent block glides in smoothly from the right along the isometric axis;
  *  2. the cream left bracket sweeps in from the left, arriving last to lock around the orange block
- *     and complete the Tokito mark with a subtle magnetic settle;
- *  3. the "Tokito" wordmark and terracotta-flanked tagline reveal cleanly;
+ *     and complete the centered Tokito mark with a subtle magnetic settle;
+ *  3. the "Tokito" wordmark reveals cleanly beneath the centered mark;
  *  4. a smooth depth zoom-dissolve hands off seamlessly into the application.
  */
 @Composable
@@ -74,7 +70,6 @@ fun TokitoSplash(full: Boolean, onReadyForContent: () -> Unit, onFinished: () ->
     val lockPulse = remember { Animatable(1f) }
 
     val letters = remember { Animatable(if (reduce) NAME.length + 1f else 0f) }
-    val tagline = remember { Animatable(if (reduce) 1f else 0f) }
     val exit = remember { Animatable(1f) }
     var skipped by remember { mutableStateOf(false) }
 
@@ -107,7 +102,7 @@ fun TokitoSplash(full: Boolean, onReadyForContent: () -> Unit, onFinished: () ->
         val leftDelay = if (full) 150L else 100L
         val leftDur = if (full) 480 else 360
 
-        // 1 & 2. Orange enters from right first; white/cream enters from left last to lock the mark.
+        // 1 & 2. Orange enters from right first; cream bracket enters from left last to lock the mark.
         coroutineScope {
             launch {
                 launch { rightAlpha.animateTo(1f, tween(durationMillis = rightDur / 2, easing = LinearEasing)) }
@@ -123,21 +118,13 @@ fun TokitoSplash(full: Boolean, onReadyForContent: () -> Unit, onFinished: () ->
                 lockPulse.animateTo(1.032f, spring(dampingRatio = 0.85f, stiffness = 900f))
                 lockPulse.animateTo(1f, Motion.snappy())
             }
-            // 3. Wordmark & tagline follow as the mark completes
+            // 3. Wordmark follows beneath the centered mark
             launch {
                 delay(if (full) 380L else 240L)
-                coroutineScope {
-                    launch {
-                        letters.animateTo(
-                            NAME.length + 1f,
-                            Motion.fade(if (full) NAME.length * 70 else NAME.length * 48, easing = LinearEasing)
-                        )
-                    }
-                    launch {
-                        delay(if (full) 240L else 150L)
-                        tagline.animateTo(1f, tween(durationMillis = if (full) 320 else 220, easing = ExpoOut))
-                    }
-                }
+                letters.animateTo(
+                    NAME.length + 1f,
+                    Motion.fade(if (full) NAME.length * 70 else NAME.length * 48, easing = LinearEasing)
+                )
             }
         }
 
@@ -148,10 +135,10 @@ fun TokitoSplash(full: Boolean, onReadyForContent: () -> Unit, onFinished: () ->
         onFinished()
     }
 
-    val rightStartX = with(density) { 64.dp.toPx() }
-    val rightStartY = with(density) { -24.dp.toPx() }
-    val leftStartX = with(density) { -74.dp.toPx() }
-    val leftStartY = with(density) { 28.dp.toPx() }
+    val rightStartX = with(density) { 54.dp.toPx() }
+    val rightStartY = with(density) { -20.dp.toPx() }
+    val leftStartX = with(density) { -62.dp.toPx() }
+    val leftStartY = with(density) { 24.dp.toPx() }
 
     val exitProgress = (1f - exit.value).coerceIn(0f, 1f)
     val contentScale = 1f + 0.06f * exitProgress
@@ -166,16 +153,18 @@ fun TokitoSplash(full: Boolean, onReadyForContent: () -> Unit, onFinished: () ->
             .semantics { contentDescription = "Tokito. Tap to skip" },
         contentAlignment = Alignment.Center
     ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.graphicsLayer {
-                scaleX = contentScale
-                scaleY = contentScale
-                translationY = contentLiftPx
-            }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    scaleX = contentScale
+                    scaleY = contentScale
+                    translationY = contentLiftPx
+                },
+            contentAlignment = Alignment.Center
         ) {
             TokitoMark(
-                widthFraction = 0.80f,
+                widthFraction = 0.72f,
                 onDark = true,
                 leftOffset = Offset(leftTravel.value * leftStartX, leftTravel.value * leftStartY),
                 rightOffset = Offset(rightTravel.value * rightStartX, rightTravel.value * rightStartY),
@@ -184,58 +173,33 @@ fun TokitoSplash(full: Boolean, onReadyForContent: () -> Unit, onFinished: () ->
                 leftAlpha = leftAlpha.value,
                 rightAlpha = rightAlpha.value,
                 modifier = Modifier
-                    .size(128.dp)
+                    .size(88.dp)
                     .graphicsLayer {
                         scaleX = lockPulse.value
                         scaleY = lockPulse.value
                     }
             )
-            Spacer(Modifier.height(26.dp))
             Row(
                 horizontalArrangement = Arrangement.Center,
-                modifier = Modifier.clearAndSetSemantics { }
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .offset(y = 74.dp)
+                    .clearAndSetSemantics { }
             ) {
                 NAME.forEachIndexed { i, ch ->
                     val p = (letters.value - i).coerceIn(0f, 1f)
                     Text(
                         ch.toString(),
-                        style = MaterialTheme.typography.displayLarge.copy(fontSize = 46.sp, letterSpacing = (-1).sp),
+                        style = MaterialTheme.typography.displayLarge.copy(fontSize = 36.sp, letterSpacing = (-0.8).sp),
                         color = TokitoBrandPalette.Cream,
                         modifier = Modifier
                             .graphicsLayer {
                                 alpha = p
-                                translationY = (1f - p) * 12.dp.toPx()
+                                translationY = (1f - p) * 10.dp.toPx()
                             }
-                            .then(if (p < 1f) Modifier.blur((8f * (1f - p)).dp) else Modifier)
+                            .then(if (p < 1f) Modifier.blur((7f * (1f - p)).dp) else Modifier)
                     )
                 }
-            }
-            Spacer(Modifier.height(10.dp))
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.graphicsLayer {
-                    alpha = tagline.value
-                    translationY = (1f - tagline.value) * 8.dp.toPx()
-                }
-            ) {
-                Box(
-                    modifier = Modifier
-                        .width((18f * tagline.value).dp)
-                        .height(1.5.dp)
-                        .background(TokitoBrandPalette.Accent, RoundedCornerShape(1.dp))
-                )
-                Text(
-                    "Your deadlines, caught.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = TokitoBrandPalette.Cream.copy(alpha = 0.76f)
-                )
-                Box(
-                    modifier = Modifier
-                        .width((18f * tagline.value).dp)
-                        .height(1.5.dp)
-                        .background(TokitoBrandPalette.Accent, RoundedCornerShape(1.dp))
-                )
             }
         }
     }

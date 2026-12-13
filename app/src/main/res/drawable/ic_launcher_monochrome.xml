@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Themed-icon silhouette: the Tokito isometric mark scaled to 48% inside the 100x100 viewport
-     (branding/tokito-logo/svg/tokito-adaptive-foreground.svg). -->
+<!-- Themed-icon silhouette: the Tokito isometric mark scaled to 38% and optically centered
+     inside the 100x100 viewport (branding/tokito-logo/svg/tokito-adaptive-foreground.svg). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
@@ -8,8 +8,8 @@
     android:viewportHeight="100">
     <path
         android:fillColor="#FFFFFFFF"
-        android:pathData="M26.00,47.72 Q26.00,45.32 28.40,44.12 L58.88,28.88 Q61.04,27.80 61.04,29.96 L61.04,36.68 Q61.04,38.84 58.88,39.92 L40.11,49.30 Q38.96,49.88 38.96,51.03 L38.96,54.01 Q38.96,55.16 40.11,54.58 L44.82,52.23 Q46.64,51.32 46.64,53.14 L46.64,60.20 Q46.64,62.36 44.48,63.44 L28.40,71.48 Q26.00,72.68 26.00,70.28 Z" />
+        android:pathData="M31.00,47.34 Q31.00,45.44 32.90,44.49 L57.03,32.42 Q58.74,31.57 58.74,33.28 L58.74,38.60 Q58.74,40.31 57.03,41.16 L42.17,48.59 Q41.26,49.05 41.26,49.96 L41.26,52.32 Q41.26,53.23 42.17,52.77 L45.90,50.91 Q47.34,50.19 47.34,51.63 L47.34,57.22 Q47.34,58.93 45.63,59.78 L32.90,66.15 Q31.00,67.10 31.00,65.20 Z" />
     <path
         android:fillColor="#FFFFFFFF"
-        android:pathData="M50.96,51.32 Q50.96,49.16 53.12,48.08 L71.84,38.72 Q74.00,37.64 74.00,39.80 L74.00,58.52 Q74.00,60.68 71.84,61.76 L53.12,71.12 Q50.96,72.20 50.96,70.04 Z" />
+        android:pathData="M50.76,50.19 Q50.76,48.48 52.47,47.62 L67.29,40.21 Q69.00,39.36 69.00,41.07 L69.00,55.89 Q69.00,57.60 67.29,58.45 L52.47,65.86 Q50.76,66.72 50.76,65.01 Z" />
 </vector>

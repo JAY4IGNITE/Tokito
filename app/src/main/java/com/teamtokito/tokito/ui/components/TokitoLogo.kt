@@ -123,7 +123,7 @@ fun DrawScope.drawTokitoMark(
     val targetW = size.minDimension * widthFraction
     val scale = targetW / 100f
     val ox = size.width / 2f - 50f * scale
-    val oy = size.height / 2f - 9.75f * scale
+    val oy = size.height / 2f - 12.0f * scale
 
     if (leftAlpha > 0.001f) {
         val lox = ox + leftOffset.x
@@ -201,7 +201,7 @@ fun TokitoLogo(
     ) {
         TokitoMark(
             modifier = Modifier.fillMaxSize(),
-            widthFraction = 0.60f,
+            widthFraction = 0.50f,
             onDark = true
         )
     }
