@@ -34,13 +34,13 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 internal object VoicePalette {
-    val BluePrimary = Color(0xFF1A46C4)
-    val BlueBright = Color(0xFF2563EB)
-    val CyanGlow = Color(0xFF3478F6)
-    val CyanAccent = Color(0xFF5C94FF)
-    val Indigo = Color(0xFF3E38B8)
-    val Violet = Color(0xFF5B35C9)
-    val Iris = Color(0xFF0B1E5B)
+    val BluePrimary = Color(0xFF0F2E35)
+    val BlueBright = Color(0xFFD96B2B)
+    val CyanGlow = Color(0xFFE57F42)
+    val CyanAccent = Color(0xFFF7EFE6)
+    val Indigo = Color(0xFF1A4B56)
+    val Violet = Color(0xFFB35118)
+    val Iris = Color(0xFF0B1217)
 }
 
 private class PerimeterGeometry(

@@ -1,7 +1,10 @@
 package com.teamtokito.tokito.ui.screens
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -13,6 +16,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -25,60 +30,56 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.teamtokito.tokito.ui.components.TokitoFace
-import com.teamtokito.tokito.ui.components.FaceExpression
 import com.teamtokito.tokito.ui.components.Motion
+import com.teamtokito.tokito.ui.components.TokitoBrandPalette
+import com.teamtokito.tokito.ui.components.TokitoMark
 import com.teamtokito.tokito.ui.components.rememberHaptics
 import com.teamtokito.tokito.ui.components.rememberReducedMotion
-import com.teamtokito.tokito.ui.theme.Tokito
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private const val NAME = "Tokito"
+private val ExpoOut = CubicBezierEasing(0.16f, 1f, 0.3f, 1f)
+private val ExitEase = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
 
 /**
- * The opening: Tokito wakes up.
+ * Brand entrance splash on solid dark Surface (#0B1217):
  *
- *  1. The face arrives with a little bounce, eyes shut;
- *  2. it opens its eyes, blinks, looks left and right as if taking in the room;
- *  3. it squints happily as its name sharpens into view letter by letter, the tagline under it;
- *  4. it fades into the app.
- *
- * The full version plays on the first launch after install; after that a shorter one (a blink
- * and the name), so opening the app every day isn't slowed down. A tap skips it; with animations
- * turned off it is a short, still fade. The splash is always dark (the brand tile), in both
- * appearances, and continues the system's dark starting window without a seam.
+ *  1. The terracotta accent block glides in smoothly from the right along the isometric axis;
+ *  2. the cream left bracket sweeps in from the left, arriving last to lock around the orange block
+ *     and complete the Tokito mark with a subtle magnetic settle;
+ *  3. the "Tokito" wordmark and terracotta-flanked tagline reveal cleanly;
+ *  4. a smooth depth zoom-dissolve hands off seamlessly into the application.
  */
 @Composable
 fun TokitoSplash(full: Boolean, onReadyForContent: () -> Unit, onFinished: () -> Unit) {
-    val colors = Tokito.colors
     val reduce = rememberReducedMotion()
     val haptics = rememberHaptics()
+    val density = LocalDensity.current
 
-    val faceScale = remember { Animatable(if (reduce) 1f else 0.55f) }
-    val faceAlpha = remember { Animatable(if (reduce) 1f else 0f) }
-    val eyeOpen = remember { Animatable(if (reduce || !full) 1f else 0.06f) }
-    val lookX = remember { Animatable(0f) }
-    val squint = remember { Animatable(0f) }
+    // Piece progress: 1f = off-screen origin, 0f = locked in place
+    val rightTravel = remember { Animatable(if (reduce) 0f else 1f) }
+    val leftTravel = remember { Animatable(if (reduce) 0f else 1f) }
+    val rightAlpha = remember { Animatable(if (reduce) 1f else 0f) }
+    val leftAlpha = remember { Animatable(if (reduce) 1f else 0f) }
+    val lockPulse = remember { Animatable(1f) }
+
     val letters = remember { Animatable(if (reduce) NAME.length + 1f else 0f) }
     val tagline = remember { Animatable(if (reduce) 1f else 0f) }
     val exit = remember { Animatable(1f) }
     var skipped by remember { mutableStateOf(false) }
 
-    suspend fun blink() {
-        eyeOpen.animateTo(0.08f, Motion.fade(80))
-        eyeOpen.animateTo(1f, Motion.snappy())
-    }
-
-    // The app behind is built while the face holds still (eyes shut), so the heavy first frame
-    // of the real UI never lands in the middle of a movement.
+    // Pre-compose the app behind the solid #0B1217 surface before the glide begins
+    // so the motion choreography runs without main-thread frame drops.
     suspend fun letContentBuild() {
         onReadyForContent()
         withFrameNanos { }
@@ -94,91 +95,102 @@ fun TokitoSplash(full: Boolean, onReadyForContent: () -> Unit, onFinished: () ->
         }
         if (reduce) {
             letContentBuild()
-            delay(450)
-        } else if (full) {
-            // 1. Arrives, asleep.
-            coroutineScope {
-                launch { faceAlpha.animateTo(1f, Motion.fade(200)) }
-                faceScale.animateTo(1f, Motion.momentum())
-            }
-            letContentBuild()
-            // 2. Wakes up, blinks, takes in the room.
-            eyeOpen.animateTo(1f, Motion.snappy())
-            haptics.tick()
-            delay(160)
-            blink()
-            lookX.animateTo(-1f, Motion.snappy())
-            delay(140)
-            coroutineScope {
-                launch { lookX.animateTo(1f, Motion.standard()) }
-                // 3. Its name arrives while it looks across at it.
-                launch { letters.animateTo(NAME.length + 1f, Motion.fade(NAME.length * 90, easing = LinearEasing)) }
-                launch {
-                    delay(NAME.length * 60L)
-                    tagline.animateTo(1f, Motion.fade(320))
-                }
-                launch {
-                    delay(360)
-                    lookX.animateTo(0f, Motion.standard())
-                    squint.animateTo(1f, Motion.standard())
-                }
-            }
             delay(420)
-        } else {
-            coroutineScope {
-                launch { faceAlpha.animateTo(1f, Motion.fade(160)) }
-                faceScale.animateTo(1f, Motion.standard())
-            }
-            letContentBuild()
-            coroutineScope {
-                launch { letters.animateTo(NAME.length + 1f, Motion.fade(NAME.length * 55, easing = LinearEasing)) }
-                launch { delay(160); tagline.animateTo(1f, Motion.fade(220)) }
-                launch { blink() }
-            }
-            delay(220)
+            exit.animateTo(0f, Motion.fade(200))
+            onFinished()
+            return@LaunchedEffect
         }
-        exit.animateTo(0f, Motion.fade(if (reduce) 200 else 300))
+
+        letContentBuild()
+
+        val rightDur = if (full) 440 else 320
+        val leftDelay = if (full) 150L else 100L
+        val leftDur = if (full) 480 else 360
+
+        // 1 & 2. Orange enters from right first; white/cream enters from left last to lock the mark.
+        coroutineScope {
+            launch {
+                launch { rightAlpha.animateTo(1f, tween(durationMillis = rightDur / 2, easing = LinearEasing)) }
+                rightTravel.animateTo(0f, tween(durationMillis = rightDur, easing = ExpoOut))
+            }
+            launch {
+                delay(leftDelay)
+                launch { leftAlpha.animateTo(1f, tween(durationMillis = leftDur / 2, easing = LinearEasing)) }
+                leftTravel.animateTo(0f, tween(durationMillis = leftDur, easing = ExpoOut))
+
+                // Magnetic lock settle when left piece snaps into the right anchor
+                haptics.tick()
+                lockPulse.animateTo(1.032f, spring(dampingRatio = 0.85f, stiffness = 900f))
+                lockPulse.animateTo(1f, Motion.snappy())
+            }
+            // 3. Wordmark & tagline follow as the mark completes
+            launch {
+                delay(if (full) 380L else 240L)
+                coroutineScope {
+                    launch {
+                        letters.animateTo(
+                            NAME.length + 1f,
+                            Motion.fade(if (full) NAME.length * 70 else NAME.length * 48, easing = LinearEasing)
+                        )
+                    }
+                    launch {
+                        delay(if (full) 240L else 150L)
+                        tagline.animateTo(1f, tween(durationMillis = if (full) 320 else 220, easing = ExpoOut))
+                    }
+                }
+            }
+        }
+
+        delay(if (full) 280L else 140L)
+
+        // 4. Smooth depth dissolve into the app
+        exit.animateTo(0f, tween(durationMillis = if (full) 340 else 280, easing = ExitEase))
         onFinished()
     }
+
+    val rightStartX = with(density) { 64.dp.toPx() }
+    val rightStartY = with(density) { -24.dp.toPx() }
+    val leftStartX = with(density) { -74.dp.toPx() }
+    val leftStartY = with(density) { 28.dp.toPx() }
+
+    val exitProgress = (1f - exit.value).coerceIn(0f, 1f)
+    val contentScale = 1f + 0.06f * exitProgress
+    val contentLiftPx = with(density) { (-10).dp.toPx() } * exitProgress
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             .graphicsLayer { alpha = exit.value }
-            .background(colors.background)
+            .background(TokitoBrandPalette.Surface)
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { skipped = true }
             .semantics { contentDescription = "Tokito. Tap to skip" },
         contentAlignment = Alignment.Center
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(contentAlignment = Alignment.Center) {
-                // Fluid accent gradient glow (#F7C948 > #F0B31C > #B9860A on ink)
-                Box(
-                    modifier = Modifier
-                        .size(200.dp)
-                        .graphicsLayer { alpha = faceAlpha.value }
-                        .background(
-                            brush = androidx.compose.ui.graphics.Brush.radialGradient(
-                                0f to colors.accentFill.copy(alpha = 0.28f),
-                                0.55f to colors.accentDeep.copy(alpha = 0.12f),
-                                1f to androidx.compose.ui.graphics.Color.Transparent
-                            )
-                        )
-                )
-                TokitoFace(
-                    expression = FaceExpression(eyeOpen = eyeOpen.value, lookX = lookX.value, squint = squint.value),
-                    colors = colors,
-                    modifier = Modifier
-                        .size(128.dp)
-                        .graphicsLayer {
-                            scaleX = faceScale.value
-                            scaleY = faceScale.value
-                            alpha = faceAlpha.value
-                        }
-                )
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.graphicsLayer {
+                scaleX = contentScale
+                scaleY = contentScale
+                translationY = contentLiftPx
             }
-            Spacer(Modifier.height(28.dp))
-            // Each letter rises out of a soft blur in turn: the name is read as it arrives.
+        ) {
+            TokitoMark(
+                widthFraction = 0.80f,
+                onDark = true,
+                leftOffset = Offset(leftTravel.value * leftStartX, leftTravel.value * leftStartY),
+                rightOffset = Offset(rightTravel.value * rightStartX, rightTravel.value * rightStartY),
+                leftScale = 1f - 0.12f * leftTravel.value,
+                rightScale = 1f - 0.12f * rightTravel.value,
+                leftAlpha = leftAlpha.value,
+                rightAlpha = rightAlpha.value,
+                modifier = Modifier
+                    .size(128.dp)
+                    .graphicsLayer {
+                        scaleX = lockPulse.value
+                        scaleY = lockPulse.value
+                    }
+            )
+            Spacer(Modifier.height(26.dp))
             Row(
                 horizontalArrangement = Arrangement.Center,
                 modifier = Modifier.clearAndSetSemantics { }
@@ -188,26 +200,43 @@ fun TokitoSplash(full: Boolean, onReadyForContent: () -> Unit, onFinished: () ->
                     Text(
                         ch.toString(),
                         style = MaterialTheme.typography.displayLarge.copy(fontSize = 46.sp, letterSpacing = (-1).sp),
-                        color = colors.textHigh,
+                        color = TokitoBrandPalette.Cream,
                         modifier = Modifier
                             .graphicsLayer {
                                 alpha = p
-                                translationY = (1f - p) * 14.dp.toPx()
+                                translationY = (1f - p) * 12.dp.toPx()
                             }
-                            .then(if (p < 1f) Modifier.blur((10f * (1f - p)).dp) else Modifier)
+                            .then(if (p < 1f) Modifier.blur((8f * (1f - p)).dp) else Modifier)
                     )
                 }
             }
-            Spacer(Modifier.height(6.dp))
-            Text(
-                "Your deadlines, caught.",
-                style = MaterialTheme.typography.bodyLarge,
-                color = colors.textMid,
+            Spacer(Modifier.height(10.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.graphicsLayer {
                     alpha = tagline.value
                     translationY = (1f - tagline.value) * 8.dp.toPx()
                 }
-            )
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width((18f * tagline.value).dp)
+                        .height(1.5.dp)
+                        .background(TokitoBrandPalette.Accent, RoundedCornerShape(1.dp))
+                )
+                Text(
+                    "Your deadlines, caught.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = TokitoBrandPalette.Cream.copy(alpha = 0.76f)
+                )
+                Box(
+                    modifier = Modifier
+                        .width((18f * tagline.value).dp)
+                        .height(1.5.dp)
+                        .background(TokitoBrandPalette.Accent, RoundedCornerShape(1.dp))
+                )
+            }
         }
     }
 }

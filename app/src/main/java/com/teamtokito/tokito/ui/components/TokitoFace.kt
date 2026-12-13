@@ -5,7 +5,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -18,9 +17,11 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.dp
 import com.teamtokito.tokito.ui.theme.Tokito
@@ -31,32 +32,178 @@ import kotlin.math.sin
 import kotlin.math.tan
 
 /*
- * Tokito's face, drawn from the logo's geometry (branding/tokito-logo): a yellow sphere shaded
- * from a lighter top-left to a deeper lower edge, a highlight arc, and two capsule eyes slanted
- * -8 degrees. All proportions are fractions of the face radius, from the logo's r = 31 face with
- * 7.5 x 17 eyes at +/-7.75 from the centre, 3.5 above it.
+ * Tokito brand mark & logo tile (branding/tokito-logo):
+ *  - Primary:    #0F2E35
+ *  - Accent:     #D96B2B
+ *  - Background: #F7EFE6
+ *  - Surface:    #0B1217
  *
- * The eyes carry all the expression, so the mascot stays as simple as the logo.
+ * Geometric isometric mark sheared at k = 0.50 (2:1 isometric slope, -26.565 deg)
+ * matching branding/tokito-logo/svg/tokito-icon-primary.svg and tokito-mark.svg.
  */
 
-/** How the eyes look. Every value is continuous, so expressions can be animated between. */
+object TokitoBrandPalette {
+    val Primary = Color(0xFF0F2E35)
+    val PrimaryLight = Color(0xFF143D46)
+    val Accent = Color(0xFFD96B2B)
+    val AccentLight = Color(0xFFE67B38)
+    val Cream = Color(0xFFF7EFE6)
+    val Surface = Color(0xFF0B1217)
+}
+
+private const val MARK_SHEAR_K = 0.50f
+
+private data class RoundedVertex(val u: Float, val v: Float, val r: Float)
+
+private val LEFT_MARK_VERTICES = listOf(
+    RoundedVertex(0f, 0f, 5.0f),
+    RoundedVertex(73f, 0f, 4.5f),
+    RoundedVertex(73f, 23f, 4.5f),
+    RoundedVertex(27f, 23f, 2.4f),
+    RoundedVertex(27f, 34f, 2.4f),
+    RoundedVertex(43f, 34f, 3.8f),
+    RoundedVertex(43f, 57f, 4.5f),
+    RoundedVertex(0f, 57f, 5.0f),
+)
+
+private val RIGHT_MARK_VERTICES = listOf(
+    RoundedVertex(52f, 34f, 4.5f),
+    RoundedVertex(100f, 34f, 4.5f),
+    RoundedVertex(100f, 82f, 4.5f),
+    RoundedVertex(52f, 82f, 4.5f),
+)
+
+private fun buildShearedMarkPath(
+    vertices: List<RoundedVertex>,
+    scale: Float,
+    ox: Float,
+    oy: Float
+): Path {
+    fun tx(u: Float): Float = ox + u * scale
+    fun ty(u: Float, v: Float): Float = oy + (v - MARK_SHEAR_K * u) * scale
+
+    val n = vertices.size
+    val path = Path()
+    for (i in 0 until n) {
+        val prev = vertices[(i - 1 + n) % n]
+        val curr = vertices[i]
+        val next = vertices[(i + 1) % n]
+
+        val v1x = prev.u - curr.u
+        val v1y = prev.v - curr.v
+        val d1 = kotlin.math.hypot(v1x, v1y)
+
+        val v2x = next.u - curr.u
+        val v2y = next.v - curr.v
+        val d2 = kotlin.math.hypot(v2x, v2y)
+
+        val t = minOf(curr.r, d1 * 0.45f, d2 * 0.45f)
+        val ax = curr.u + (v1x / d1) * t
+        val ay = curr.v + (v1y / d1) * t
+        val bx = curr.u + (v2x / d2) * t
+        val by = curr.v + (v2y / d2) * t
+
+        if (i == 0) {
+            path.moveTo(tx(ax), ty(ax, ay))
+        } else {
+            path.lineTo(tx(ax), ty(ax, ay))
+        }
+        path.quadraticTo(
+            tx(curr.u), ty(curr.u, curr.v),
+            tx(bx), ty(bx, by)
+        )
+    }
+    path.close()
+    return path
+}
+
+/**
+ * Draws the two-piece isometric Tokito brand mark centered in [size].
+ * Supports independent offsets, scales, and alphas for animated splash entrances.
+ */
+fun DrawScope.drawTokitoMark(
+    widthFraction: Float = 0.72f,
+    leftBrush: Brush = SolidColor(TokitoBrandPalette.Cream),
+    rightBrush: Brush = SolidColor(TokitoBrandPalette.Accent),
+    leftOffset: Offset = Offset.Zero,
+    rightOffset: Offset = Offset.Zero,
+    leftScale: Float = 1f,
+    rightScale: Float = 1f,
+    leftAlpha: Float = 1f,
+    rightAlpha: Float = 1f
+) {
+    val targetW = size.minDimension * widthFraction
+    val scale = targetW / 100f
+    val ox = size.width / 2f - 50f * scale
+    val oy = size.height / 2f - 9.75f * scale
+
+    if (leftAlpha > 0.001f) {
+        val lox = ox + leftOffset.x
+        val loy = oy + leftOffset.y
+        val pivot = Offset(lox + 30f * scale, loy + 12f * scale)
+        withTransform({ scale(leftScale, leftScale, pivot = pivot) }) {
+            drawPath(
+                path = buildShearedMarkPath(LEFT_MARK_VERTICES, scale, lox, loy),
+                brush = leftBrush,
+                alpha = leftAlpha.coerceIn(0f, 1f)
+            )
+        }
+    }
+    if (rightAlpha > 0.001f) {
+        val rox = ox + rightOffset.x
+        val roy = oy + rightOffset.y
+        val pivot = Offset(rox + 76f * scale, roy + 20f * scale)
+        withTransform({ scale(rightScale, rightScale, pivot = pivot) }) {
+            drawPath(
+                path = buildShearedMarkPath(RIGHT_MARK_VERTICES, scale, rox, roy),
+                brush = rightBrush,
+                alpha = rightAlpha.coerceIn(0f, 1f)
+            )
+        }
+    }
+}
+
+/** Standalone Tokito isometric vector mark. */
+@Composable
+fun TokitoMark(
+    modifier: Modifier = Modifier,
+    widthFraction: Float = 0.84f,
+    onDark: Boolean = true,
+    leftOffset: Offset = Offset.Zero,
+    rightOffset: Offset = Offset.Zero,
+    leftScale: Float = 1f,
+    rightScale: Float = 1f,
+    leftAlpha: Float = 1f,
+    rightAlpha: Float = 1f
+) {
+    val leftColor = if (onDark) TokitoBrandPalette.Cream else TokitoBrandPalette.Primary
+    val rightColor = TokitoBrandPalette.Accent
+    Canvas(modifier) {
+        drawTokitoMark(
+            widthFraction = widthFraction,
+            leftBrush = SolidColor(leftColor),
+            rightBrush = SolidColor(rightColor),
+            leftOffset = leftOffset,
+            rightOffset = rightOffset,
+            leftScale = leftScale,
+            rightScale = rightScale,
+            leftAlpha = leftAlpha,
+            rightAlpha = rightAlpha
+        )
+    }
+}
+
+/** How the eyes look. Kept for backwards compatibility with any callers. */
 @Immutable
 data class FaceExpression(
-    /** 1 = open, 0 = shut. */
     val eyeOpen: Float = 1f,
-    /** -1 = looking fully left, 1 = right. */
     val lookX: Float = 0f,
-    /** -1 = up, 1 = down. */
     val lookY: Float = 0f,
-    /** 0 = neutral, 1 = a happy squint (shorter eyes pushed up by the cheeks). */
     val squint: Float = 0f
 )
 
 private val SKEW = tan(Math.toRadians(-8.0)).toFloat()
 
-/** The shaded yellow body, as a circle or as any outline (the voice screen wobbles it).
- * Fluid accent gradient: #F7C948 > #F0B31C > #B9860A on ink.
- */
 fun DrawScope.drawTokitoBody(center: Offset, radius: Float, colors: TokitoColors, outline: Path? = null) {
     val highlightTone = lerp(colors.accentFill, Color.White, 0.24f)
     val brush = Brush.radialGradient(
@@ -67,7 +214,6 @@ fun DrawScope.drawTokitoBody(center: Offset, radius: Float, colors: TokitoColors
         radius = radius * 1.64f
     )
     if (outline != null) drawPath(outline, brush) else drawCircle(brush, radius, center)
-    // The light catching the top-left edge.
     drawArc(
         color = colors.specular.copy(alpha = 0.4f),
         startAngle = 190f,
@@ -83,8 +229,6 @@ fun DrawScope.drawTokitoEyes(center: Offset, radius: Float, expression: FaceExpr
     val e = expression
     val w = radius * 0.242f
     val tall = radius * 0.548f * e.eyeOpen.coerceIn(0.06f, 1.2f) * (1f - 0.42f * e.squint)
-    // Shorter than it is wide, an eye stops being a small capsule and becomes a lid line: flatter
-    // and a little wider, so a shut eye reads as shut rather than as a small round eye.
     val shut = ((w - tall) / (w * 0.7f)).coerceIn(0f, 1f)
     val ew = w * (1f + 0.35f * shut)
     val h = tall.coerceAtLeast(w * 0.3f)
@@ -95,10 +239,6 @@ fun DrawScope.drawTokitoEyes(center: Offset, radius: Float, expression: FaceExpr
     }
 }
 
-/**
- * The mouth, which exists only while Tokito talks: a rounded slot under the eyes, on the same
- * -8 degree slant. [open] 0 is a closed line, 1 fully open; [presence] fades it in and out.
- */
 fun DrawScope.drawTokitoMouth(center: Offset, radius: Float, open: Float, presence: Float, color: Color) {
     if (presence <= 0.01f) return
     val o = open.coerceIn(0f, 1f)
@@ -114,15 +254,9 @@ fun DrawScope.drawTokitoMouth(center: Offset, radius: Float, open: Float, presen
     )
 }
 
-/**
- * A capsule of [w] x [h] centred at ([cx], [cy]), slanted like the logo's eyes. Upright when it is
- * taller than wide (an open eye), lying down when it is wider than tall (a shut one).
- */
 private fun eyePath(cx: Float, cy: Float, w: Float, h: Float, pivotY: Float): Path {
     val upright = h >= w
     val r = minOf(w, h) / 2f
-    // The two rounded ends, and the angle the first one starts at: top end from the left for an
-    // upright capsule, right end from the top for a lying one.
     val endA = if (upright) Offset(cx, cy - h / 2f + r) else Offset(cx + w / 2f - r, cy)
     val endB = if (upright) Offset(cx, cy + h / 2f - r) else Offset(cx - w / 2f + r, cy)
     val start = if (upright) PI.toFloat() else -PI.toFloat() / 2f
@@ -144,43 +278,39 @@ private fun eyePath(cx: Float, cy: Float, w: Float, h: Float, pivotY: Float): Pa
     return p
 }
 
-/** Tokito's face at rest or mid-expression. The eyes are always the logo's ink colour. */
+/** Tokito's brand mark rendered as a standalone icon. */
 @Composable
 fun TokitoFace(expression: FaceExpression, colors: TokitoColors, modifier: Modifier = Modifier) {
-    Canvas(modifier) {
-        val r = size.minDimension / 2f
-        val c = Offset(size.width / 2f, size.height / 2f)
-        drawTokitoBody(c, r, colors)
-        drawTokitoEyes(c, r, expression, colors.onAccent)
-    }
+    TokitoMark(
+        modifier = modifier,
+        widthFraction = 0.84f,
+        onDark = colors.isDark
+    )
 }
 
-/** Theme-aware Tokito app logo tile that adapts to the active accent and light/dark theme. */
+/** Updated Tokito app logo tile with solid dark surface (#0B1217) and Cream + #D96B2B mark. */
 @Composable
 fun TokitoLogo(
     modifier: Modifier = Modifier,
     colors: TokitoColors = Tokito.colors,
     expression: FaceExpression = FaceExpression()
 ) {
-    val shape = RoundedCornerShape(26)
+    val shape = RoundedCornerShape(23)
     Box(
         modifier = modifier
             .clip(shape)
-            .background(
-                Brush.radialGradient(
-                    0f to colors.accentWash,
-                    0.85f to colors.surfaceRaised,
-                    1f to colors.surfaceRaised
-                )
-            )
-            .border(0.75.dp, colors.cardBorder, shape)
-            .padding(6.dp),
+            .background(TokitoBrandPalette.Surface)
+            .border(
+                width = 0.75.dp,
+                color = if (colors.isDark) Color.White.copy(alpha = 0.14f) else TokitoBrandPalette.Surface.copy(alpha = 0.20f),
+                shape = shape
+            ),
         contentAlignment = Alignment.Center
     ) {
-        TokitoFace(
-            expression = expression,
-            colors = colors,
-            modifier = Modifier.fillMaxSize()
+        TokitoMark(
+            modifier = Modifier.fillMaxSize(),
+            widthFraction = 0.60f,
+            onDark = true
         )
     }
 }

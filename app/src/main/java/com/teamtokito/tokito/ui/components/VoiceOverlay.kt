@@ -439,7 +439,7 @@ fun VoiceOverlay(
                     .padding(top = 6.dp, bottom = 18.dp)
                     .shadow(elevation = 20.dp, shape = pillShape, ambientColor = VoicePalette.BluePrimary.copy(alpha = 0.45f), spotColor = Color.Black)
                     .clip(pillShape)
-                    .background(Color(0xF505070D))
+                    .background(Color(0xF50B1217))
                     .border(
                         width = 0.85.dp,
                         brush = Brush.horizontalGradient(
@@ -606,9 +606,9 @@ fun VoiceOverlay(
                             .background(
                                 Brush.radialGradient(
                                     colors = if (state == VoiceAssistantState.LISTENING || isSpeaking) {
-                                        listOf(VoicePalette.BlueBright, VoicePalette.BluePrimary, Color(0xFF0C2468))
+                                        listOf(VoicePalette.BlueBright, VoicePalette.Violet, VoicePalette.BluePrimary)
                                     } else {
-                                        listOf(Color(0xFF1A2234), Color(0xFF111726), Color(0xFF0A0E18))
+                                        listOf(Color(0xFF15252C), Color(0xFF0F1C22), Color(0xFF0B1217))
                                     }
                                 )
                             )
