@@ -53,7 +53,7 @@ Tokito/
 - **Liquid Glass & Scaffolds**:
   - `LargeTitleScaffold` isolates per-screen `HazeState` and `LayerBackdrop` inside `LocalGlass` (`onDetach` guarded in `LayerBackdropModifier`), renders a cached dot-matrix `ArchitecturalBackdrop`, aligns top bar chrome on a `16.dp` horizontal gutter, and supports sticky docked footers (`PermissionsOnboardingScreen`, `ModelSetupScreen`) above system navigation bars.
   - `AppMenuButton` renders the user's `Avatar` initial (or `AppleSymbols.Person` profile glyph) in the top-right bar across `Today`, `Ask`, and `Library`, opening `Personal details`, `Backup`, `Appearance & Glass`, and `Settings`.
-  - `DarkTokitoColors` uses deep obsidian surfaces (`#0B1217` / `#101B21` / `#15252C`) paired with burnt terracotta (`#D96B2B` / `#E57F42`) and deep teal (`#0F2E35`), alongside `LightTokitoColors` on warm cream (`#F7EFE6`) and optional Pure Black (OLED) mode.
+  - `DarkTokitoColors` uses true Pure Black OLED backgrounds (`#000000` / `#090E12` / `#101A20`) paired with burnt terracotta (`#D96B2B` / `#E57F42`) and deep teal (`#0F2E35`), alongside `LightTokitoColors` on warm cream (`#F7EFE6`).
 - **Voice Assistant Overlay & Single-Tap STT**:
   - `VoiceOverlay` pairs a dark floating dock pill (`[ +  Ask Tokito  (📷)  (🎙)  |||| ]`) and Live Camera preview with `VoiceWaveVisuals.kt`.
   - `GeminiWavyEdgeCanvas` precomputes rounded `42.dp` U-perimeter geometry (`PerimeterGeometry`) and caches rotating `SweepGradient` + `RadialGradient` shaders with `BlendMode.DstIn` top alpha feathering for zero-allocation 60/120fps motion. Waves, expanding `MicOrbAuraRing` ripples, `ThinkingDotsGlyph`, and `GeminiLiveBarsGlyph` adapt cleanly across `LISTENING`, `THINKING`, `SPEAKING`, and `RESULT` states.

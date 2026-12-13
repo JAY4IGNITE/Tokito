@@ -988,6 +988,14 @@ object AppleSymbols {
         }
     }
 
+    /** SF `pause.fill` */
+    val Pause: ImageVector by lazy {
+        symbol("Pause", filled = true) {
+            moveTo(7f, 5.5f); lineTo(10.3f, 5.5f); lineTo(10.3f, 18.5f); lineTo(7f, 18.5f); close()
+            moveTo(13.7f, 5.5f); lineTo(17f, 5.5f); lineTo(17f, 18.5f); lineTo(13.7f, 18.5f); close()
+        }
+    }
+
     /** SF `sparkles` */
     val Sparkles: ImageVector by lazy {
         symbol("Sparkles") {
