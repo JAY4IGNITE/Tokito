@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
@@ -24,8 +25,12 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -42,6 +47,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -67,6 +73,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -86,6 +93,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
@@ -93,9 +101,12 @@ import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
@@ -110,6 +121,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.teamtokito.tokito.ui.theme.Tokito
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.PI
@@ -320,10 +332,8 @@ fun SpringCheckBox(
 // =============================================================================
 
 /**
- * Velocity-stretching spring switch ported from React Bits `<SquishSwitch />`.
- *
- * Supports tap and horizontal drag; as the thumb travels, it stretches horizontally and
- * squishes vertically to preserve area before settling with a spring.
+ * Precision Apple-style toggle switch with a pure circular thumb, GPU sub-pixel glide,
+ * position-locked track color morphing, and momentum-preserving spring physics.
  */
 @Composable
 fun SquishSwitch(
@@ -335,19 +345,19 @@ fun SquishSwitch(
     trackOnColor: Color = Tokito.colors.accentFill,
     thumbColor: Color = Color.Unspecified,
     thumbOnColor: Color = Color.Unspecified,
-    width: Dp = 56.dp,
-    height: Dp = 32.dp,
+    width: Dp = 51.dp,
+    height: Dp = 31.dp,
     radius: Dp = 16.dp,
-    speed: Float = 50f,
-    stretch: Float = 36f,
-    colorDurationMs: Int = 320
+    @Suppress("UNUSED_PARAMETER") speed: Float = 50f,
+    @Suppress("UNUSED_PARAMETER") stretch: Float = 0f,
+    @Suppress("UNUSED_PARAMETER") colorDurationMs: Int = 220
 ) {
     val reduce = rememberReducedMotion()
     val haptics = rememberHaptics()
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
 
-    val insetPx = with(density) { maxOf(3f, height.value * 0.11f).dp.toPx() }
+    val insetPx = with(density) { 2.dp.toPx() }
     val widthPx = with(density) { width.toPx() }
     val heightPx = with(density) { height.toPx() }
     val thumbPx = (heightPx - insetPx * 2f).coerceAtLeast(4f)
@@ -356,16 +366,14 @@ fun SquishSwitch(
     val midX = (minX + maxX) / 2f
 
     val trackRadius = radius.coerceAtMost(height / 2)
-    val insetDp = with(density) { insetPx.toDp() }
-    val thumbRadius = (trackRadius - insetDp).coerceAtLeast(2.dp)
+    val appleSpring = remember {
+        spring(dampingRatio = 0.82f, stiffness = 780f, visibilityThreshold = 0.05f)
+    }
 
     val x = remember { Animatable(if (checked) maxX else minX) }
     var dragging by remember { mutableStateOf(false) }
-    val velocitySmooth = remember { Animatable(0f) }
     val checkedLatest by rememberUpdatedState(checked)
     val onCheckedLatest by rememberUpdatedState(onCheckedChange)
-
-    val stiffness = (170f - (50f - speed.coerceIn(0f, 100f)) * 1.1f).coerceAtLeast(60f)
 
     LaunchedEffect(checked, dragging, minX, maxX, reduce) {
         if (dragging) return@LaunchedEffect
@@ -373,102 +381,143 @@ fun SquishSwitch(
         if (reduce) {
             x.snapTo(target)
         } else {
-            val start = x.value
-            launch {
-                val approxVel = (target - start) * 10f
-                velocitySmooth.animateTo(approxVel, spring(dampingRatio = 0.7f, stiffness = 320f))
-                velocitySmooth.animateTo(0f, spring(dampingRatio = 0.85f, stiffness = 320f))
-            }
-            x.animateTo(
-                target,
-                spring(dampingRatio = 0.72f, stiffness = stiffness)
-            )
+            x.animateTo(targetValue = target, animationSpec = appleSpring)
         }
     }
 
-    val resolvedThumbOff = if (thumbColor != Color.Unspecified) thumbColor else lerp(trackColor, Color.White, 0.72f)
-    val resolvedThumbOn = if (thumbOnColor != Color.Unspecified) thumbOnColor else Tokito.colors.onAccent
+    val progress = if (maxX > minX) {
+        ((x.value - minX) / (maxX - minX)).coerceIn(0f, 1f)
+    } else if (checked) {
+        1f
+    } else {
+        0f
+    }
 
-    val animTrack by animateColorAsState(
-        targetValue = if (checked) trackOnColor else trackColor,
-        animationSpec = tween(if (reduce) 1 else colorDurationMs),
-        label = "ssTrack"
-    )
-    val animThumb by animateColorAsState(
-        targetValue = if (checked) resolvedThumbOn else resolvedThumbOff,
-        animationSpec = tween(if (reduce) 1 else colorDurationMs),
-        label = "ssThumb"
-    )
-
-    val gain = if (reduce) 0f else (stretch.coerceIn(0f, 100f) / 100f)
-    val stretchFactor = 1f + (abs(velocitySmooth.value) / 600f).coerceAtMost(0.4f) * gain
-    val sx = stretchFactor
-    val sy = 1f / stretchFactor
+    val resolvedThumbOff = if (thumbColor != Color.Unspecified) thumbColor else Color.White
+    val resolvedThumbOn = if (thumbOnColor != Color.Unspecified) thumbOnColor else Color.White
+    val resolvedTrackColor = lerp(trackColor, trackOnColor, progress)
+    val resolvedThumbColor = lerp(resolvedThumbOff, resolvedThumbOn, progress)
+    val rimAlpha = 0.14f * (1f - progress)
 
     Box(
         modifier = modifier
             .size(width, height)
-            .alpha(if (enabled) 1f else 0.5f)
+            .alpha(if (enabled) 1f else 0.45f)
             .clip(RoundedCornerShape(trackRadius))
-            .background(animTrack)
+            .background(resolvedTrackColor)
+            .border(0.65.dp, Color.White.copy(alpha = rimAlpha), RoundedCornerShape(trackRadius))
             .semantics {
                 role = Role.Switch
+                toggleableState = if (checked) ToggleableState.On else ToggleableState.Off
                 stateDescription = if (checked) "On" else "Off"
+                if (enabled) {
+                    onClick {
+                        haptics.tick()
+                        onCheckedLatest(!checkedLatest)
+                        true
+                    }
+                }
             }
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                enabled = enabled,
-                role = Role.Switch
-            ) {
-                haptics.tick()
-                onCheckedLatest(!checkedLatest)
-            }
-            .pointerInput(enabled, minX, maxX) {
+            .pointerInput(enabled, minX, maxX, reduce) {
                 if (!enabled) return@pointerInput
                 val tracker = VelocityTracker()
-                detectHorizontalDragGestures(
-                    onDragStart = {
-                        dragging = true
-                        tracker.resetTracking()
-                        scope.launch { x.stop() }
-                    },
-                    onHorizontalDrag = { change, dragAmount ->
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    tracker.resetTracking()
+                    tracker.addPosition(down.uptimeMillis, down.position)
+
+                    var isHorizontalDrag = false
+                    var dragStartThresholdCrossed = checkedLatest
+
+                    val dragChange = awaitHorizontalTouchSlopOrCancellation(down.id) { change, overSlop ->
                         change.consume()
+                        isHorizontalDrag = true
+                        dragging = true
                         tracker.addPosition(change.uptimeMillis, change.position)
-                        val nx = (x.value + dragAmount).coerceIn(minX, maxX)
-                        scope.launch {
+                        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                            x.stop()
+                            val nx = (x.value + overSlop).coerceIn(minX, maxX)
                             x.snapTo(nx)
-                            velocitySmooth.snapTo(dragAmount * 45f)
                         }
-                        val nextChecked = nx > midX
-                        if (nextChecked != checkedLatest) {
-                            haptics.tick()
-                            onCheckedLatest(nextChecked)
-                        }
-                    },
-                    onDragEnd = {
-                        dragging = false
-                        scope.launch { velocitySmooth.animateTo(0f, spring(dampingRatio = 0.8f, stiffness = 320f)) }
-                    },
-                    onDragCancel = {
-                        dragging = false
-                        scope.launch { velocitySmooth.animateTo(0f, spring(dampingRatio = 0.8f, stiffness = 320f)) }
                     }
-                )
+
+                    if (isHorizontalDrag && dragChange != null) {
+                        dragStartThresholdCrossed = x.value > midX
+                        val completed = horizontalDrag(dragChange.id) { change ->
+                            val delta = change.positionChange().x
+                            change.consume()
+                            tracker.addPosition(change.uptimeMillis, change.position)
+                            val nx = (x.value + delta).coerceIn(minX, maxX)
+                            scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                                x.snapTo(nx)
+                            }
+                            val overMid = nx > midX
+                            if (overMid != dragStartThresholdCrossed) {
+                                dragStartThresholdCrossed = overMid
+                                haptics.tick()
+                            }
+                        }
+
+                        val vx = if (completed) tracker.calculateVelocity().x else 0f
+                        val projected = x.value + vx * 0.06f
+                        val finalChecked = projected > midX
+                        dragging = false
+                        if (finalChecked != checkedLatest) {
+                            if (!completed) haptics.tick()
+                            onCheckedLatest(finalChecked)
+                        }
+                        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                            val target = if (finalChecked) maxX else minX
+                            if (reduce) {
+                                x.snapTo(target)
+                            } else {
+                                x.animateTo(
+                                    targetValue = target,
+                                    animationSpec = appleSpring,
+                                    initialVelocity = vx
+                                )
+                            }
+                        }
+                    } else if (!isHorizontalDrag) {
+                        // Wait cleanly for release without consuming vertical scroll
+                        val upOrCancel = currentEvent.changes.firstOrNull { it.id == down.id }
+                        if (upOrCancel == null || (!upOrCancel.isConsumed && !upOrCancel.pressed)) {
+                            haptics.tick()
+                            onCheckedLatest(!checkedLatest)
+                        } else {
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val ptr = event.changes.firstOrNull { it.id == down.id } ?: break
+                                if (ptr.isConsumed) break
+                                if (!ptr.pressed) {
+                                    ptr.consume()
+                                    haptics.tick()
+                                    onCheckedLatest(!checkedLatest)
+                                    break
+                                }
+                            }
+                        }
+                    }
+                }
             }
     ) {
         val thumbDp = with(density) { thumbPx.toDp() }
         Box(
             modifier = Modifier
-                .offset { IntOffset(x.value.roundToInt(), insetPx.roundToInt()) }
-                .size(thumbDp)
                 .graphicsLayer {
-                    scaleX = sx
-                    scaleY = sy
+                    translationX = x.value
+                    translationY = insetPx
                 }
-                .clip(RoundedCornerShape(thumbRadius))
-                .background(animThumb)
+                .size(thumbDp)
+                .shadow(
+                    elevation = 3.dp,
+                    shape = CircleShape,
+                    ambientColor = Color.Black.copy(alpha = 0.45f),
+                    spotColor = Color.Black.copy(alpha = 0.45f)
+                )
+                .clip(CircleShape)
+                .background(resolvedThumbColor)
+                .border(0.5.dp, Color.Black.copy(alpha = 0.08f), CircleShape)
         )
     }
 }

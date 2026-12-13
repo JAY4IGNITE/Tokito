@@ -2,7 +2,7 @@ package com.teamtokito.tokito.ui.screens
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -15,9 +15,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -29,7 +30,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
@@ -38,27 +38,26 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.teamtokito.tokito.ui.components.Motion
 import com.teamtokito.tokito.ui.components.TokitoBrandPalette
 import com.teamtokito.tokito.ui.components.TokitoMark
 import com.teamtokito.tokito.ui.components.rememberHaptics
 import com.teamtokito.tokito.ui.components.rememberReducedMotion
+import com.teamtokito.tokito.ui.components.smoothStep
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private const val NAME = "Tokito"
-private val ExpoOut = CubicBezierEasing(0.16f, 1f, 0.3f, 1f)
-private val ExitEase = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
+private val FluidExitEase = CubicBezierEasing(0.40f, 0.00f, 0.20f, 1.00f)
 
 /**
  * Brand entrance splash on solid dark Surface (#0B1217):
  *
- *  1. The terracotta accent block glides in smoothly from the right along the isometric axis;
- *  2. the cream left bracket sweeps in from the left, arriving last to lock around the orange block
- *     and complete the Tokito mark with a subtle magnetic settle;
- *  3. the "Tokito" wordmark and terracotta-flanked tagline reveal cleanly;
- *  4. a smooth depth zoom-dissolve hands off seamlessly into the application.
+ *  1. The terracotta accent block glides smoothly from the right along the 2:1 isometric axis;
+ *  2. the cream left bracket sweeps in from the left, arriving last to wrap around the orange block
+ *     and complete the mark on a continuous critically-damped spring curve;
+ *  3. the "Tokito" wordmark glides cleanly into view beneath the mark using pure GPU transforms;
+ *  4. a two-stage S-curve cross-dissolve lifts the lockup away before smoothly revealing the app.
  */
 @Composable
 fun TokitoSplash(full: Boolean, onReadyForContent: () -> Unit, onFinished: () -> Unit) {
@@ -66,176 +65,159 @@ fun TokitoSplash(full: Boolean, onReadyForContent: () -> Unit, onFinished: () ->
     val haptics = rememberHaptics()
     val density = LocalDensity.current
 
-    // Piece progress: 1f = off-screen origin, 0f = locked in place
+    // Piece progress: 1f = entry origin, 0f = locked in place
     val rightTravel = remember { Animatable(if (reduce) 0f else 1f) }
     val leftTravel = remember { Animatable(if (reduce) 0f else 1f) }
     val rightAlpha = remember { Animatable(if (reduce) 1f else 0f) }
     val leftAlpha = remember { Animatable(if (reduce) 1f else 0f) }
-    val lockPulse = remember { Animatable(1f) }
 
+    // Continuous 0f -> NAME.length + 1f progress for smooth per-letter rise
     val letters = remember { Animatable(if (reduce) NAME.length + 1f else 0f) }
-    val tagline = remember { Animatable(if (reduce) 1f else 0f) }
-    val exit = remember { Animatable(1f) }
+    // 0f = fully visible, 1f = completely exited
+    val exitProgress = remember { Animatable(0f) }
     var skipped by remember { mutableStateOf(false) }
 
-    // Pre-compose the app behind the solid #0B1217 surface before the glide begins
-    // so the motion choreography runs without main-thread frame drops.
+    // Warm the underlying Compose hierarchy & shaders on solid #0B1217 before frame 1 of motion.
     suspend fun letContentBuild() {
         onReadyForContent()
-        withFrameNanos { }
-        withFrameNanos { }
+        repeat(3) { withFrameNanos { } }
     }
 
     LaunchedEffect(skipped) {
         if (skipped) {
             onReadyForContent()
-            exit.animateTo(0f, Motion.fade(160))
+            exitProgress.animateTo(1f, tween(durationMillis = 180, easing = FluidExitEase))
             onFinished()
             return@LaunchedEffect
         }
         if (reduce) {
             letContentBuild()
-            delay(420)
-            exit.animateTo(0f, Motion.fade(200))
+            delay(400)
+            exitProgress.animateTo(1f, tween(durationMillis = 200, easing = FluidExitEase))
             onFinished()
             return@LaunchedEffect
         }
 
         letContentBuild()
 
-        val rightDur = if (full) 440 else 320
-        val leftDelay = if (full) 150L else 100L
-        val leftDur = if (full) 480 else 360
+        val glideSpring = spring<Float>(
+            dampingRatio = 0.90f,
+            stiffness = if (full) 210f else 290f
+        )
+        val lockSpring = spring<Float>(
+            dampingRatio = 0.88f,
+            stiffness = if (full) 195f else 270f
+        )
 
-        // 1 & 2. Orange enters from right first; white/cream enters from left last to lock the mark.
         coroutineScope {
+            // 1. Orange enters smoothly from the right
             launch {
-                launch { rightAlpha.animateTo(1f, tween(durationMillis = rightDur / 2, easing = LinearEasing)) }
-                rightTravel.animateTo(0f, tween(durationMillis = rightDur, easing = ExpoOut))
-            }
-            launch {
-                delay(leftDelay)
-                launch { leftAlpha.animateTo(1f, tween(durationMillis = leftDur / 2, easing = LinearEasing)) }
-                leftTravel.animateTo(0f, tween(durationMillis = leftDur, easing = ExpoOut))
-
-                // Magnetic lock settle when left piece snaps into the right anchor
-                haptics.tick()
-                lockPulse.animateTo(1.032f, spring(dampingRatio = 0.85f, stiffness = 900f))
-                lockPulse.animateTo(1f, Motion.snappy())
-            }
-            // 3. Wordmark & tagline follow as the mark completes
-            launch {
-                delay(if (full) 380L else 240L)
-                coroutineScope {
-                    launch {
-                        letters.animateTo(
-                            NAME.length + 1f,
-                            Motion.fade(if (full) NAME.length * 70 else NAME.length * 48, easing = LinearEasing)
-                        )
-                    }
-                    launch {
-                        delay(if (full) 240L else 150L)
-                        tagline.animateTo(1f, tween(durationMillis = if (full) 320 else 220, easing = ExpoOut))
-                    }
+                launch {
+                    rightAlpha.animateTo(
+                        1f,
+                        tween(durationMillis = if (full) 260 else 200, easing = FastOutSlowInEasing)
+                    )
                 }
+                rightTravel.animateTo(0f, glideSpring)
+            }
+            // 2. Cream bracket arrives from the left last and locks into place
+            launch {
+                delay(if (full) 140L else 95L)
+                launch {
+                    leftAlpha.animateTo(
+                        1f,
+                        tween(durationMillis = if (full) 280 else 210, easing = FastOutSlowInEasing)
+                    )
+                }
+                launch {
+                    delay(if (full) 240L else 170L)
+                    haptics.tick()
+                }
+                leftTravel.animateTo(0f, lockSpring)
+            }
+            // 3. Wordmark glides up cleanly as the mark settles
+            launch {
+                delay(if (full) 320L else 210L)
+                letters.animateTo(
+                    NAME.length + 1f,
+                    tween(durationMillis = if (full) 440 else 320, easing = FastOutSlowInEasing)
+                )
             }
         }
 
-        delay(if (full) 280L else 140L)
+        delay(if (full) 220L else 130L)
 
-        // 4. Smooth depth dissolve into the app
-        exit.animateTo(0f, tween(durationMillis = if (full) 340 else 280, easing = ExitEase))
+        // 4. Silky S-curve dissolve into the app
+        exitProgress.animateTo(1f, tween(durationMillis = if (full) 400 else 320, easing = FluidExitEase))
         onFinished()
     }
 
-    val rightStartX = with(density) { 64.dp.toPx() }
+    val rightStartX = with(density) { 48.dp.toPx() }
     val rightStartY = with(density) { -24.dp.toPx() }
-    val leftStartX = with(density) { -74.dp.toPx() }
+    val leftStartX = with(density) { -56.dp.toPx() }
     val leftStartY = with(density) { 28.dp.toPx() }
 
-    val exitProgress = (1f - exit.value).coerceIn(0f, 1f)
-    val contentScale = 1f + 0.06f * exitProgress
-    val contentLiftPx = with(density) { (-10).dp.toPx() } * exitProgress
+    val ex = exitProgress.value.coerceIn(0f, 1f)
+    // Lockup fades and lifts gently slightly ahead of the background veil for a seamless hand-off
+    val contentAlpha = 1f - smoothStep(0f, 0.72f, ex)
+    val backdropAlpha = 1f - smoothStep(0.14f, 1f, ex)
+    val contentScale = 1f + 0.045f * ex
+    val contentLiftPx = with(density) { (-8).dp.toPx() } * ex
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .graphicsLayer { alpha = exit.value }
+            .graphicsLayer { alpha = backdropAlpha }
             .background(TokitoBrandPalette.Surface)
+            .statusBarsPadding()
+            .navigationBarsPadding()
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { skipped = true }
             .semantics { contentDescription = "Tokito. Tap to skip" },
         contentAlignment = Alignment.Center
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.graphicsLayer {
-                scaleX = contentScale
-                scaleY = contentScale
-                translationY = contentLiftPx
-            }
+            modifier = Modifier
+                .offset(y = (-14).dp)
+                .graphicsLayer {
+                    alpha = contentAlpha
+                    scaleX = contentScale
+                    scaleY = contentScale
+                    translationY = contentLiftPx
+                }
         ) {
             TokitoMark(
-                widthFraction = 0.80f,
+                widthFraction = 0.72f,
                 onDark = true,
                 leftOffset = Offset(leftTravel.value * leftStartX, leftTravel.value * leftStartY),
                 rightOffset = Offset(rightTravel.value * rightStartX, rightTravel.value * rightStartY),
-                leftScale = 1f - 0.12f * leftTravel.value,
-                rightScale = 1f - 0.12f * rightTravel.value,
+                leftScale = 1f - 0.10f * leftTravel.value,
+                rightScale = 1f - 0.10f * rightTravel.value,
                 leftAlpha = leftAlpha.value,
                 rightAlpha = rightAlpha.value,
-                modifier = Modifier
-                    .size(128.dp)
-                    .graphicsLayer {
-                        scaleX = lockPulse.value
-                        scaleY = lockPulse.value
-                    }
+                modifier = Modifier.size(88.dp)
             )
-            Spacer(Modifier.height(26.dp))
+            Spacer(Modifier.height(8.dp))
             Row(
                 horizontalArrangement = Arrangement.Center,
                 modifier = Modifier.clearAndSetSemantics { }
             ) {
                 NAME.forEachIndexed { i, ch ->
-                    val p = (letters.value - i).coerceIn(0f, 1f)
+                    val raw = (letters.value - i).coerceIn(0f, 1f)
+                    val p = FastOutSlowInEasing.transform(raw)
                     Text(
                         ch.toString(),
-                        style = MaterialTheme.typography.displayLarge.copy(fontSize = 46.sp, letterSpacing = (-1).sp),
+                        style = MaterialTheme.typography.displayLarge.copy(fontSize = 36.sp, letterSpacing = (-0.8).sp),
                         color = TokitoBrandPalette.Cream,
-                        modifier = Modifier
-                            .graphicsLayer {
-                                alpha = p
-                                translationY = (1f - p) * 12.dp.toPx()
-                            }
-                            .then(if (p < 1f) Modifier.blur((8f * (1f - p)).dp) else Modifier)
+                        modifier = Modifier.graphicsLayer {
+                            alpha = p
+                            val s = 0.94f + 0.06f * p
+                            scaleX = s
+                            scaleY = s
+                            translationY = (1f - p) * 9.dp.toPx()
+                        }
                     )
                 }
-            }
-            Spacer(Modifier.height(10.dp))
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.graphicsLayer {
-                    alpha = tagline.value
-                    translationY = (1f - tagline.value) * 8.dp.toPx()
-                }
-            ) {
-                Box(
-                    modifier = Modifier
-                        .width((18f * tagline.value).dp)
-                        .height(1.5.dp)
-                        .background(TokitoBrandPalette.Accent, RoundedCornerShape(1.dp))
-                )
-                Text(
-                    "Your deadlines, caught.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = TokitoBrandPalette.Cream.copy(alpha = 0.76f)
-                )
-                Box(
-                    modifier = Modifier
-                        .width((18f * tagline.value).dp)
-                        .height(1.5.dp)
-                        .background(TokitoBrandPalette.Accent, RoundedCornerShape(1.dp))
-                )
             }
         }
     }

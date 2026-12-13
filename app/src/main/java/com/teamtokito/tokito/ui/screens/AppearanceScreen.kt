@@ -96,11 +96,10 @@ fun AppearanceScreen(onBack: () -> Unit) {
             )
         }
 
-        // Theme Mode & OLED
+        // Theme Mode
         insetSection(
             key = "theme",
-            header = "Theme",
-            footer = "Pure Black uses true #000000 OLED backgrounds when dark mode is active."
+            header = "Theme"
         ) {
             row("mode") {
                 Column(modifier = Modifier.padding(Space.m)) {
@@ -134,8 +133,7 @@ fun AppearanceScreen(onBack: () -> Unit) {
         // Typography
         insetSection(
             key = "typography",
-            header = "Typography",
-            footer = "Choose the display typeface across headers, cards, and metrics."
+            header = "Typography"
         ) {
             row("font-family", Inset.iconInset) {
                 Column(modifier = Modifier.padding(horizontal = Space.m, vertical = Space.s)) {
@@ -162,8 +160,7 @@ fun AppearanceScreen(onBack: () -> Unit) {
         // Navigation & Surface Style
         insetSection(
             key = "navigation",
-            header = "Navigation & Surfaces",
-            footer = "The Floating Pill Bar adopts Echo-Music's iOS 26 centered dock and morphs smoothly into a compact orb while scrolling."
+            header = "Navigation & Surfaces"
         ) {
             row("floating-bar", Inset.iconInset) {
                 InsetRow(
@@ -220,12 +217,7 @@ fun AppearanceScreen(onBack: () -> Unit) {
         // Liquid Glass Engine Controls
         insetSection(
             key = "liquid-glass",
-            header = "Liquid Glass",
-            footer = if (glassSupported) {
-                "Real-time backdrop blur, vibrancy, and AGSL lens refraction (Android 12+)."
-            } else {
-                "Hardware Liquid Glass requires Android 12 (API 31) or newer. Using frosted fallback."
-            }
+            header = "Liquid Glass"
         ) {
             row("glass-master", Inset.iconInset) {
                 InsetRow(

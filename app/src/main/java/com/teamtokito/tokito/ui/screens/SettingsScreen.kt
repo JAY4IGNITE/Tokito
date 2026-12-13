@@ -7,6 +7,7 @@ import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -23,11 +24,14 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -44,7 +48,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityCompat
 import androidx.lifecycle.Lifecycle
@@ -121,6 +131,7 @@ fun SettingsScreen(
     var confirm by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
     var appLock by remember { mutableStateOf(AppLock.isEnabled(context)) }
     var lockAfter by remember { mutableStateOf(AppLock.lockAfterMs(context)) }
+    var lockMenuExpanded by remember { mutableStateOf(false) }
     var showVoiceSheet by remember { mutableStateOf(false) }
     var activeVoice by remember { mutableStateOf(VoiceManager.getActiveVoice(context)) }
 
@@ -267,11 +278,7 @@ fun SettingsScreen(
         if (showSecurity) {
             insetSection(
                 key = "security",
-                header = "Security",
-                footer = if (lockAvailable)
-                    "Personal details always ask for your fingerprint. App lock also asks when you open Tokito."
-                else
-                    "Set a screen lock on your phone (PIN, pattern or fingerprint) to use app lock."
+                header = "Security"
             ) {
                 row("applock", Inset.iconInset) {
                     InsetRow(
@@ -297,12 +304,74 @@ fun SettingsScreen(
                             title = "Lock",
                             icon = AppleSymbols.Clock,
                             iconTint = colors.textMid,
-                            value = lockAfterLabel(lockAfter),
-                            chevron = true,
                             onClick = {
-                                val next = when (lockAfter) { 0L -> 60_000L; 60_000L -> 300_000L; else -> 0L }
-                                AppLock.setLockAfterMs(context, next)
-                                lockAfter = next
+                                haptics.tick()
+                                lockMenuExpanded = true
+                            },
+                            trailing = {
+                                Box {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Text(
+                                            text = lockAfterLabel(lockAfter),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = colors.textMid
+                                        )
+                                        AppleUpDownChevrons(tint = colors.textMid)
+                                    }
+                                    DropdownMenu(
+                                        expanded = lockMenuExpanded,
+                                        onDismissRequest = { lockMenuExpanded = false },
+                                        shape = RoundedCornerShape(16.dp),
+                                        containerColor = colors.surface,
+                                        modifier = Modifier
+                                            .widthIn(min = 216.dp)
+                                            .border(0.75.dp, colors.cardBorder, RoundedCornerShape(16.dp))
+                                    ) {
+                                        LockTimingOptions.forEachIndexed { index, (ms, label) ->
+                                            val selected = lockAfter == ms
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clickable {
+                                                        haptics.confirm()
+                                                        AppLock.setLockAfterMs(context, ms)
+                                                        lockAfter = ms
+                                                        lockMenuExpanded = false
+                                                    }
+                                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier.size(16.dp),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    if (selected) {
+                                                        Icon(
+                                                            imageVector = AppleSymbols.Checkmark,
+                                                            contentDescription = "Selected",
+                                                            tint = colors.accent,
+                                                            modifier = Modifier.size(15.dp)
+                                                        )
+                                                    }
+                                                }
+                                                Text(
+                                                    text = label,
+                                                    style = MaterialTheme.typography.bodyLarge.copy(
+                                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+                                                    ),
+                                                    color = if (selected) colors.textHigh else colors.textHigh.copy(alpha = 0.9f)
+                                                )
+                                            }
+                                            if (index < LockTimingOptions.lastIndex) {
+                                                HorizontalDivider(color = colors.separator, thickness = 0.5.dp)
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         )
                     }
@@ -316,8 +385,7 @@ fun SettingsScreen(
             }
             insetSection(
                 key = "access",
-                header = "Access",
-                footer = "Tokito only reads what these allow. You can turn any of them off in Android settings."
+                header = "Access"
             ) {
                 row("listener", Inset.iconInset) {
                     PermissionRow("Notifications", "Read what arrives, to find things you need to do", AppleSymbols.Bell, listener) {
@@ -456,8 +524,7 @@ fun SettingsScreen(
         if (showStored) {
             insetSection(
                 key = "stored",
-                header = "Stored on this phone",
-                footer = "Tap a kind of data to clear just that."
+                header = "Stored on this phone"
             ) {
                 row("commitments") { InsetRow(title = "Things that need you", value = "${counts.commitments}") }
                 row("tasks") { InsetRow(title = "Tasks and reminders", value = "${counts.tasks}") }
@@ -469,7 +536,7 @@ fun SettingsScreen(
         }
 
         if (showErase) {
-            insetSection(key = "erase", footer = "Deletes everything Tokito has stored on this phone. This can't be undone.") {
+            insetSection(key = "erase") {
                 row("erase") {
                     InsetRow(title = "Erase all data", destructive = true, onClick = { confirm = "Erase all data?" to clear.everything })
                 }
@@ -634,10 +701,36 @@ private fun StoredRow(title: String, count: Int, onClear: () -> Unit) {
     )
 }
 
-private fun lockAfterLabel(ms: Long): String = when (ms) {
-    0L -> "Immediately"
-    60_000L -> "After 1 minute"
-    else -> "After 5 minutes"
+private val LockTimingOptions = listOf(
+    0L to "Immediately",
+    60_000L to "After 1 minute",
+    300_000L to "After 5 minutes",
+    900_000L to "After 15 minutes"
+)
+
+private fun lockAfterLabel(ms: Long): String =
+    LockTimingOptions.firstOrNull { it.first == ms }?.second
+        ?: if (ms <= 0L) "Immediately" else "After ${ms / 60_000L} minutes"
+
+@Composable
+private fun AppleUpDownChevrons(tint: Color) {
+    Canvas(modifier = Modifier.size(13.dp)) {
+        val w = size.width
+        val h = size.height
+        val stroke = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val up = Path().apply {
+            moveTo(w * 0.24f, h * 0.36f)
+            lineTo(w * 0.50f, h * 0.14f)
+            lineTo(w * 0.76f, h * 0.36f)
+        }
+        val down = Path().apply {
+            moveTo(w * 0.24f, h * 0.64f)
+            lineTo(w * 0.50f, h * 0.86f)
+            lineTo(w * 0.76f, h * 0.64f)
+        }
+        drawPath(up, tint, style = stroke)
+        drawPath(down, tint, style = stroke)
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)

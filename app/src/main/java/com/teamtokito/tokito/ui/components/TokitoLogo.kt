@@ -201,7 +201,7 @@ fun TokitoLogo(
     ) {
         TokitoMark(
             modifier = Modifier.fillMaxSize(),
-            widthFraction = 0.60f,
+            widthFraction = 0.50f,
             onDark = true
         )
     }

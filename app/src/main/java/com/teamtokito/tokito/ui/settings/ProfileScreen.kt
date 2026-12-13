@@ -384,8 +384,7 @@ private fun PersonalDetailsContent(
 
         insetSection(
             key = "ids",
-            header = "ID numbers",
-            footer = "Tap a number to show it. Tokito asks for your fingerprint before filling these into another app."
+            header = "ID numbers"
         ) {
             row("aadhaar", Inset.iconInset) {
                 InsetRow(
@@ -420,8 +419,7 @@ private fun PersonalDetailsContent(
 
         insetSection(
             key = "bank",
-            header = "Bank account",
-            footer = "Stored encrypted in hardware vault. Used for autofill and account queries."
+            header = "Bank account"
         ) {
             row("bank_name", Inset.iconInset) {
                 InsetRow(
@@ -452,8 +450,7 @@ private fun PersonalDetailsContent(
 
         insetSection(
             key = "cards",
-            header = "ATM & Cards",
-            footer = "Tap card number or PIN to show. Sealed in hardware keystore."
+            header = "ATM & Cards"
         ) {
             row("card_num", Inset.iconInset) {
                 InsetRow(
@@ -485,8 +482,7 @@ private fun PersonalDetailsContent(
 
         insetSection(
             key = "passwords",
-            header = "Stored passwords & PINs",
-            footer = "Zero-knowledge on-device vault. Locked by biometrics and hardware keys."
+            header = "Stored passwords & PINs"
         ) {
             row("mobile_pin", Inset.iconInset) {
                 InsetRow(
@@ -513,7 +509,7 @@ private fun PersonalDetailsContent(
         }
 
         if (documentsOrNull == null) skeletonSection("docs-loading", rows = 2)
-        else insetSection(key = "docs", header = "Documents", footer = "Stored encrypted. Only viewable after unlocking.") {
+        else insetSection(key = "docs", header = "Documents") {
             if (documents.isEmpty()) {
                 row("none") {
                     InsetRow(
@@ -549,8 +545,7 @@ private fun PersonalDetailsContent(
             row("address") { FieldRow("Address", address, { address = it }, "Street, city, postcode", singleLine = false, capitalize = true) }
         }
         insetSection(
-            key = "autofill",
-            footer = "Set Tokito as Android's autofill service and it fills these into forms in other apps. They never leave this device unencrypted."
+            key = "autofill"
         ) {
             row("autofill", Inset.iconInset) {
                 InsetRow(
@@ -848,7 +843,7 @@ private fun ReviewSheet(
                     TokitoTextField(cardNumber, { cardNumber = it }, "0000 0000 0000 0000", label = "Card number", keyboardType = KeyboardType.Number)
                 }
             }
-            InsetGroup(footer = "Adds anything missing to your details, so autofill can use it. Nothing you already have is overwritten.") {
+            InsetGroup {
                 row("use") {
                     InsetRow(
                         title = "Use for autofill",
