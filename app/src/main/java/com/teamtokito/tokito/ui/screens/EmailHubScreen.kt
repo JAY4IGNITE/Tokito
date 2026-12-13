@@ -527,7 +527,7 @@ fun EmailHubScreen(onBack: (() -> Unit)? = null) {
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
                     Text(
-                        "Redirect URI: ${EmailOAuthManager.REDIRECT_URI}",
+                        "Gmail redirect: ${EmailOAuthManager.GMAIL_REDIRECT_URI}\nOutlook redirect: ${EmailOAuthManager.REDIRECT_URI}",
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.textMid
                     )

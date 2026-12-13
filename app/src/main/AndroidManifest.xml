@@ -102,6 +102,7 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="com.teamtokito.tokito" android:host="oauth2redirect" />
+                <data android:scheme="com.teamtokito.tokito" android:path="/oauth2redirect" />
             </intent-filter>
         </activity>
 

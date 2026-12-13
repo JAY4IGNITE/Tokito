@@ -27,6 +27,10 @@ import java.util.Base64
 object EmailOAuthManager {
 
     const val REDIRECT_URI = "com.teamtokito.tokito://oauth2redirect"
+    const val GMAIL_REDIRECT_URI = "com.teamtokito.tokito:/oauth2redirect"
+
+    fun redirectUriFor(provider: EmailProvider): String =
+        if (provider == EmailProvider.GMAIL) GMAIL_REDIRECT_URI else REDIRECT_URI
     private const val PREFS = "tokito_email_oauth_pending"
     private const val GMAIL_AUTH = "https://accounts.google.com/o/oauth2/v2/auth"
     private const val GMAIL_TOKEN = "https://oauth2.googleapis.com/token"
@@ -61,9 +65,10 @@ object EmailOAuthManager {
         val base = if (provider == EmailProvider.GMAIL) GMAIL_AUTH else OUTLOOK_AUTH
         val scope = if (provider == EmailProvider.GMAIL) GMAIL_SCOPE else OUTLOOK_SCOPE
         val extra = if (provider == EmailProvider.GMAIL) "&access_type=offline&prompt=consent" else "&prompt=select_account"
+        val redirect = redirectUriFor(provider)
         return "$base?client_id=${enc(clientId)}" +
             "&response_type=code" +
-            "&redirect_uri=${enc(REDIRECT_URI)}" +
+            "&redirect_uri=${enc(redirect)}" +
             "&scope=${enc(scope)}" +
             "&state=${enc(state)}" +
             "&code_challenge=${enc(challenge)}" +
@@ -164,7 +169,7 @@ object EmailOAuthManager {
             put("client_id", clientId)
             put("grant_type", "authorization_code")
             put("code", code)
-            put("redirect_uri", REDIRECT_URI)
+            put("redirect_uri", redirectUriFor(provider))
             put("code_verifier", verifier)
             if (provider == EmailProvider.OUTLOOK) put("scope", OUTLOOK_SCOPE)
         }
