@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
@@ -30,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.exp
+import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
@@ -58,7 +60,7 @@ private class PerimeterGeometry(
 )
 
 private fun buildPerimeterGeometry(w: Float, h: Float, cornerRadiusPx: Float): PerimeterGeometry {
-    val startY = h * 0.24f
+    val startY = h * 0.22f
     val endSideY = h - cornerRadiusPx
     val segStep = 10f
     val arcSteps = 16
@@ -180,63 +182,152 @@ private class WaveCanvasCache {
     var shaderAngleC: Float = 25f
     var wavePhase: Float = 0f
     var rimPhase: Float = 0f
+    var voiceEnv: Float = 0f
 }
 
 /**
- * Subtle luminous ring pulse inside the active mic button so voice feedback feels cohesive
- * with the outer perimeter waves.
+ * Multi-ring expanding voice aura around the mic orb:
+ *  - LISTENING: dual concentric ripple waves that accelerate and brighten with [level]
+ *  - SPEAKING: rhythmic harmonic pulse ring + rotating sweep rim
+ *  - THINKING: smooth dual-arc orbital spinner
  */
 @Composable
 internal fun MicOrbAuraRing(
-    active: Boolean,
+    state: VoiceAssistantState,
     level: Float,
     modifier: Modifier = Modifier
 ) {
     val reduce = rememberReducedMotion()
-    val clock = rememberTokitoClock(running = active && !reduce)
+    val isActive = state == VoiceAssistantState.LISTENING ||
+        state == VoiceAssistantState.SPEAKING ||
+        state == VoiceAssistantState.THINKING
+    val clock = rememberTokitoClock(running = isActive && !reduce)
     val envelope = remember { EnvelopeHolder() }
 
     Canvas(modifier = modifier) {
-        val target = level.coerceIn(0f, 1f)
-        envelope.value += (target - envelope.value) * if (target > envelope.value) 0.36f else 0.10f
+        if (!isActive) return@Canvas
+        val target = if (state == VoiceAssistantState.LISTENING) level.coerceIn(0f, 1f) else 0f
+        envelope.value += (target - envelope.value) * if (target > envelope.value) 0.42f else 0.12f
         val env = envelope.value
         val t = if (reduce) 0f else clock.floatValue
-        val pulse = 0.5f + 0.5f * sin(t * 4.2f)
-        val strokePx = (1.1f + 0.9f * env + 0.35f * pulse).dp.toPx()
-        val inset = strokePx * 0.8f
+
+        val cx = size.width / 2f
+        val cy = size.height / 2f
+        val coreRadius = size.minDimension * 0.34f
+        val maxExpand = size.minDimension * 0.15f
+
+        if (state == VoiceAssistantState.THINKING) {
+            val spin = if (reduce) 0f else (t * 210f) % 360f
+            val arcRadius = coreRadius + 3.dp.toPx()
+            val arcSize = Size(arcRadius * 2f, arcRadius * 2f)
+            val arcTopLeft = Offset(cx - arcRadius, cy - arcRadius)
+            drawArc(
+                color = VoicePalette.CyanAccent.copy(alpha = 0.88f),
+                startAngle = spin,
+                sweepAngle = 115f,
+                useCenter = false,
+                topLeft = arcTopLeft,
+                size = arcSize,
+                style = Stroke(width = 2.2.dp.toPx(), cap = StrokeCap.Round)
+            )
+            drawArc(
+                color = VoicePalette.BlueBright.copy(alpha = 0.72f),
+                startAngle = spin + 180f,
+                sweepAngle = 85f,
+                useCenter = false,
+                topLeft = arcTopLeft,
+                size = arcSize,
+                style = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round)
+            )
+            return@Canvas
+        }
+
+        // Expanding concentric ripples (2 staggered waves)
+        val rippleSpeed = if (state == VoiceAssistantState.LISTENING) 0.85f + 0.70f * env else 1.05f
+        val rippleCount = 2
+        for (i in 0 until rippleCount) {
+            val phase = if (reduce) 0.35f + i * 0.4f else ((t * rippleSpeed + i * 0.5f) % 1f)
+            val fade = (1f - phase).pow(1.6f)
+            val ampBoost = if (state == VoiceAssistantState.LISTENING) (0.55f + 0.45f * env) else 0.75f
+            val r = coreRadius + phase * maxExpand * (0.75f + 0.45f * env)
+            val strokeW = (1.8f * fade + 0.6f).dp.toPx()
+            val ringColor = if (i == 0) VoicePalette.BlueBright else VoicePalette.CyanAccent
+            drawCircle(
+                color = ringColor.copy(alpha = (0.78f * fade * ampBoost).coerceIn(0f, 0.85f)),
+                radius = r,
+                center = Offset(cx, cy),
+                style = Stroke(width = strokeW)
+            )
+        }
+
+        // Crisp specular rim on the orb edge
+        val pulse = 0.5f + 0.5f * sin(t * 4.8f)
+        val strokePx = (1.3f + 0.85f * env + 0.35f * pulse).dp.toPx()
         drawCircle(
             brush = Brush.sweepGradient(
                 listOf(
-                    VoicePalette.CyanGlow.copy(alpha = 0.78f + 0.18f * env),
-                    VoicePalette.BlueBright.copy(alpha = 0.65f + 0.25f * pulse),
-                    VoicePalette.Iris.copy(alpha = 0.72f),
-                    VoicePalette.CyanGlow.copy(alpha = 0.78f + 0.18f * env)
+                    VoicePalette.CyanGlow.copy(alpha = 0.82f + 0.16f * env),
+                    VoicePalette.BlueBright.copy(alpha = 0.70f + 0.25f * pulse),
+                    VoicePalette.CyanAccent.copy(alpha = 0.78f),
+                    VoicePalette.CyanGlow.copy(alpha = 0.82f + 0.16f * env)
                 )
             ),
-            radius = (size.minDimension / 2f) - inset,
+            radius = coreRadius,
+            center = Offset(cx, cy),
             style = Stroke(width = strokePx)
         )
     }
 }
 
 /**
- * Seamless 3-layer rounded-corner chromatic liquid wave aura (left edge -> bottom-left corner arc ->
- * bottom edge -> bottom-right corner arc -> right edge).
- * Precomputes perimeter geometry & shaders for zero-allocation 60/120fps motion, gentle ambient
- * breathing & rotating sweep gradients (independent of speech/text), and seamless top alpha fade.
+ * Animated 3-dot processing indicator for the THINKING state.
+ */
+@Composable
+internal fun ThinkingDotsGlyph(
+    modifier: Modifier = Modifier,
+    dotColor: Color = VoicePalette.CyanAccent
+) {
+    val reduce = rememberReducedMotion()
+    val clock = rememberTokitoClock(running = !reduce)
+
+    Canvas(modifier = modifier) {
+        val t = if (reduce) 0f else clock.floatValue
+        val baseR = 2.5.dp.toPx()
+        val gap = 7.dp.toPx()
+        val cx = size.width / 2f
+        val cy = size.height / 2f
+        for (i in -1..1) {
+            val wave = if (reduce) 0.5f else 0.5f + 0.5f * sin(t * 6.4f - i * 1.15f)
+            val r = baseR * (0.72f + 0.46f * wave)
+            val yOff = if (reduce) 0f else -2.2.dp.toPx() * wave
+            val alpha = 0.40f + 0.60f * wave
+            val color = if (i == 0 && wave > 0.55f) VoicePalette.BlueBright else dotColor
+            drawCircle(
+                color = color.copy(alpha = alpha),
+                radius = r,
+                center = Offset(cx + i * gap, cy + yOff)
+            )
+        }
+    }
+}
+
+/**
+ * Seamless 3-layer rounded-corner liquid wave aura (left edge -> bottom-left corner arc ->
+ * bottom edge -> bottom-right corner arc -> right edge) reactive to [state] and voice [level].
  */
 @Composable
 internal fun GeminiWavyEdgeCanvas(
     state: VoiceAssistantState,
+    level: Float,
     modifier: Modifier = Modifier
 ) {
     val reduce = rememberReducedMotion()
     val stateIntensity by animateFloatAsState(
         targetValue = when (state) {
-            VoiceAssistantState.LISTENING -> 0.88f
-            VoiceAssistantState.SPEAKING -> 0.92f
-            VoiceAssistantState.THINKING -> 0.82f
-            else -> 0.45f
+            VoiceAssistantState.LISTENING -> 0.92f
+            VoiceAssistantState.SPEAKING -> 0.96f
+            VoiceAssistantState.THINKING -> 0.86f
+            else -> 0.36f
         },
         animationSpec = Motion.standard(),
         label = "edgeWaveIntensity"
@@ -268,15 +359,33 @@ internal fun GeminiWavyEdgeCanvas(
         val h = size.height
         if (w <= 1f || h <= 1f) return@Canvas
 
-        // Gentle autonomous ambient tide — completely decoupled from speech RMS or spoken words
-        val breath = if (reduce) 0.5f else 0.5f + 0.5f * sin(t * 0.90f)
-        val energy = ((0.22f + 0.14f * breath) * stateIntensity).coerceIn(0f, 1f)
+        // Smooth VU envelope: responsive to live speech while listening, rhythmic cadence while speaking
+        val targetVoice = when {
+            reduce -> 0.25f
+            state == VoiceAssistantState.LISTENING -> level.coerceIn(0f, 1f)
+            state == VoiceAssistantState.SPEAKING -> (0.35f + 0.45f * (0.5f + 0.5f * sin(t * 5.2f)) * (0.7f + 0.3f * sin(t * 2.1f)))
+            state == VoiceAssistantState.THINKING -> 0.32f + 0.20f * (0.5f + 0.5f * sin(t * 3.8f))
+            else -> 0.05f
+        }
+        cache.voiceEnv += (targetVoice - cache.voiceEnv) * if (targetVoice > cache.voiceEnv) 0.38f else 0.10f
+        val env = cache.voiceEnv
 
-        cache.wavePhase += dt * 0.92f
-        cache.rimPhase += dt * 0.82f
-        cache.shaderAngleA += dt * 13f
-        cache.shaderAngleB -= dt * 18f
-        cache.shaderAngleC += dt * 24f
+        val breath = if (reduce) 0.5f else 0.5f + 0.5f * sin(t * 1.15f)
+        val energy = ((0.24f + 0.14f * breath + 0.62f * env) * stateIntensity).coerceIn(0.12f, 1.15f)
+
+        val motionRate = when (state) {
+            VoiceAssistantState.THINKING -> 1.85f
+            VoiceAssistantState.SPEAKING -> 1.35f + 0.45f * env
+            VoiceAssistantState.LISTENING -> 1.05f + 0.90f * env
+            else -> 0.65f
+        }
+        val shaderRate = if (state == VoiceAssistantState.THINKING) 2.2f else 1.0f + 0.55f * env
+
+        cache.wavePhase += dt * 1.05f * motionRate
+        cache.rimPhase += dt * 0.95f * motionRate
+        cache.shaderAngleA += dt * 14f * shaderRate
+        cache.shaderAngleB -= dt * 20f * shaderRate
+        cache.shaderAngleC += dt * 28f * shaderRate
         val wt = cache.wavePhase
 
         val cornerRadiusPx = 42.dp.toPx().coerceAtMost(w * 0.22f)
@@ -313,11 +422,11 @@ internal fun GeminiWavyEdgeCanvas(
             cache.lumaShader = SweepGradient(
                 cx, cy,
                 intArrayOf(
-                    VoicePalette.BlueBright.copy(alpha = 0.94f).toArgb(),
-                    VoicePalette.CyanAccent.copy(alpha = 0.98f).toArgb(),
+                    VoicePalette.BlueBright.copy(alpha = 0.96f).toArgb(),
+                    VoicePalette.CyanAccent.copy(alpha = 1.00f).toArgb(),
                     VoicePalette.Indigo.copy(alpha = 0.94f).toArgb(),
                     VoicePalette.Violet.copy(alpha = 0.92f).toArgb(),
-                    VoicePalette.BlueBright.copy(alpha = 0.94f).toArgb()
+                    VoicePalette.BlueBright.copy(alpha = 0.96f).toArgb()
                 ),
                 floatArrayOf(0f, 0.25f, 0.52f, 0.78f, 1f)
             )
@@ -353,20 +462,20 @@ internal fun GeminiWavyEdgeCanvas(
         primaryPaint.shader = cache.primaryShader
         lumaPaint.shader = cache.lumaShader
 
-        val flareScaleX = 0.80f + 0.14f * breath
-        val flareScaleY = 0.42f + 0.10f * breath
+        val flareScaleX = 0.80f + 0.14f * breath + 0.16f * env
+        val flareScaleY = 0.42f + 0.10f * breath + 0.16f * env
         val flareCenterShift = sin(cache.rimPhase * 0.65f) * w * 0.06f
         flareMatrix.reset()
         flareMatrix.setScale(flareScaleX, flareScaleY, w * 0.5f, h)
         flareMatrix.postTranslate(flareCenterShift, 0f)
         cache.flareShader?.setLocalMatrix(flareMatrix)
         flarePaint.shader = cache.flareShader
-        flarePaint.alpha = ((0.24f + 0.12f * breath) * stateIntensity * 255f).roundToInt().coerceIn(0, 255)
+        flarePaint.alpha = ((0.20f + 0.12f * breath + 0.24f * env) * stateIntensity * 255f).roundToInt().coerceIn(0, 255)
 
-        val edgeAlpha = (0.50f + 0.22f * energy).coerceIn(0.34f, 0.78f)
+        val edgeAlpha = (0.44f + 0.36f * energy).coerceIn(0.28f, 0.90f)
         ambientPaint.alpha = (edgeAlpha * 0.72f * 255f).roundToInt().coerceIn(0, 255)
-        primaryPaint.alpha = (edgeAlpha * 0.86f * 255f).roundToInt().coerceIn(0, 255)
-        lumaPaint.alpha = (edgeAlpha * (0.58f + 0.14f * breath) * 255f).roundToInt().coerceIn(0, 255)
+        primaryPaint.alpha = (edgeAlpha * 0.88f * 255f).roundToInt().coerceIn(0, 255)
+        lumaPaint.alpha = (edgeAlpha * (0.60f + 0.22f * env) * 255f).roundToInt().coerceIn(0, 255)
 
         val outerBlurPx = 36.dp.toPx()
         val midBlurPx = 18.dp.toPx()
@@ -442,82 +551,82 @@ internal fun GeminiWavyEdgeCanvas(
 
         fillWaveRibbon(
             out = ambientPath,
-            baseThicknessPx = (28f + 12f * energy) * density,
-            amp1Px = (3.0f + 2.5f * breath) * density,
+            baseThicknessPx = (24f + 22f * energy) * density,
+            amp1Px = (3.0f + 2.5f * breath + 5.5f * env) * density,
             freq1 = 1.5f,
             speed1 = 0.95f,
-            amp2Px = (1.8f + 1.5f * breath) * density,
+            amp2Px = (1.8f + 1.5f * breath + 3.0f * env) * density,
             freq2 = 2.6f,
             speed2 = -1.25f,
             amp3Px = 0f,
             freq3 = 1f,
             speed3 = 0f,
-            bottomSwellPx = (12f + 6f * breath) * density,
+            bottomSwellPx = (10f + 6f * breath + 16f * env) * density,
             phase = 0.2f
         )
 
         fillWaveRibbon(
             out = primaryPath,
-            baseThicknessPx = (13f + 6f * energy) * density,
-            amp1Px = (2.2f + 1.8f * breath) * density,
+            baseThicknessPx = (11f + 11f * energy) * density,
+            amp1Px = (2.2f + 1.8f * breath + 4.5f * env) * density,
             freq1 = 1.8f,
             speed1 = 1.15f,
-            amp2Px = (1.4f + 1.2f * breath) * density,
+            amp2Px = (1.4f + 1.2f * breath + 2.8f * env) * density,
             freq2 = 3.1f,
             speed2 = -1.55f,
-            amp3Px = 0.9f * density,
+            amp3Px = (0.9f + 2.0f * env) * density,
             freq3 = 4.4f,
             speed3 = 1.8f,
-            bottomSwellPx = (7f + 4f * breath) * density,
+            bottomSwellPx = (6f + 4f * breath + 11f * env) * density,
             phase = 1.5f
         )
 
         fillWaveRibbon(
             out = lumaPath,
-            baseThicknessPx = (4.5f + 2.5f * energy) * density,
-            amp1Px = (1.1f + 1.0f * breath) * density,
+            baseThicknessPx = (4.0f + 4.2f * energy) * density,
+            amp1Px = (1.1f + 1.0f * breath + 2.6f * env) * density,
             freq1 = 2.0f,
             speed1 = -1.35f,
-            amp2Px = (0.7f + 0.7f * breath) * density,
+            amp2Px = (0.7f + 0.7f * breath + 1.6f * env) * density,
             freq2 = 3.6f,
             speed2 = 1.65f,
-            amp3Px = 0.5f * density,
+            amp3Px = (0.5f + 1.2f * env) * density,
             freq3 = 4.8f,
             speed3 = -1.95f,
-            bottomSwellPx = (3.5f + 2.5f * breath) * density,
+            bottomSwellPx = (3.0f + 2.5f * breath + 6.5f * env) * density,
             phase = 3.1f
         )
 
         drawIntoCanvas { canvas ->
             val nc = canvas.nativeCanvas
             nc.drawPath(ambientPath, ambientPaint)
-            nc.drawRect(0f, h * 0.56f, w, h, flarePaint)
+            nc.drawRect(0f, h * 0.54f, w, h, flarePaint)
             nc.drawPath(primaryPath, primaryPaint)
             nc.drawPath(lumaPath, lumaPaint)
         }
 
-        val shift = sin(cache.rimPhase) * 0.14f
-        val peakHighlight = VoicePalette.CyanAccent.copy(alpha = (edgeAlpha * (0.64f + 0.16f * breath)).coerceIn(0f, 1f))
+        val shift = sin(cache.rimPhase) * 0.16f
+        val peakHighlight = VoicePalette.CyanAccent.copy(alpha = (edgeAlpha * (0.68f + 0.24f * env)).coerceIn(0f, 1f))
         val rimBrush = Brush.horizontalGradient(
-            0.00f to VoicePalette.Violet.copy(alpha = edgeAlpha * 0.50f),
-            (0.28f + shift).coerceIn(0.06f, 0.85f) to VoicePalette.BlueBright.copy(alpha = edgeAlpha * 0.72f),
+            0.00f to VoicePalette.Violet.copy(alpha = edgeAlpha * 0.55f),
+            (0.28f + shift).coerceIn(0.06f, 0.85f) to VoicePalette.BlueBright.copy(alpha = edgeAlpha * 0.78f),
             (0.52f - shift * 0.6f).coerceIn(0.15f, 0.88f) to peakHighlight,
-            (0.76f - shift).coerceIn(0.20f, 0.94f) to VoicePalette.CyanGlow.copy(alpha = edgeAlpha * 0.76f),
-            1.00f to VoicePalette.Indigo.copy(alpha = edgeAlpha * 0.52f)
+            (0.76f - shift).coerceIn(0.20f, 0.94f) to VoicePalette.CyanGlow.copy(alpha = edgeAlpha * 0.80f),
+            1.00f to VoicePalette.Indigo.copy(alpha = edgeAlpha * 0.55f)
         )
         drawRoundRect(
             brush = rimBrush,
             topLeft = Offset(1.dp.toPx(), 1.dp.toPx()),
             size = Size(w - 2.dp.toPx(), h - 2.dp.toPx()),
             cornerRadius = CornerRadius(cornerRadiusPx, cornerRadiusPx),
-            style = Stroke(width = (1.3f + 0.35f * breath).dp.toPx())
+            style = Stroke(width = (1.3f + 0.4f * breath + 0.9f * env).dp.toPx())
         )
 
         drawRect(
             brush = Brush.verticalGradient(
                 0.00f to Color.Transparent,
-                0.24f to Color.Transparent,
-                0.56f to Color.White,
+                0.22f to Color.Transparent,
+                0.54f to Color.White,
                 1.00f to Color.White
             ),
             blendMode = BlendMode.DstIn
@@ -543,18 +652,18 @@ internal fun GeminiLiveBarsGlyph(
 
     Canvas(modifier = modifier) {
         val target = if (listening) level.coerceIn(0f, 1f) else 0f
-        envelope.value += (target - envelope.value) * if (target > envelope.value) 0.36f else 0.10f
+        envelope.value += (target - envelope.value) * if (target > envelope.value) 0.42f else 0.12f
         val env = envelope.value
         val t = if (reduce) 0f else clock.floatValue
-        val barWidth = 2.3.dp.toPx()
-        val gap = 2.5.dp.toPx()
+        val barWidth = 2.5.dp.toPx()
+        val gap = 2.4.dp.toPx()
         val totalWidth = 4 * barWidth + 3 * gap
         val startX = (size.width - totalWidth) / 2f
         val centerY = size.height / 2f
-        val baseFractions = floatArrayOf(0.42f, 0.84f, 0.66f, 0.44f)
+        val baseFractions = floatArrayOf(0.38f, 0.78f, 0.62f, 0.40f)
         val centerWeights = floatArrayOf(0.75f, 1.0f, 0.95f, 0.75f)
 
-        val brush = if (listening || speaking) {
+        val brush = if (listening || speaking || thinking) {
             Brush.horizontalGradient(listOf(VoicePalette.CyanAccent, VoicePalette.BlueBright, VoicePalette.Violet))
         } else {
             SolidColor(activeTint)
@@ -563,12 +672,12 @@ internal fun GeminiLiveBarsGlyph(
         for (i in 0 until 4) {
             val animMod = when {
                 reduce -> 0f
-                listening -> (0.20f * sin(t * 7.5f + i * 1.15f) + 0.48f * env) * centerWeights[i]
-                speaking -> (0.30f * sin(t * 9.8f + i * 1.25f) + 0.08f * cos(t * 5.1f - i)) * centerWeights[i]
-                thinking -> 0.22f * sin(t * 4.4f + i * 0.95f) * centerWeights[i]
+                listening -> (0.18f * sin(t * 7.8f + i * 1.20f) + 0.58f * env) * centerWeights[i]
+                speaking -> (0.34f * sin(t * 9.8f + i * 1.30f) + 0.12f * cos(t * 5.1f - i)) * centerWeights[i]
+                thinking -> 0.28f * sin(t * 5.6f - i * 0.95f) * centerWeights[i]
                 else -> 0f
             }
-            val barH = (size.height * (baseFractions[i] + animMod)).coerceIn(4.dp.toPx(), size.height * 0.94f)
+            val barH = (size.height * (baseFractions[i] + animMod)).coerceIn(4.dp.toPx(), size.height * 0.96f)
             val x = startX + i * (barWidth + gap)
             drawRoundRect(
                 brush = brush,

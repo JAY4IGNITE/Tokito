@@ -1,6 +1,5 @@
 package com.teamtokito.tokito.ui.screens
 
-import android.content.Context
 import android.content.Intent
 import android.provider.Settings
 import android.widget.Toast

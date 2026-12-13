@@ -33,8 +33,6 @@ data class RoutingDecision(
  * - Code & Math / Open Reasoning / Knowledge Q&A -> Gemma 2B / LFM 230M / Installed LLM
  */
 object SmartModelRouter {
-    private const val TAG = "SmartModelRouter"
-
     /**
      * Classifies a natural language query into a specific use case.
      */
