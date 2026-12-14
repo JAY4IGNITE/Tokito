@@ -88,7 +88,8 @@ val LocalGlass = staticCompositionLocalOf<GlassEnvironment?> { null }
 fun Modifier.glassBackdrop(): Modifier = composed {
     val env = LocalGlass.current
     if (env != null && !rememberReducedTransparency() && LocalThemeConfig.current.glass.globalEnabled) {
-        this.layerBackdrop(env.backdrop).hazeSource(env.state)
+        val base = this.layerBackdrop(env.backdrop)
+        if (isGlassSupported()) base else base.hazeSource(env.state)
     } else {
         this
     }
@@ -131,7 +132,7 @@ fun Modifier.liquidGlass(
     val lensHeightPx = with(density) { (config.lensHeight * LENS_MAX_DP * p).dp.toPx() } * resolutionScale
     val lensAmountPx = with(density) { (config.lensAmount * LENS_MAX_DP * p).dp.toPx() } * resolutionScale
 
-    val surfaceTintColor = if (!colors.isDark) Color(0xFFFCFDFF) else Color(0xFF252A38)
+    val surfaceTintColor = if (!colors.isDark) Color(0xFFFCFDFF) else Color(0xFF0A0E12)
 
     return this.drawBackdrop(
         backdrop = env.backdrop,

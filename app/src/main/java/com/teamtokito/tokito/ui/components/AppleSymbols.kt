@@ -1144,15 +1144,42 @@ object AppleSymbols {
     /** SF `qrcode.viewfinder` */
     val QrCode: ImageVector by lazy {
         multiSymbol("QrCode") {
-            strokePath {
-                moveTo(4f, 8f); lineTo(4f, 4f); lineTo(8f, 4f)
-                moveTo(16f, 4f); lineTo(20f, 4f); lineTo(20f, 8f)
-                moveTo(20f, 16f); lineTo(20f, 20f); lineTo(16f, 20f)
-                moveTo(8f, 20f); lineTo(4f, 20f); lineTo(4f, 16f)
-                moveTo(7.5f, 7.5f); lineTo(10.5f, 7.5f); lineTo(10.5f, 10.5f); lineTo(7.5f, 10.5f); close()
-                moveTo(13.5f, 7.5f); lineTo(16.5f, 7.5f); lineTo(16.5f, 10.5f); lineTo(13.5f, 10.5f); close()
-                moveTo(7.5f, 13.5f); lineTo(10.5f, 13.5f); lineTo(10.5f, 16.5f); lineTo(7.5f, 16.5f); close()
-                moveTo(13.5f, 13.5f); lineTo(16.5f, 13.5f); moveTo(16.5f, 16.5f); lineTo(13.5f, 16.5f)
+            // Smooth Apple SF curved viewfinder corner brackets
+            strokePath(width = 1.9f) {
+                moveTo(3.5f, 8.2f); lineTo(3.5f, 5.7f); quadTo(3.5f, 3.5f, 5.7f, 3.5f); lineTo(8.2f, 3.5f)
+                moveTo(15.8f, 3.5f); lineTo(18.3f, 3.5f); quadTo(20.5f, 3.5f, 20.5f, 5.7f); lineTo(20.5f, 8.2f)
+                moveTo(20.5f, 15.8f); lineTo(20.5f, 18.3f); quadTo(20.5f, 20.5f, 18.3f, 20.5f); lineTo(15.8f, 20.5f)
+                moveTo(8.2f, 20.5f); lineTo(5.7f, 20.5f); quadTo(3.5f, 20.5f, 3.5f, 18.3f); lineTo(3.5f, 15.8f)
+            }
+            // Three crisp QR corner finder markers
+            strokePath(width = 1.45f) {
+                fun finderBox(left: Float, top: Float, right: Float, bottom: Float, r: Float = 0.5f) {
+                    moveTo(left + r, top)
+                    lineTo(right - r, top); quadTo(right, top, right, top + r)
+                    lineTo(right, bottom - r); quadTo(right, bottom, right - r, bottom)
+                    lineTo(left + r, bottom); quadTo(left, bottom, left, bottom - r)
+                    lineTo(left, top + r); quadTo(left, top, left + r, top)
+                    close()
+                }
+                finderBox(7.2f, 7.2f, 10.4f, 10.4f)
+                finderBox(13.6f, 7.2f, 16.8f, 10.4f)
+                finderBox(7.2f, 13.6f, 10.4f, 16.8f)
+            }
+            // Bottom-right QR data blocks
+            fillPath {
+                fun dot(left: Float, top: Float, right: Float, bottom: Float, r: Float = 0.35f) {
+                    moveTo(left + r, top)
+                    lineTo(right - r, top); quadTo(right, top, right, top + r)
+                    lineTo(right, bottom - r); quadTo(right, bottom, right - r, bottom)
+                    lineTo(left + r, bottom); quadTo(left, bottom, left, bottom - r)
+                    lineTo(left, top + r); quadTo(left, top, left + r, top)
+                    close()
+                }
+                dot(12.9f, 12.9f, 14.55f, 14.55f)
+                dot(15.85f, 12.9f, 17.5f, 14.55f)
+                dot(14.35f, 14.35f, 16.05f, 16.05f)
+                dot(12.9f, 15.85f, 14.55f, 17.5f)
+                dot(15.85f, 15.85f, 17.5f, 17.5f)
             }
         }
     }

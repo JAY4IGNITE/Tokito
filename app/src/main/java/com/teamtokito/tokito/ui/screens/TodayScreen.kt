@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -51,6 +52,7 @@ import com.teamtokito.tokito.ui.components.SwipeAction
 import com.teamtokito.tokito.ui.components.SwipeActionBox
 import com.teamtokito.tokito.ui.components.UrgentBadge
 import com.teamtokito.tokito.ui.components.insetSection
+import com.teamtokito.tokito.ui.components.rememberHaptics
 import com.teamtokito.tokito.ui.components.skeletonSection
 import com.teamtokito.tokito.ui.theme.Tokito
 import com.teamtokito.tokito.ui.theme.TokitoColors
@@ -70,33 +72,25 @@ fun TodayScreen(
     history: List<AutomationHistory>,
     onDone: (CapturedEvent) -> Unit,
     onOpenHistory: () -> Unit,
+    onOpenUrgent: () -> Unit = {},
     onOpenAsk: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
     loading: Boolean = false
 ) {
     val colors = Tokito.colors
-    val context = LocalContext.current
-    var capture by remember { androidx.compose.runtime.mutableStateOf(false) }
-    var access by remember { androidx.compose.runtime.mutableStateOf(false) }
-    androidx.lifecycle.compose.LifecycleResumeEffect(context) {
-        capture = context.getSharedPreferences("tokito_prefs", 0).getBoolean("watch_deadlines", true)
-        access = com.teamtokito.tokito.automation.PermissionChecker.hasNotificationListenerPermission(context)
-        onPauseOrDispose { }
-    }
+    val haptics = rememberHaptics()
+    val listState = rememberLazyListState()
+    val (capture, access) = rememberCaptureHealth()
     val now = rememberMinute()
     val today = remember(now) { SimpleDateFormat("EEEE d MMMM", Locale.getDefault()).format(Date()) }
-    val (urgent, rest) = remember(events) { events.partition { it.urgency.equals("high", ignoreCase = true) } }
-    val sourceNames by androidx.compose.runtime.produceState(emptyMap<Int, String>(), events) {
-        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            val names = events.map { it.sourceApp }.distinct().associateWith { appLabel(context, it) }
-            events.associate { it.id to names.getValue(it.sourceApp) }
-        }
-    }
+    val (urgent, rest) = remember(events) { partitionUrgentEvents(events) }
+    val sourceNames = rememberSourceAppNames(events)
     var filterIndex by rememberSaveable { mutableIntStateOf(0) }
 
     LargeTitleScaffold(
         title = "Today",
         eyebrow = today,
+        listState = listState,
         subtitle = {
             if (!capture || !access) androidx.compose.material3.Text(
                 if (!capture) "Commitment capture paused" else "Notification access is off",
@@ -131,8 +125,11 @@ fun TodayScreen(
                     count = "${urgent.size}",
                     icon = AppleSymbols.Bell,
                     tint = if (urgent.isNotEmpty()) colors.accent else colors.textHigh,
-                    highlighted = filterIndex == 1,
-                    onClick = { filterIndex = if (filterIndex == 1) 0 else 1 },
+                    highlighted = urgent.isNotEmpty(),
+                    onClick = {
+                        haptics.tick()
+                        onOpenUrgent()
+                    },
                     modifier = Modifier.weight(1f)
                 )
                 ShortcutPillTile(
@@ -140,37 +137,34 @@ fun TodayScreen(
                     count = "${history.size}",
                     icon = AppleSymbols.History,
                     tint = colors.textHigh,
-                    onClick = onOpenHistory,
+                    onClick = {
+                        haptics.tick()
+                        onOpenHistory()
+                    },
                     modifier = Modifier.weight(1f)
                 )
             }
         }
 
         item(key = "activity-rings") {
-            val totalPool = maxOf(history.size + events.size, 5)
+            val metrics = remember(history.size, events.size, urgent.size, colors) {
+                buildTodayActivityMetrics(
+                    handledCount = history.size,
+                    pendingCount = events.size,
+                    urgentCount = urgent.size,
+                    colors = colors
+                )
+            }
+            val totalWorkload = history.size + events.size
+            val activitySubtitle = if (totalWorkload == 0) {
+                "No activity yet"
+            } else {
+                "${history.size} of $totalWorkload handled"
+            }
             AppleActivityCard(
                 title = "Today's Activity",
-                subtitle = "${history.size} handled",
-                metrics = listOf(
-                    ActivityRingMetric(
-                        label = "Handled",
-                        current = history.size,
-                        target = totalPool,
-                        color = colors.success
-                    ),
-                    ActivityRingMetric(
-                        label = "Pending",
-                        current = events.size,
-                        target = totalPool,
-                        color = colors.accent
-                    ),
-                    ActivityRingMetric(
-                        label = "Urgent",
-                        current = urgent.size,
-                        target = maxOf(events.size, 3),
-                        color = colors.danger
-                    )
-                ),
+                subtitle = activitySubtitle,
+                metrics = metrics,
                 onClick = onOpenHistory,
                 modifier = Modifier
                     .padding(horizontal = Space.gutter)
@@ -178,7 +172,8 @@ fun TodayScreen(
             )
         }
 
-        if (events.isNotEmpty() && urgent.isNotEmpty() && rest.isNotEmpty()) {
+        val showFilterTabs = events.isNotEmpty() && ((urgent.isNotEmpty() && rest.isNotEmpty()) || filterIndex != 0)
+        if (showFilterTabs) {
             item(key = "today-filter") {
                 SegmentedTabs(
                     options = TodayFilters,
@@ -191,7 +186,10 @@ fun TodayScreen(
             }
         }
 
-        if (!capture || !access || events.isEmpty() || (filterIndex == 1 && urgent.isEmpty())) {
+        val showEmptyState = !capture || !access || events.isEmpty() ||
+            (filterIndex == 1 && urgent.isEmpty()) ||
+            (filterIndex == 2 && rest.isEmpty())
+        if (showEmptyState) {
             item(key = "empty") {
                 val cardShape = RoundedCornerShape(Space.cardRadius)
                 val borderBrush = Brush.verticalGradient(
@@ -215,11 +213,15 @@ fun TodayScreen(
                             !capture -> "Resume commitments"
                             !access -> "Find deadlines in notifications"
                             filterIndex == 1 -> "No urgent commitments"
+                            filterIndex == 2 -> "No upcoming commitments"
                             else -> "Nothing needs you"
                         },
                         message = when {
                             !capture -> "Turn on Find commitments in Settings to collect new items."
                             !access -> "Allow notification access to see new commitments here. You can still use Ask."
+                            filterIndex == 1 && rest.isNotEmpty() -> "Nothing high-priority right now. You have ${rest.size} other pending items under All."
+                            filterIndex == 1 -> "Nothing high-priority needs your attention right now."
+                            filterIndex == 2 && urgent.isNotEmpty() -> "All ${urgent.size} pending commitments are marked Urgent."
                             else -> "New commitments will appear here as they arrive."
                         }
                     )
@@ -228,6 +230,15 @@ fun TodayScreen(
                             "Open settings",
                             onOpenSettings,
                             Modifier.padding(horizontal = Space.l)
+                        )
+                        Spacer(Modifier.height(Space.xs))
+                    } else if (filterIndex != 0 && events.isNotEmpty()) {
+                        com.teamtokito.tokito.ui.components.SecondaryButton(
+                            "Show all (${events.size})",
+                            {
+                                haptics.tick()
+                                filterIndex = 0
+                            }
                         )
                         Spacer(Modifier.height(Space.xs))
                     }
@@ -300,15 +311,16 @@ private fun TodayCounts(total: Int, urgent: Int) {
     }
 }
 
-private fun LazyListScope.commitmentSection(
+internal fun LazyListScope.commitmentSection(
     key: String,
     header: String,
     events: List<CapturedEvent>,
     sourceNames: Map<Int, String>,
-    onDone: (CapturedEvent) -> Unit
+    onDone: (CapturedEvent) -> Unit,
+    headerStyle: HeaderStyle = HeaderStyle.Prominent
 ) {
     if (events.isEmpty()) return
-    insetSection(key = key, header = header, headerStyle = HeaderStyle.Prominent) {
+    insetSection(key = key, header = header, headerStyle = headerStyle) {
         rows(events, key = { it.id }, separatorInset = CommitmentTextInset) { event ->
             SwipeActionBox(
                 startAction = SwipeAction(
@@ -323,6 +335,73 @@ private fun LazyListScope.commitmentSection(
             }
         }
     }
+}
+
+internal fun partitionUrgentEvents(events: List<CapturedEvent>): Pair<List<CapturedEvent>, List<CapturedEvent>> =
+    events.partition { it.urgency.equals("high", ignoreCase = true) }
+
+internal fun filterUrgentEvents(
+    events: List<CapturedEvent>,
+    query: String,
+    sourceNames: Map<Int, String>
+): List<CapturedEvent> {
+    val q = query.trim()
+    if (q.isEmpty()) return events
+    return events.filter { event ->
+        listOfNotNull(
+            event.extractedWhat,
+            event.extractedWho,
+            event.extractedWhen,
+            event.category,
+            event.rawText,
+            sourceNames[event.id]
+        ).any { field -> field.contains(q, ignoreCase = true) }
+    }
+}
+
+@Composable
+internal fun rememberCaptureHealth(): Pair<Boolean, Boolean> {
+    val context = LocalContext.current
+    var capture by remember {
+        androidx.compose.runtime.mutableStateOf(
+            context.getSharedPreferences("tokito_prefs", 0).getBoolean("watch_deadlines", true)
+        )
+    }
+    var access by remember {
+        androidx.compose.runtime.mutableStateOf(
+            com.teamtokito.tokito.automation.PermissionChecker.hasNotificationListenerPermission(context)
+        )
+    }
+    androidx.lifecycle.compose.LifecycleResumeEffect(context) {
+        capture = context.getSharedPreferences("tokito_prefs", 0).getBoolean("watch_deadlines", true)
+        access = com.teamtokito.tokito.automation.PermissionChecker.hasNotificationListenerPermission(context)
+        onPauseOrDispose { }
+    }
+    return capture to access
+}
+
+@Composable
+internal fun rememberSourceAppNames(events: List<CapturedEvent>): Map<Int, String> {
+    val context = LocalContext.current
+    val initial = remember(events) {
+        buildMap {
+            events.forEach { e ->
+                cachedAppLabel(e.sourceApp)?.let { put(e.id, it) }
+            }
+        }
+    }
+    val resolved by androidx.compose.runtime.produceState(initial, events) {
+        val uncached = events.any { cachedAppLabel(it.sourceApp) == null }
+        if (!uncached) {
+            value = initial
+            return@produceState
+        }
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val names = events.map { it.sourceApp }.distinct().associateWith { appLabel(context, it) }
+            events.associate { it.id to names.getValue(it.sourceApp) }
+        }
+    }
+    return resolved
 }
 
 /** One executed action: what, when, and the outcome only when it was not a plain success. */
@@ -340,6 +419,42 @@ fun ActionRow(item: AutomationHistory, colors: TokitoColors) {
         iconTint = tint,
         value = label,
         valueColor = tint
+    )
+}
+
+/**
+ * Computes real Today's Activity ring metrics from actual handled actions and pending commitments,
+ * avoiding synthetic minimum targets like 5 or 3 when counts are zero.
+ */
+internal fun buildTodayActivityMetrics(
+    handledCount: Int,
+    pendingCount: Int,
+    urgentCount: Int,
+    colors: TokitoColors
+): List<ActivityRingMetric> {
+    val safeHandled = handledCount.coerceAtLeast(0)
+    val safePending = pendingCount.coerceAtLeast(0)
+    val safeUrgent = urgentCount.coerceIn(0, safePending)
+    val totalWorkload = safeHandled + safePending
+    return listOf(
+        ActivityRingMetric(
+            label = "Handled",
+            current = safeHandled,
+            target = totalWorkload,
+            color = colors.success
+        ),
+        ActivityRingMetric(
+            label = "Pending",
+            current = safePending,
+            target = totalWorkload,
+            color = colors.accent
+        ),
+        ActivityRingMetric(
+            label = "Urgent",
+            current = safeUrgent,
+            target = safePending,
+            color = colors.danger
+        )
     )
 }
 

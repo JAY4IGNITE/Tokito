@@ -28,6 +28,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -76,7 +77,7 @@ fun AppleActivityCard(
 ) {
     val colors = Tokito.colors
     val haptics = rememberHaptics()
-    var appeared by remember { mutableStateOf(false) }
+    var appeared by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(Unit) { appeared = true }
 
     val animatedProgress = metrics.mapIndexed { index, metric ->
@@ -204,46 +205,54 @@ fun AppleActivityCard(
 
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(Space.s)
+                verticalArrangement = Arrangement.spacedBy(Space.m)
             ) {
-                metrics.forEachIndexed { index, metric ->
+                metrics.forEach { metric ->
                     val pct = (metric.progress * 100).toInt().coerceAtMost(999)
-                    Row(
+                    val unitSuffix = if (metric.unit.isNotBlank()) " ${metric.unit}" else ""
+                    val readout = if (metric.target > 0) {
+                        "${metric.current}/${metric.target}$unitSuffix"
+                    } else {
+                        "${metric.current}$unitSuffix"
+                    }
+                    Column(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalArrangement = Arrangement.spacedBy(1.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(9.dp)
-                                .clip(CircleShape)
-                                .background(metric.color)
-                        )
-                        Spacer(Modifier.width(Space.s))
-                        Column(modifier = Modifier.weight(1f)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(8.dp)
+                                    .clip(CircleShape)
+                                    .background(metric.color)
+                            )
+                            Spacer(Modifier.width(Space.s))
                             Text(
                                 text = metric.label,
                                 style = MaterialTheme.typography.labelMedium,
                                 color = colors.textMid,
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
                             )
-                            val unitSuffix = if (metric.unit.isNotBlank()) " ${metric.unit}" else ""
+                            Spacer(Modifier.width(Space.s))
                             Text(
-                                text = "${metric.current}/${metric.target}$unitSuffix",
-                                style = MaterialTheme.typography.titleSmall.metricNumber(),
+                                text = "$pct%",
+                                style = MaterialTheme.typography.labelSmall.metricNumber(),
                                 fontWeight = FontWeight.SemiBold,
-                                color = colors.textHigh
+                                color = metric.color
                             )
                         }
                         Text(
-                            text = "$pct%",
-                            style = MaterialTheme.typography.labelSmall.metricNumber(),
+                            text = readout,
+                            style = MaterialTheme.typography.titleSmall.metricNumber(),
                             fontWeight = FontWeight.SemiBold,
-                            color = metric.color
+                            color = colors.textHigh,
+                            modifier = Modifier.padding(start = 8.dp + Space.s)
                         )
-                    }
-                    if (index < metrics.lastIndex) {
-                        Spacer(Modifier.height(1.dp))
                     }
                 }
             }
