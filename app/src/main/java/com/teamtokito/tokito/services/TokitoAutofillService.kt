@@ -14,6 +14,7 @@ import android.service.autofill.SaveRequest
 import android.view.autofill.AutofillId
 import android.view.autofill.AutofillValue
 import android.widget.RemoteViews
+import com.teamtokito.tokito.R
 import com.teamtokito.tokito.db.AppDatabase
 import com.teamtokito.tokito.db.entities.UserProfile
 import com.teamtokito.tokito.documents.Identity
@@ -114,8 +115,8 @@ class TokitoAutofillService : AutofillService() {
         val profile = AppDatabase.getDatabase(applicationContext).userProfileDao().getUserProfileSync()
 
         if (needsUnlock) {
-            val presentation = RemoteViews(packageName, android.R.layout.simple_list_item_1).apply {
-                setTextViewText(android.R.id.text1, "Tokito · unlock to fill your ID details")
+            val presentation = RemoteViews(packageName, R.layout.autofill_chip_row).apply {
+                setTextViewText(R.id.autofill_label, "Tokito · unlock to fill your ID details")
             }
             val intent = Intent(this, AutofillUnlockActivity::class.java)
                 .putParcelableArrayListExtra(AutofillUnlockActivity.EXTRA_IDS, ArrayList(fields.keys))
@@ -135,8 +136,8 @@ class TokitoAutofillService : AutofillService() {
 
         // Without biometric unlock, only fill non-vault UserProfile fields; never decrypt IdentityStore.
         val identity = Identity()
-        val presentation = RemoteViews(packageName, android.R.layout.simple_list_item_1).apply {
-            setTextViewText(android.R.id.text1, "Tokito · fill your details")
+        val presentation = RemoteViews(packageName, R.layout.autofill_chip_row).apply {
+            setTextViewText(R.id.autofill_label, "Tokito · fill your details")
         }
         @Suppress("DEPRECATION") // the Presentations overload needs API 33; minSdk is 26
         val builder = Dataset.Builder(presentation)

@@ -163,6 +163,7 @@ object Routes {
 class MainActivity : FragmentActivity() {
     private var ttsEngine: TtsEngine? = null
     private var sttManager: SpeechToTextManager? = null
+    private var widgetActionState by mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // The system starting window (brand-dark, no icon) hands over to TokitoSplash.
@@ -170,6 +171,7 @@ class MainActivity : FragmentActivity() {
         // Content draws behind the status and navigation bars; the glass bars sit over it.
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        widgetActionState = intent?.getStringExtra(TokitoWidgetProvider.EXTRA_WIDGET_ACTION)
 
 
         val tts = TtsEngine(this)
@@ -773,6 +775,19 @@ class MainActivity : FragmentActivity() {
                     }
                 }
 
+                LaunchedEffect(widgetActionState, showSplash, locked, contentReady, entryComplete, stepperOnboarded, onboarded) {
+                    val action = widgetActionState
+                    if (action != null && !showSplash && !locked && contentReady && entryComplete && stepperOnboarded && onboarded) {
+                        widgetActionState = null
+                        when (action) {
+                            TokitoWidgetProvider.VALUE_ASK -> {
+                                navController.selectTab(Tab.Ask, navController.currentBackStackEntry?.destination?.route)
+                            }
+                            TokitoWidgetProvider.VALUE_VOICE -> startVoiceInput()
+                        }
+                    }
+                }
+
                 // Leaving the app mid-sentence stops the microphone rather than listening in the background.
                 val lifecycleOwner = LocalLifecycleOwner.current
                 DisposableEffect(lifecycleOwner) {
@@ -790,6 +805,12 @@ class MainActivity : FragmentActivity() {
             }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        widgetActionState = intent.getStringExtra(TokitoWidgetProvider.EXTRA_WIDGET_ACTION)
     }
 
     override fun onDestroy() {

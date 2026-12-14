@@ -20,9 +20,7 @@ Tokito captures notifications, extracts commitments, protects links and messages
 
 ---
 
-## Project Structure
-
-- `app/` — Android application (Kotlin, Jetpack Compose, Room, MediaPipe GenAI, TFLite, Tink)
+## Project Structure- `app/` — Android application (Kotlin, Jetpack Compose, Room, MediaPipe GenAI, TFLite, Tink)
 - `backend/` — Express 5 + MongoDB GridFS backup server
 - `branding/` — SVG and PNG app icon assets
 - `docs/` — [Architecture](docs/ARCHITECTURE.md), [Security Model](docs/SECURITY.md), and [Setup Guide](docs/SETUP.md)

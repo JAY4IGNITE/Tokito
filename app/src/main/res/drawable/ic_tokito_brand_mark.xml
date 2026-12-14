@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="100"
+    android:viewportHeight="100">
+    <!-- Left wing: Warm Cream (#F7EFE6) -->
+    <path
+        android:fillColor="#FFF7EFE6"
+        android:pathData="M8.00,46.01 Q8.00,41.81 12.20,39.71 L65.54,13.04 Q69.32,11.15 69.32,14.93 L69.32,26.69 Q69.32,30.47 65.54,32.36 L32.70,48.78 Q30.68,49.79 30.68,51.81 L30.68,57.01 Q30.68,59.03 32.70,58.02 L40.93,53.91 Q44.12,52.31 44.12,55.50 L44.12,67.85 Q44.12,71.63 40.34,73.52 L12.20,87.59 Q8.00,89.69 8.00,85.49 Z" />
+    <!-- Right facet: Burnt Orange (#D96B2B) -->
+    <path
+        android:fillColor="#FFD96B2B"
+        android:pathData="M51.68,52.31 Q51.68,48.53 55.46,46.64 L88.22,30.26 Q92.00,28.37 92.00,32.15 L92.00,64.91 Q92.00,68.69 88.22,70.58 L55.46,86.96 Q51.68,88.85 51.68,85.07 Z" />
+</vector>

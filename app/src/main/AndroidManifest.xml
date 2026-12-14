@@ -140,6 +140,19 @@
                 android:resource="@xml/scanguard_widget_info" />
         </receiver>
 
+        <!-- Home Screen Widget for Tokito Quick Assistant -->
+        <receiver
+            android:name=".TokitoWidgetProvider"
+            android:label="Tokito Assistant"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/tokito_widget_info" />
+        </receiver>
+
         <!-- LinkGuard: on-device link scanning interstitial.
              Registered as a BROWSABLE http/https handler so the user can route taps on
              links through Tokito; safe links are forwarded to the real browser instantly. -->
