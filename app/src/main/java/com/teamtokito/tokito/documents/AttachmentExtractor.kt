@@ -146,7 +146,7 @@ suspend fun extractAttachmentFromBitmap(
 ): ChatAttachment? = withContext(Dispatchers.IO) {
     val extracted = VisualContextExtractor.extractVisualText(bitmap).trim()
     val fraudReport = MirageVLM.detectVisualFraud(context, bitmap)
-    val warning = if (fraudReport.isFraudSuspected && fraudReport.indicators.isNotEmpty()) {
+    val warning = if (fraudReport?.isFraudSuspected == true && fraudReport.indicators.isNotEmpty()) {
         fraudReport.indicators.joinToString(", ")
     } else {
         null

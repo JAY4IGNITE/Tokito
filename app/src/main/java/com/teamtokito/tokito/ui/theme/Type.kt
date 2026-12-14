@@ -55,18 +55,18 @@ fun tokitoTypography(preset: FontPreset = FontPreset.INTER): Typography {
     return Typography(
         displayLarge = style(display, 34f, 40f, FontWeight.Bold),      // Large Title 34/40
         displaySmall = style(display, 30f, 36f, FontWeight.SemiBold),  // Expressive section header
-        headlineLarge = style(display, 28f, 34f, FontWeight.SemiBold), // Title 1 28/34
+        headlineLarge = style(display, 28f, 34f, FontWeight.Bold), // Title 1 28/34
         headlineMedium = style(display, 22f, 28f, FontWeight.SemiBold),// Title 2 22/28
         headlineSmall = style(display, 20f, 25f, FontWeight.SemiBold), // Title 3 20/25
-        titleLarge = style(display, 17f, 22f, FontWeight.SemiBold),    // Headline 17/22
+        titleLarge = style(display, 18f, 24f, FontWeight.SemiBold),    // Headline 17/22
         titleMedium = style(display, 16f, 21f, FontWeight.SemiBold),   // Callout
         titleSmall = style(display, 15f, 20f, FontWeight.Medium),      // Subhead (emphasised)
-        bodyLarge = style(body, 16.5f, 22f, FontWeight.Normal),        // Body
-        bodyMedium = style(body, 14.5f, 20f, FontWeight.Normal),       // Subhead
+        bodyLarge = style(body, 16f, 24f, FontWeight.Normal),        // Body
+        bodyMedium = style(body, 14f, 20f, FontWeight.Normal),       // Subhead
         bodySmall = style(body, 13f, 18f, FontWeight.Normal),          // Footnote
-        labelLarge = style(body, 14.5f, 20f, FontWeight.SemiBold),     // Buttons & tabs
+        labelLarge = style(body, 16f, 22f, FontWeight.SemiBold),     // Buttons & tabs
         labelMedium = style(body, 12f, 16f, FontWeight.Medium),        // Caption / Eyebrow
-        labelSmall = style(body, 11f, 14f, FontWeight.Medium)          // Micro label
+        labelSmall = style(body, 12f, 16f, FontWeight.Medium)          // Micro label
     )
 }
 

@@ -91,6 +91,8 @@ class ActionExecutor(
                 )
                 ActionId.QUERY_MEMORY -> queryMemory(params["query"] ?: "")
                 ActionId.LAUNCH_CAMERA -> launchCamera()
+                ActionId.EMAIL_READ, ActionId.EMAIL_DRAFT, ActionId.EMAIL_SEND, ActionId.EMAIL_DELETE ->
+                    ActionResult(true, "Email action handled via EmailAgentController")
             }
         } catch (e: Exception) {
             Log.e(tag, "Action execution failed: ${e.message}", e)

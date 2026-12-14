@@ -54,6 +54,8 @@ fun LibraryScreen(
     onOpenFound: () -> Unit,
     onOpenKnows: () -> Unit,
     onOpenVault: () -> Unit = {},
+    onOpenEmail: () -> Unit = {},
+    onOpenScanGuard: () -> Unit = {},
     loading: Boolean = false
 ) {
     val colors = Tokito.colors
@@ -61,9 +63,9 @@ fun LibraryScreen(
     var editing by remember { mutableStateOf<Memory?>(null) }
     var adding by remember { mutableStateOf(false) }
     val q = query.trim()
-    val found = if (q.isEmpty()) notifications else notifications.filter { it.matches(q) }
-    val known = if (q.isEmpty()) memories else memories.filter { it.matches(q) }
-    val newCount = notifications.count { !it.processed }
+    val found = remember(q, notifications) { if (q.isEmpty()) notifications else notifications.filter { it.matches(q) } }
+    val known = remember(q, memories) { if (q.isEmpty()) memories else memories.filter { it.matches(q) } }
+    val newCount = remember(notifications) { notifications.count { !it.processed } }
     val handledCount = notifications.size - newCount
 
     LargeTitleScaffold(
@@ -140,6 +142,25 @@ fun LibraryScreen(
                             icon = AppleSymbols.PersonCard,
                             tint = colors.textHigh,
                             onClick = onOpenVault,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(Space.s)
+                    ) {
+                        ShortcutPillTile(
+                            title = "Emails",
+                            icon = AppleSymbols.Envelope,
+                            tint = colors.textHigh,
+                            onClick = onOpenEmail,
+                            modifier = Modifier.weight(1f)
+                        )
+                        ShortcutPillTile(
+                            title = "ScanGuard",
+                            icon = AppleSymbols.QrCode,
+                            tint = colors.accent,
+                            onClick = onOpenScanGuard,
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -230,7 +251,8 @@ fun FoundScreen(notifications: List<NotificationEntity>, actions: LibraryActions
         else -> notifications
     }
     val newCount = notifications.count { !it.processed }
-    val byDay = shown.groupBy { dayBucket(it.postTime) }
+    val now = rememberMinute()
+    val byDay = remember(shown, now) { shown.groupBy { dayBucket(it.postTime, now) } }
 
     LargeTitleScaffold(
         title = "What Tokito found",
@@ -276,7 +298,7 @@ fun KnowsScreen(memories: List<Memory>, categories: List<String>, actions: Libra
     var editing by remember { mutableStateOf<Memory?>(null) }
     var adding by remember { mutableStateOf(false) }
     val shown = if (kind == null) memories else memories.filter { it.category == kind }
-    val byKind = shown.groupBy { it.category }.toSortedMap()
+    val byKind = remember(shown) { shown.groupBy { it.category }.toSortedMap() }
 
     LargeTitleScaffold(
         title = "What Tokito knows",

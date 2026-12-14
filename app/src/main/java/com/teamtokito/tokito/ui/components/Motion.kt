@@ -37,6 +37,13 @@ import kotlin.math.PI
  * [fade] is the only tween, and it is for opacity alone: an alpha has no momentum to carry.
  */
 object Motion {
+    const val Fast = 160
+    const val Standard = 220
+    const val Navigation = 280
+    const val Sheet = 300
+    const val Expressive = 360
+    const val Success = 420
+
     private fun stiffness(response: Float): Float {
         val w = 2f * PI.toFloat() / response
         return w * w
@@ -53,7 +60,7 @@ object Motion {
     fun <T> gentle(): SpringSpec<T> = spring(dampingRatio = 1f, stiffness = GentleK)
 
     /** Opacity only. Short in, a touch shorter out, so leaving never lingers. */
-    fun <T> fade(durationMs: Int = 180, delayMs: Int = 0, easing: Easing = FastOutSlowInEasing): TweenSpec<T> =
+    fun <T> fade(durationMs: Int = Fast, delayMs: Int = 0, easing: Easing = FastOutSlowInEasing): TweenSpec<T> =
         tween(durationMillis = durationMs, delayMillis = delayMs, easing = easing)
 }
 
@@ -85,7 +92,8 @@ fun rememberReducedTransparency(): Boolean {
         } catch (e: Exception) {
             false
         }
-        reducedMotion || highContrast || Build.VERSION.SDK_INT < 31
+        val lowMemory = context.getSystemService(android.app.ActivityManager::class.java)?.isLowRamDevice == true
+        reducedMotion || highContrast || lowMemory || Build.VERSION.SDK_INT < 31
     }
 }
 

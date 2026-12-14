@@ -87,6 +87,13 @@ fun copyToClipboard(context: Context, text: String, label: String = "Tokito") {
 
 /** 4pt spacing scale. */
 object Space {
+    val xxs = 2.dp
+    val section = 40.dp
+    val hero = 48.dp
+    val touch = 48.dp
+    val cardRadius = 20.dp
+    val featureRadius = 24.dp
+    val fieldRadius = 14.dp
     val xs = 4.dp
     val s = 8.dp
     val m = 12.dp
@@ -105,7 +112,7 @@ object Space {
 @Composable
 fun TranslucentCard(
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(24.dp),
+    shape: Shape = RoundedCornerShape(Space.featureRadius),
     containerColor: Color = Tokito.colors.cardTranslucent,
     borderColor: Color = Tokito.colors.cardBorder,
     padding: PaddingValues = PaddingValues(Space.l),
@@ -339,7 +346,7 @@ fun LinkButton(
     val pressed by interaction.collectIsPressedAsState()
     Box(
         modifier = modifier
-            .sizeIn(minWidth = 48.dp, minHeight = 44.dp)
+            .sizeIn(minWidth = 48.dp, minHeight = Space.touch)
             .pressScale(interaction, pressed = 0.95f)
             .clip(CircleShape)
             .clickable(interactionSource = interaction, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
@@ -395,7 +402,7 @@ fun BarIconButton(
     val pressed by interaction.collectIsPressedAsState()
     Box(
         modifier = modifier
-            .size(40.dp)
+            .size(Space.touch)
             .pressScale(interaction, 0.92f)
             .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick)
             .semantics { this.contentDescription = contentDescription },
@@ -492,8 +499,8 @@ fun ChipButton(
     val bg by animateColorAsState(if (pressed) colors.fill else colors.cardTranslucent, Motion.snappy(), label = "chip")
     Row(
         modifier = modifier
-            .heightIn(min = 44.dp)
-            .pressScale(interaction, pressed = 0.96f)
+            .heightIn(min = Space.touch)
+            .pressScale(interaction, pressed = 0.98f)
             .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick)
             .padding(vertical = 4.dp)
             .clip(CircleShape)
@@ -749,7 +756,7 @@ fun SearchField(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(48.dp)
+                    .heightIn(min = Space.touch)
                     .clip(RoundedCornerShape(28.dp))
                     .background(colors.cardTranslucent)
                     .border(0.5.dp, colors.cardBorder, RoundedCornerShape(28.dp))

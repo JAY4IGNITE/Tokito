@@ -102,9 +102,18 @@ object LinkScanner {
             ?: "")
             .lowercase(Locale.ROOT)
 
-        // Non-web schemes: UPI payment links get their own lightweight checks.
+        // Non-web schemes: UPI payment links get their own checks; dangerous script/intent/file schemes are blocked.
         if (scheme == "upi") {
             return scanUpiLink(trimmed)
+        }
+        if (scheme in setOf("javascript", "vbscript", "data", "intent", "file")) {
+            return LinkVerdict(
+                trimmed,
+                "",
+                85,
+                RiskLevel.DANGER,
+                listOf("Dangerous '$scheme:' payload — could execute code or launch unauthorized app actions")
+            )
         }
 
         // Unparseable or schemeless input — treat with caution rather than crash.
@@ -210,6 +219,13 @@ object LinkScanner {
         if (credWord != null && registrable !in trustedDomains) {
             score += 10
             reasons += "Asks for logins/verification on an unrecognised site"
+        }
+
+        if (uri.path?.lowercase(Locale.ROOT)?.substringBefore('?')?.endsWith(".apk") == true ||
+            fullUrlLower.endsWith(".apk") || fullUrlLower.contains(".apk?")
+        ) {
+            score += 60
+            reasons += "Links directly to an Android installer (.apk) — high risk of malware"
         }
 
         if (trimmed.length > 120) {

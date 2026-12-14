@@ -19,12 +19,16 @@ import com.teamtokito.tokito.db.entities.*
         AutomationHistory::class,
         ChatHistoryEntity::class,
         UserProfile::class,
-        PersonalDocument::class
+        PersonalDocument::class,
+        EmailAccountEntity::class,
+        CachedEmailEntity::class
     ],
     // 5: documents table removed with the file finder feature
     // 6: personal_documents (encrypted ID document vault)
     // 7: multi-thread chat history + context token & model metadata
-    version = 7,
+    // 8: reconcile prior v7 chat_history column sets idempotently
+    // 9: email_accounts and cached_emails for multi-account on-device email
+    version = 9,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -41,10 +45,11 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun userProfileDao(): UserProfileDao
     abstract fun reminderDao(): ReminderDao
     abstract fun personalDocumentDao(): PersonalDocumentDao
+    abstract fun emailDao(): EmailDao
 
     companion object {
         const val NAME = "tokito_database"
-        const val VERSION = 7
+        const val VERSION = 9
 
         @Volatile
         private var INSTANCE: AppDatabase? = null
@@ -72,6 +77,70 @@ abstract class AppDatabase : RoomDatabase() {
                 db.execSQL("ALTER TABLE `chat_history` ADD COLUMN `promptTokens` INTEGER NOT NULL DEFAULT 0")
                 db.execSQL("ALTER TABLE `chat_history` ADD COLUMN `contextMaxTokens` INTEGER NOT NULL DEFAULT 0")
                 db.execSQL("ALTER TABLE `chat_history` ADD COLUMN `attachmentLabel` TEXT")
+            }
+        }
+
+        /** Reconciles any missing chat_history columns when upgrading from either v7 schema. */
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                val existing = HashSet<String>()
+                db.query("PRAGMA table_info(`chat_history`)").use { cursor ->
+                    val nameIdx = cursor.getColumnIndex("name")
+                    while (cursor.moveToNext()) {
+                        if (nameIdx >= 0) existing += cursor.getString(nameIdx)
+                    }
+                }
+                val columns = listOf(
+                    "threadId" to "`threadId` TEXT NOT NULL DEFAULT 'default-thread'",
+                    "threadTitle" to "`threadTitle` TEXT NOT NULL DEFAULT ''",
+                    "actionLabel" to "`actionLabel` TEXT",
+                    "routedModelBadge" to "`routedModelBadge` TEXT",
+                    "failed" to "`failed` INTEGER NOT NULL DEFAULT 0",
+                    "promptTokens" to "`promptTokens` INTEGER NOT NULL DEFAULT 0",
+                    "contextMaxTokens" to "`contextMaxTokens` INTEGER NOT NULL DEFAULT 0",
+                    "attachmentLabel" to "`attachmentLabel` TEXT"
+                )
+                for ((name, def) in columns) {
+                    if (name !in existing) {
+                        db.execSQL("ALTER TABLE `chat_history` ADD COLUMN $def")
+                    }
+                }
+            }
+        }
+
+        /** Adds on-device email accounts and message cache tables (v8 -> v9). */
+        val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `email_accounts` (" +
+                        "`id` TEXT NOT NULL PRIMARY KEY, " +
+                        "`provider` TEXT NOT NULL, " +
+                        "`emailAddress` TEXT NOT NULL, " +
+                        "`displayName` TEXT NOT NULL, " +
+                        "`addedAt` INTEGER NOT NULL, " +
+                        "`lastSyncedAt` INTEGER NOT NULL, " +
+                        "`syncError` TEXT)"
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `cached_emails` (" +
+                        "`id` TEXT NOT NULL PRIMARY KEY, " +
+                        "`accountId` TEXT NOT NULL, " +
+                        "`provider` TEXT NOT NULL, " +
+                        "`remoteId` TEXT NOT NULL, " +
+                        "`threadId` TEXT NOT NULL, " +
+                        "`folder` TEXT NOT NULL, " +
+                        "`fromAddress` TEXT NOT NULL, " +
+                        "`toAddresses` TEXT NOT NULL, " +
+                        "`subject` TEXT NOT NULL, " +
+                        "`snippet` TEXT NOT NULL, " +
+                        "`bodyText` TEXT NOT NULL, " +
+                        "`receivedAt` INTEGER NOT NULL, " +
+                        "`isUnread` INTEGER NOT NULL)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_cached_emails_accountId_folder_receivedAt` " +
+                        "ON `cached_emails` (`accountId`, `folder`, `receivedAt`)"
+                )
             }
         }
 
@@ -105,9 +174,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     NAME
                 )
-                .addMigrations(MIGRATION_5_6, MIGRATION_6_7)
-                // Only for schema jumps with no migration path (development builds).
-                .fallbackToDestructiveMigration(dropAllTables = true)
+                .addMigrations(MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
                 .build()
                 INSTANCE = instance
                 instance

@@ -67,8 +67,8 @@ internal constructor(
           try {
             layerCoordinates.localPositionOf(coordinates)
           } catch (_: Exception) {
-            // TODO: outer transformations lead to wrong position calculation
-            coordinates.positionInWindow() - layerCoordinates.positionInWindow()
+            if (!coordinates.isAttached || !layerCoordinates.isAttached) return
+            layerCoordinates.windowToLocal(coordinates.localToWindow(androidx.compose.ui.geometry.Offset.Zero))
           }
         translate(-offset.x, -offset.y)
       },

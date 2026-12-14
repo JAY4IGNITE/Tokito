@@ -55,6 +55,9 @@ object ModelCatalog {
 
     private const val PREFS = "tokito_models"
     private const val KEY_ACTIVE = "active_model_id"
+    private const val KEY_LAYA_ENABLED = "laya_enabled"
+    private const val KEY_MIRAGE_ENABLED = "mirage_vlm_enabled"
+    private const val KEY_WHISTLE_ENABLED = "whistle_stt_enabled"
     private const val LEGACY_PATH = "/data/local/tmp/gemma.bin"
 
     private val installedCache = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
@@ -64,6 +67,7 @@ object ModelCatalog {
     fun invalidateCache() {
         installedCache.clear()
         cachedActiveModelId = null
+        cachedModelDir = null
     }
 
     fun warmCache(context: Context) {
@@ -110,7 +114,7 @@ object ModelCatalog {
             sizeBytes = 1_346_427_328L,
             fileName = "gemma-1.1-2b-it-cpu-int4.bin",
             downloadUrl = "https://huggingface.co/AmareshHebbar/pocketllm-models/resolve/main/gemma-1.1-2b-it-cpu-int4.bin",
-            description = "Instruction-tuned 2B model optimized for on-device task extraction, smart replies, and question answering. Verified 1-click download.",
+            description = "Instruction-tuned 2B model for on-device task extraction, smart replies, and question answering.",
             category = ModelCategory.GENERAL,
             isRecommended = true,
             contextLengthTokens = 2048
@@ -235,7 +239,7 @@ object ModelCatalog {
             sizeBytes = 0L,
             fileName = "",
             downloadUrl = "",
-            description = "Offline non-autoregressive decision model running in sub-5ms. Provides calibrated intent classification, urgency gating, and conformal prediction sets with zero hallucination.",
+            description = "Classifies requests and prioritizes commitments using on-device predictions.",
             category = ModelCategory.BUILT_IN,
             isRecommended = true,
             isRuleBased = true,
@@ -244,13 +248,13 @@ object ModelCatalog {
         ModelItem(
             id = ID_RULE_BASED,
             name = "Rule-Based Regex",
-            subtitle = "Zero-Overhead Built-in",
+            subtitle = "Built-in commands",
             params = "0",
             quant = "None",
             sizeBytes = 0L,
             fileName = "",
             downloadUrl = "",
-            description = "Instant, offline rule-based natural language parser. Uses zero extra RAM and zero battery.",
+            description = "Handles supported commands on this phone without a model download.",
             category = ModelCategory.BUILT_IN,
             isRuleBased = true,
             contextLengthTokens = 2048
@@ -304,21 +308,67 @@ object ModelCatalog {
     fun isLlmModel(model: ModelItem): Boolean =
         !model.isRuleBased && model.id != ID_MIRAGE_VLM && model.id != ID_WHISTLE_STT
 
+    fun isCoRunningEngine(id: String): Boolean =
+        id == ID_LAYA || id == ID_MIRAGE_VLM || id == ID_WHISTLE_STT
+
+    fun isLayaEnabled(context: Context): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getBoolean(KEY_LAYA_ENABLED, true)
+
+    fun isMirageEnabled(context: Context): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getBoolean(KEY_MIRAGE_ENABLED, true) && isInstalled(context, ID_MIRAGE_VLM)
+
+    fun isWhistleEnabled(context: Context): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getBoolean(KEY_WHISTLE_ENABLED, true) && isInstalled(context, ID_WHISTLE_STT)
+
+    fun setCoRunningEnabled(context: Context, id: String, enabled: Boolean) {
+        val key = when (id) {
+            ID_LAYA -> KEY_LAYA_ENABLED
+            ID_MIRAGE_VLM -> KEY_MIRAGE_ENABLED
+            ID_WHISTLE_STT -> KEY_WHISTLE_ENABLED
+            else -> return
+        }
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(key, enabled)
+            .apply()
+    }
+
+    fun isModelActive(context: Context, id: String): Boolean = when (id) {
+        ID_LAYA -> isLayaEnabled(context)
+        ID_MIRAGE_VLM -> isMirageEnabled(context)
+        ID_WHISTLE_STT -> isWhistleEnabled(context)
+        else -> getActiveModelId(context) == id
+    }
+
     fun getActiveModelId(context: Context): String {
         cachedActiveModelId?.let { cached ->
-            if (cached == ID_RULE_BASED || isInstalled(context, cached)) return cached
+            if (!isCoRunningEngine(cached) && isInstalled(context, cached)) return cached
         }
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val saved = prefs.getString(KEY_ACTIVE, null)
+        // Migrate legacy selection if LAYA or a Sentry/Cactus model was previously stored in KEY_ACTIVE.
+        if (saved == ID_LAYA) {
+            setCoRunningEnabled(context, ID_LAYA, true)
+            val fallbackLlm = models.firstOrNull { isLlmModel(it) && isInstalled(context, it.id) }?.id ?: ID_RULE_BASED
+            setActiveModelId(context, fallbackLlm)
+            return fallbackLlm
+        }
         val resolved = when {
-            !saved.isNullOrBlank() && isInstalled(context, saved) -> saved
-            else -> models.firstOrNull { isLlmModel(it) && isInstalled(context, it.id) }?.id ?: ID_RULE_BASED
+            !saved.isNullOrBlank() && !isCoRunningEngine(saved) && isInstalled(context, saved) -> saved
+            else -> ID_RULE_BASED
         }
         cachedActiveModelId = resolved
         return resolved
     }
 
     fun setActiveModelId(context: Context, id: String) {
+        if (isCoRunningEngine(id)) {
+            setCoRunningEnabled(context, id, true)
+            return
+        }
         cachedActiveModelId = id
         installedCache.remove(id)
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -340,7 +390,6 @@ object ModelCatalog {
         }
         return null
     }
-
     fun getInstalledModels(context: Context): List<ModelItem> =
         models.filter { isInstalled(context, it.id) }
 

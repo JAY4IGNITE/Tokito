@@ -1,0 +1,651 @@
+package com.teamtokito.tokito.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.teamtokito.tokito.db.AppDatabase
+import com.teamtokito.tokito.db.entities.CachedEmailEntity
+import com.teamtokito.tokito.db.entities.EmailAccountEntity
+import com.teamtokito.tokito.email.EmailComposeRequest
+import com.teamtokito.tokito.email.EmailFolder
+import com.teamtokito.tokito.email.EmailOAuthManager
+import com.teamtokito.tokito.email.EmailProvider
+import com.teamtokito.tokito.email.EmailRepository
+import com.teamtokito.tokito.email.EmailTokenStore
+import com.teamtokito.tokito.ui.components.AppleSymbols
+import com.teamtokito.tokito.ui.components.BarIconButton
+import com.teamtokito.tokito.ui.components.ChipButton
+import com.teamtokito.tokito.ui.components.EmptyState
+import com.teamtokito.tokito.ui.components.Inset
+import com.teamtokito.tokito.ui.components.InsetRow
+import com.teamtokito.tokito.ui.components.LargeTitleScaffold
+import com.teamtokito.tokito.ui.components.LargeTitleSubtitle
+import com.teamtokito.tokito.ui.components.LinkButton
+import com.teamtokito.tokito.ui.components.PrimaryButton
+import com.teamtokito.tokito.ui.components.SearchField
+import com.teamtokito.tokito.ui.components.SecondaryButton
+import com.teamtokito.tokito.ui.components.SegmentedTabs
+import com.teamtokito.tokito.ui.components.Space
+import com.teamtokito.tokito.ui.components.StatusPill
+import com.teamtokito.tokito.ui.components.TokitoTextField
+import com.teamtokito.tokito.ui.components.TranslucentCard
+import com.teamtokito.tokito.ui.components.insetSection
+import com.teamtokito.tokito.ui.components.rememberHaptics
+import com.teamtokito.tokito.ui.theme.Tokito
+import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun EmailHubScreen(onBack: (() -> Unit)? = null) {
+    val context = LocalContext.current
+    val colors = Tokito.colors
+    val haptics = rememberHaptics()
+    val scope = rememberCoroutineScope()
+    val dao = remember { AppDatabase.getDatabase(context).emailDao() }
+
+    val accounts by remember { dao.observeAccounts() }.collectAsStateWithLifecycle(initialValue = emptyList())
+    var selectedAccountId by rememberSaveable { mutableStateOf<String?>(null) }
+    var folderIdx by rememberSaveable { mutableIntStateOf(0) }
+    val activeFolder = EmailFolder.entries[folderIdx]
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+
+    val allEmails by remember(activeFolder) {
+        dao.observeEmailsAllAccounts(activeFolder.name)
+    }.collectAsStateWithLifecycle(initialValue = emptyList())
+
+    val filteredEmails = remember(allEmails, selectedAccountId, searchQuery) {
+        val q = searchQuery.trim()
+        allEmails.filter { email ->
+            val okAcc = selectedAccountId == null || email.accountId == selectedAccountId
+            val okQ = q.isEmpty() ||
+                email.subject.contains(q, ignoreCase = true) ||
+                email.fromAddress.contains(q, ignoreCase = true) ||
+                email.snippet.contains(q, ignoreCase = true) ||
+                email.bodyText.contains(q, ignoreCase = true)
+            okAcc && okQ
+        }
+    }
+
+    var busy by remember { mutableStateOf(false) }
+    var statusBanner by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
+    var readingEmail by remember { mutableStateOf<CachedEmailEntity?>(null) }
+    var showCompose by remember { mutableStateOf(false) }
+    var composeInitialTo by remember { mutableStateOf("") }
+    var composeInitialSubject by remember { mutableStateOf("") }
+    var confirmDelete by remember { mutableStateOf<CachedEmailEntity?>(null) }
+    var confirmDisconnect by remember { mutableStateOf<EmailAccountEntity?>(null) }
+    var showClientIdConfig by remember { mutableStateOf(false) }
+
+    fun connectProvider(provider: EmailProvider) {
+        if (busy) return
+        val cid = EmailTokenStore.getClientId(context, provider)
+        if (cid.isBlank()) {
+            showClientIdConfig = true
+            statusBanner = "Enter your ${provider.label} OAuth Client ID to connect." to true
+            return
+        }
+        busy = true
+        statusBanner = null
+        scope.launch {
+            val res = EmailOAuthManager.startConnect(context, provider)
+            busy = false
+            res.onSuccess { addr ->
+                haptics.confirm()
+                statusBanner = "Connected $addr (${provider.label})" to false
+            }.onFailure { err ->
+                haptics.reject()
+                statusBanner = (err.message ?: "Failed to connect ${provider.label}") to true
+            }
+        }
+    }
+
+    LargeTitleScaffold(
+        title = "Emails",
+        subtitle = {
+            LargeTitleSubtitle(
+                if (accounts.isEmpty()) "Direct Gmail & Outlook · On-device"
+                else "${accounts.size} connected · No cloud AI"
+            )
+        },
+        onBack = onBack,
+        actions = {
+            BarIconButton(
+                icon = AppleSymbols.Key,
+                contentDescription = "Configure OAuth Client IDs",
+                tint = colors.textHigh,
+                onClick = { showClientIdConfig = true }
+            )
+            BarIconButton(
+                icon = AppleSymbols.ArrowCounterClockwise,
+                contentDescription = "Sync all email accounts",
+                tint = colors.textHigh,
+                onClick = {
+                    if (busy || accounts.isEmpty()) return@BarIconButton
+                    busy = true
+                    statusBanner = null
+                    scope.launch {
+                        val (count, errors) = EmailRepository.syncAllAccounts(context, activeFolder)
+                        busy = false
+                        if (errors.isEmpty()) {
+                            haptics.confirm()
+                            statusBanner = "Synced $count ${activeFolder.label.lowercase()} messages" to false
+                        } else {
+                            haptics.reject()
+                            statusBanner = errors.first() to true
+                        }
+                    }
+                }
+            )
+            if (accounts.isNotEmpty()) {
+                BarIconButton(
+                    icon = AppleSymbols.Plus,
+                    contentDescription = "Compose email",
+                    tint = colors.accent,
+                    onClick = {
+                        composeInitialTo = ""
+                        composeInitialSubject = ""
+                        showCompose = true
+                    }
+                )
+            }
+        }
+    ) {
+        if (busy) {
+            item(key = "email-busy") {
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+            }
+        }
+
+        statusBanner?.let { (msg, isErr) ->
+            item(key = "email-status") {
+                Text(
+                    text = msg,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (isErr) colors.danger else colors.accentText,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = Space.gutter, vertical = Space.xs)
+                        .semantics { liveRegion = LiveRegionMode.Polite }
+                )
+            }
+        }
+
+        item(key = "email-accounts-bar") {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = Space.gutter, vertical = Space.xs),
+                verticalArrangement = Arrangement.spacedBy(Space.xs)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(Space.xs),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (accounts.isNotEmpty()) {
+                        ChipButton(
+                            label = if (selectedAccountId == null) "All (${accounts.size}) ✓" else "All (${accounts.size})",
+                            onClick = { selectedAccountId = null }
+                        )
+                        accounts.forEach { acc ->
+                            val isSel = selectedAccountId == acc.id
+                            ChipButton(
+                                label = "${acc.emailAddress}${if (isSel) " ✓" else ""}",
+                                onClick = { selectedAccountId = if (isSel) null else acc.id }
+                            )
+                        }
+                    }
+                    ChipButton(label = "+ Gmail", onClick = { connectProvider(EmailProvider.GMAIL) })
+                    ChipButton(label = "+ Outlook", onClick = { connectProvider(EmailProvider.OUTLOOK) })
+                }
+
+                if (accounts.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(Space.xs)
+                    ) {
+                        accounts.forEach { acc ->
+                            Text(
+                                text = "Disconnect ${acc.emailAddress}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.textMid,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable(role = Role.Button) { confirmDisconnect = acc }
+                                    .padding(horizontal = 6.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        if (accounts.isNotEmpty()) {
+            item(key = "email-folders-search") {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = Space.gutter),
+                    verticalArrangement = Arrangement.spacedBy(Space.s)
+                ) {
+                    SegmentedTabs(
+                        options = EmailFolder.entries.map { it.label },
+                        selectedIndex = folderIdx,
+                        onSelect = { idx ->
+                            folderIdx = idx
+                            val f = EmailFolder.entries[idx]
+                            scope.launch {
+                                busy = true
+                                EmailRepository.syncAllAccounts(context, f)
+                                busy = false
+                            }
+                        }
+                    )
+                    SearchField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        placeholder = "Search ${activeFolder.label.lowercase()} by sender, subject, or text"
+                    )
+                }
+            }
+        }
+
+        if (accounts.isEmpty()) {
+            item(key = "email-empty-accounts") {
+                TranslucentCard(
+                    modifier = Modifier.padding(horizontal = Space.gutter, vertical = Space.m),
+                    padding = PaddingValues(Space.l)
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(Space.m)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+                            Icon(AppleSymbols.Envelope, contentDescription = null, tint = colors.accent, modifier = Modifier.size(28.dp))
+                            Column {
+                                Text("Connect Gmail or Outlook", style = MaterialTheme.typography.titleMedium, color = colors.textHigh)
+                                Text("Tokens stay in Android Keystore + Tink Vault", style = MaterialTheme.typography.bodySmall, color = colors.textMid)
+                            }
+                        }
+                        Text(
+                            "Connect as many Gmail or Outlook accounts as you need. Tokito reads, drafts, sends, and deletes mail directly from this phone with zero cloud AI.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.textMid
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(Space.s), modifier = Modifier.fillMaxWidth()) {
+                            Box(modifier = Modifier.weight(1f)) {
+                                PrimaryButton(text = "Connect Gmail", onClick = { connectProvider(EmailProvider.GMAIL) })
+                            }
+                            Box(modifier = Modifier.weight(1f)) {
+                                SecondaryButton(text = "Connect Outlook", onClick = { connectProvider(EmailProvider.OUTLOOK) })
+                            }
+                        }
+                        LinkButton(text = "Configure OAuth Client IDs", onClick = { showClientIdConfig = true })
+                    }
+                }
+            }
+        } else if (filteredEmails.isEmpty()) {
+            item(key = "email-empty-list") {
+                EmptyState(
+                    icon = AppleSymbols.Envelope,
+                    title = "No messages in ${activeFolder.label}",
+                    message = "Tap Sync above or ask Tokito \"check my emails\"."
+                )
+            }
+        } else {
+            insetSection(key = "email-list", header = "${activeFolder.label} (${filteredEmails.size})") {
+                rows(filteredEmails, key = { it.id }, separatorInset = Inset.iconInset) { item ->
+                    val timeLabel = remember(item.receivedAt) {
+                        SimpleDateFormat("d MMM, h:mm a", Locale.getDefault()).format(Date(item.receivedAt))
+                    }
+                    InsetRow(
+                        title = item.subject,
+                        subtitle = "${item.fromAddress.ifBlank { item.toAddresses }} · ${item.snippet}",
+                        icon = if (item.isUnread) AppleSymbols.Envelope else AppleSymbols.DocText,
+                        iconTint = if (item.isUnread) colors.accent else colors.textMid,
+                        value = timeLabel,
+                        chevron = true,
+                        onClick = { readingEmail = item }
+                    )
+                }
+            }
+        }
+    }
+
+    readingEmail?.let { mail ->
+        ModalBottomSheet(
+            onDismissRequest = { readingEmail = null },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = colors.surface
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = Space.gutter)
+                    .padding(bottom = Space.l)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(Space.s)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    StatusPill(text = mail.provider, tint = colors.accent)
+                    if (mail.isUnread) StatusPill(text = "Unread", tint = colors.warning)
+                }
+                Text(mail.subject, style = MaterialTheme.typography.headlineSmall, color = colors.textHigh)
+                if (mail.fromAddress.isNotBlank()) {
+                    Text("From: ${mail.fromAddress}", style = MaterialTheme.typography.bodySmall, color = colors.textMid)
+                }
+                if (mail.toAddresses.isNotBlank()) {
+                    Text("To: ${mail.toAddresses}", style = MaterialTheme.typography.bodySmall, color = colors.textMid)
+                }
+                Spacer(Modifier.height(Space.xs))
+                Text(
+                    text = mail.bodyText.ifBlank { mail.snippet },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.textHigh
+                )
+                Spacer(Modifier.height(Space.m))
+                Row(horizontalArrangement = Arrangement.spacedBy(Space.s), modifier = Modifier.fillMaxWidth()) {
+                    Box(modifier = Modifier.weight(1f)) {
+                        PrimaryButton(
+                            text = "Reply",
+                            onClick = {
+                                val replyTarget = mail.fromAddress.substringAfter('<').substringBefore('>').trim()
+                                composeInitialTo = replyTarget
+                                composeInitialSubject = if (mail.subject.startsWith("Re:", ignoreCase = true)) mail.subject else "Re: ${mail.subject}"
+                                readingEmail = null
+                                showCompose = true
+                            }
+                        )
+                    }
+                    Box(modifier = Modifier.weight(1f)) {
+                        SecondaryButton(
+                            text = "Delete",
+                            onClick = {
+                                confirmDelete = mail
+                            }
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    if (showCompose && accounts.isNotEmpty()) {
+        ComposeEmailSheet(
+            accounts = accounts,
+            initialTo = composeInitialTo,
+            initialSubject = composeInitialSubject,
+            onDismiss = { showCompose = false },
+            onSaveDraft = { acc, req ->
+                showCompose = false
+                busy = true
+                scope.launch {
+                    val res = EmailRepository.createDraft(context, acc.id, req)
+                    busy = false
+                    res.onSuccess {
+                        haptics.confirm()
+                        statusBanner = "Draft saved in ${acc.emailAddress}" to false
+                    }.onFailure {
+                        haptics.reject()
+                        statusBanner = (it.message ?: "Draft failed") to true
+                    }
+                }
+            },
+            onSend = { acc, req ->
+                showCompose = false
+                busy = true
+                scope.launch {
+                    val res = EmailRepository.sendEmail(context, acc.id, req)
+                    busy = false
+                    res.onSuccess {
+                        haptics.confirm()
+                        statusBanner = "Email sent from ${acc.emailAddress}" to false
+                    }.onFailure {
+                        haptics.reject()
+                        statusBanner = (it.message ?: "Send failed") to true
+                    }
+                }
+            }
+        )
+    }
+
+    confirmDelete?.let { mail ->
+        AlertDialog(
+            onDismissRequest = { confirmDelete = null },
+            containerColor = colors.surface,
+            shape = MaterialTheme.shapes.extraLarge,
+            title = { Text("Delete Email?", color = colors.textHigh) },
+            text = { Text("Move \"${mail.subject}\" to Trash on ${mail.provider}?", color = colors.textMid) },
+            confirmButton = {
+                LinkButton(
+                    text = "Delete",
+                    color = colors.danger,
+                    onClick = {
+                        confirmDelete = null
+                        readingEmail = null
+                        busy = true
+                        scope.launch {
+                            val res = EmailRepository.deleteEmail(context, mail)
+                            busy = false
+                            res.onSuccess {
+                                haptics.confirm()
+                                statusBanner = "Moved \"${mail.subject}\" to Trash" to false
+                            }.onFailure {
+                                haptics.reject()
+                                statusBanner = (it.message ?: "Delete failed") to true
+                            }
+                        }
+                    }
+                )
+            },
+            dismissButton = { LinkButton(text = "Cancel", onClick = { confirmDelete = null }) }
+        )
+    }
+
+    confirmDisconnect?.let { acc ->
+        AlertDialog(
+            onDismissRequest = { confirmDisconnect = null },
+            containerColor = colors.surface,
+            shape = MaterialTheme.shapes.extraLarge,
+            title = { Text("Disconnect Account?", color = colors.textHigh) },
+            text = { Text("Remove ${acc.emailAddress} (${acc.provider}), its encrypted Vault tokens, and cached messages?", color = colors.textMid) },
+            confirmButton = {
+                LinkButton(
+                    text = "Disconnect",
+                    color = colors.danger,
+                    onClick = {
+                        confirmDisconnect = null
+                        if (selectedAccountId == acc.id) selectedAccountId = null
+                        scope.launch {
+                            EmailRepository.disconnectAccount(context, acc.id)
+                            haptics.confirm()
+                            statusBanner = "Disconnected ${acc.emailAddress}" to false
+                        }
+                    }
+                )
+            },
+            dismissButton = { LinkButton(text = "Cancel", onClick = { confirmDisconnect = null }) }
+        )
+    }
+
+    if (showClientIdConfig) {
+        var googleCid by remember { mutableStateOf(EmailTokenStore.getClientId(context, EmailProvider.GMAIL)) }
+        var msCid by remember { mutableStateOf(EmailTokenStore.getClientId(context, EmailProvider.OUTLOOK)) }
+        AlertDialog(
+            onDismissRequest = { showClientIdConfig = false },
+            containerColor = colors.surface,
+            shape = MaterialTheme.shapes.extraLarge,
+            title = { Text("OAuth Client IDs", color = colors.textHigh) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
+                    Text(
+                        "Gmail redirect: ${EmailOAuthManager.GMAIL_REDIRECT_URI}\nOutlook redirect: ${EmailOAuthManager.REDIRECT_URI}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.textMid
+                    )
+                    TokitoTextField(
+                        value = googleCid,
+                        onValueChange = { googleCid = it },
+                        label = "Google OAuth Client ID",
+                        placeholder = "xxxx.apps.googleusercontent.com"
+                    )
+                    TokitoTextField(
+                        value = msCid,
+                        onValueChange = { msCid = it },
+                        label = "Microsoft Entra Client ID",
+                        placeholder = "00000000-0000-0000-0000-000000000000"
+                    )
+                }
+            },
+            confirmButton = {
+                LinkButton(
+                    text = "Save in Vault",
+                    onClick = {
+                        EmailTokenStore.saveClientIds(context, googleCid, msCid)
+                        showClientIdConfig = false
+                        haptics.confirm()
+                        statusBanner = "OAuth Client IDs saved securely in Vault." to false
+                    }
+                )
+            },
+            dismissButton = { LinkButton(text = "Cancel", onClick = { showClientIdConfig = false }) }
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ComposeEmailSheet(
+    accounts: List<EmailAccountEntity>,
+    initialTo: String,
+    initialSubject: String,
+    onDismiss: () -> Unit,
+    onSaveDraft: (EmailAccountEntity, EmailComposeRequest) -> Unit,
+    onSend: (EmailAccountEntity, EmailComposeRequest) -> Unit
+) {
+    val colors = Tokito.colors
+    var accountIndex by remember { mutableIntStateOf(0) }
+    val selectedAccount = accounts.getOrElse(accountIndex) { accounts.first() }
+    var to by remember { mutableStateOf(initialTo) }
+    var subject by remember { mutableStateOf(initialSubject) }
+    var body by remember { mutableStateOf("") }
+    var confirmSend by remember { mutableStateOf(false) }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = colors.surface
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .imePadding()
+                .padding(horizontal = Space.gutter)
+                .padding(bottom = Space.l)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(Space.s)
+        ) {
+            Text("Compose Email", style = MaterialTheme.typography.headlineSmall, color = colors.textHigh)
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(Space.xs)
+            ) {
+                accounts.forEachIndexed { idx, acc ->
+                    ChipButton(
+                        label = "${acc.emailAddress}${if (idx == accountIndex) " ✓" else ""}",
+                        onClick = { accountIndex = idx }
+                    )
+                }
+            }
+            TokitoTextField(value = to, onValueChange = { to = it }, label = "To", placeholder = "recipient@example.com")
+            TokitoTextField(value = subject, onValueChange = { subject = it }, label = "Subject", placeholder = "Email subject")
+            TokitoTextField(value = body, onValueChange = { body = it }, label = "Message", placeholder = "Write your message…", singleLine = false)
+            Spacer(Modifier.height(Space.xs))
+            Row(horizontalArrangement = Arrangement.spacedBy(Space.s), modifier = Modifier.fillMaxWidth()) {
+                Box(modifier = Modifier.weight(1f)) {
+                    SecondaryButton(
+                        text = "Save Draft",
+                        enabled = to.isNotBlank(),
+                        onClick = { onSaveDraft(selectedAccount, EmailComposeRequest(to.trim(), subject.trim(), body.trim())) }
+                    )
+                }
+                Box(modifier = Modifier.weight(1f)) {
+                    PrimaryButton(
+                        text = "Send",
+                        enabled = to.isNotBlank() && (subject.isNotBlank() || body.isNotBlank()),
+                        onClick = { confirmSend = true }
+                    )
+                }
+            }
+        }
+    }
+
+    if (confirmSend) {
+        AlertDialog(
+            onDismissRequest = { confirmSend = false },
+            containerColor = colors.surface,
+            shape = MaterialTheme.shapes.extraLarge,
+            title = { Text("Send Email?", color = colors.textHigh) },
+            text = { Text("Send from ${selectedAccount.emailAddress} to ${to.trim()}?", color = colors.textMid) },
+            confirmButton = {
+                LinkButton(
+                    text = "Send Now",
+                    onClick = {
+                        confirmSend = false
+                        onSend(selectedAccount, EmailComposeRequest(to.trim(), subject.trim(), body.trim()))
+                    }
+                )
+            },
+            dismissButton = { LinkButton(text = "Cancel", onClick = { confirmSend = false }) }
+        )
+    }
+}

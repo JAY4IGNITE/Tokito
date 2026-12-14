@@ -41,7 +41,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -67,6 +67,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -86,6 +87,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
@@ -132,6 +134,8 @@ import kotlin.math.roundToInt
 import kotlin.math.sign
 import kotlin.math.sin
 import kotlin.math.sqrt
+import kotlin.math.tan
+import kotlin.random.Random
 
 /**
  * Word-by-word reveal for text that just arrived, the way a streamed answer reads. A single Text
@@ -320,88 +324,6 @@ fun SpringCheckBox(
                 }
             }
         }
-    }
-}
-
-/**
- * Full React Bits `<SpringCheck />` row: spring checkbox + label with opacity fade and
- * animated strikethrough rule.
- */
-@Composable
-fun SpringCheck(
-    label: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-    modifier: Modifier = Modifier,
-    disabled: Boolean = false,
-    color: Color = Tokito.colors.textHigh,
-    fillColor: Color = Tokito.colors.accentFill,
-    checkColor: Color = Tokito.colors.onAccent,
-    boxSize: Dp = 26.dp,
-    boxRadius: Dp = 9.dp,
-    bounce: Float = 0.2f,
-    strikeLag: Float = 0.12f,
-    doneOpacity: Float = 0.42f,
-    strike: SpringCheckStrike = SpringCheckStrike.Left
-) {
-    var progress by remember { mutableFloatStateOf(if (checked) 1f else 0f) }
-    val held = progress.coerceIn(0f, 1f)
-    val wordAlpha = 1f - (1f - doneOpacity) * held
-    val ruleProgress = ((held - strikeLag) / (0.84f - strikeLag).coerceAtLeast(0.05f)).coerceIn(0f, 1f)
-
-    Row(
-        modifier = modifier
-            .alpha(if (disabled) 0.5f else 1f)
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                enabled = !disabled,
-                role = Role.Checkbox,
-                onClick = { onCheckedChange(!checked) }
-            ),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        SpringCheckBox(
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-            disabled = disabled,
-            color = color,
-            fillColor = fillColor,
-            checkColor = checkColor,
-            boxSize = boxSize,
-            boxRadius = boxRadius,
-            bounce = bounce,
-            progressOut = { progress = it }
-        )
-        Spacer(Modifier.width(4.dp))
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyLarge,
-            color = color.copy(alpha = wordAlpha),
-            modifier = Modifier.drawWithContent {
-                drawContent()
-                if (strike != SpringCheckStrike.None && ruleProgress > 0.001f) {
-                    val y = size.height * 0.50f
-                    val strokeW = 1.6.dp.toPx()
-                    val (startX, endX) = when (strike) {
-                        SpringCheckStrike.Left -> 0f to size.width * ruleProgress
-                        SpringCheckStrike.Right -> size.width * (1f - ruleProgress) to size.width
-                        SpringCheckStrike.Center -> {
-                            val half = (size.width / 2f) * ruleProgress
-                            (size.width / 2f - half) to (size.width / 2f + half)
-                        }
-                        SpringCheckStrike.None -> 0f to 0f
-                    }
-                    drawLine(
-                        color = color.copy(alpha = wordAlpha),
-                        start = Offset(startX, y),
-                        end = Offset(endX, y),
-                        strokeWidth = strokeW,
-                        cap = StrokeCap.Round
-                    )
-                }
-            }
-        )
     }
 }
 
@@ -822,7 +744,7 @@ fun Stepper(
                             modifier = Modifier
                                 .offset(x = gliderX)
                                 .width(gliderW)
-                                .height(40.dp)
+                                .heightIn(min = Space.touch)
                                 .clip(tileShape)
                                 .background(colors.surfaceRaised)
                                 .border(0.5.dp, colors.cardBorder, tileShape)
@@ -850,7 +772,7 @@ fun Stepper(
                             Row(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(40.dp)
+                                    .heightIn(min = Space.touch)
                                     .onGloballyPositioned { coords ->
                                         val px = coords.positionInParent().x
                                         val pw = coords.size.width.toFloat()
@@ -985,7 +907,7 @@ fun Stepper(
                         val backInteraction = remember { MutableInteractionSource() }
                         Row(
                             modifier = Modifier
-                                .height(40.dp)
+                                .heightIn(min = Space.touch)
                                 .alpha(if (backEnabled) 1f else 0.4f)
                                 .pressScale(backInteraction, 0.96f)
                                 .clip(buttonShape)
@@ -1021,7 +943,7 @@ fun Stepper(
                     val nextInteraction = remember { MutableInteractionSource() }
                     Row(
                         modifier = Modifier
-                            .height(40.dp)
+                            .heightIn(min = Space.touch)
                             .alpha(if (nextEnabled) 1f else 0.4f)
                             .pressScale(nextInteraction, 0.96f)
                             .clip(buttonShape)
@@ -1670,17 +1592,7 @@ private val VOICE_SYLLABLES = arrayOf(
     floatArrayOf(3.60f, 0.16f, 0.90f)
 )
 
-private fun simulatedVoiceLevel(tSec: Float): Float {
-    val u = tSec % 4.8f
-    var a = 0.06f
-    for (syl in VOICE_SYLLABLES) {
-        val x = (u - syl[0]) / syl[1]
-        if (x in 0f..1f) {
-            a = maxOf(a, syl[2] * 0.5f * (1f - cos(2f * PI.toFloat() * x)))
-        }
-    }
-    return a * (0.7f + 0.3f * abs(sin(2f * PI.toFloat() * 7.1f * u)))
-}
+
 
 private fun formatVoiceClock(ms: Long): String {
     val s = (ms / 1000L).coerceAtLeast(0L)
@@ -1756,17 +1668,17 @@ fun VoicePill(
     )
     val btnScale by animateFloatAsState(
         targetValue = if (pressed && !reduce) pressScaleFactor else 1f,
-        animationSpec = tween(160),
+        animationSpec = tween(if (reduce) 1 else 160),
         label = "vpPress"
     )
     val micAlpha by animateFloatAsState(
         targetValue = if (listening) 0f else 1f,
-        animationSpec = tween(200),
+        animationSpec = tween(if (reduce) 1 else 200),
         label = "vpMic"
     )
     val stopScale by animateFloatAsState(
         targetValue = if (listening) 1f else 0.6f,
-        animationSpec = tween(200),
+        animationSpec = tween(if (reduce) 1 else 200),
         label = "vpStopScale"
     )
 
@@ -1791,7 +1703,7 @@ fun VoicePill(
             last = now
             elapsedMs = now - t0
 
-            val raw = levelProviderLatest?.invoke() ?: simulatedVoiceLevel((now - t0) / 1000f)
+            val raw = levelProviderLatest?.invoke() ?: 0f
             val target = (raw * sensitivity).coerceIn(0f, 1f)
             val tau = (if (target > env) attackMs else releaseMs).coerceAtLeast(1) / 1000f
             env += (target - env) * (1f - exp(-dt / tau))
@@ -2167,6 +2079,230 @@ fun AnimatedList(
                         style = MaterialTheme.typography.labelMedium,
                         color = colors.textMid,
                         maxLines = 1
+                    )
+                }
+            }
+        }
+    }
+}
+
+// =============================================================================
+// PaperConfetti (ported from React Bits <PaperConfetti />)
+// =============================================================================
+
+enum class ConfettiShape { Rect, Square, Circle, Strip }
+
+private class ConfettiPiece(
+    var x: Float,
+    var y: Float,
+    var z: Float,
+    var vx: Float,
+    var vy: Float,
+    var vz: Float,
+    var pitch: Float,
+    var yaw: Float,
+    var roll: Float,
+    var spinX: Float,
+    var spinY: Float,
+    var spinZ: Float,
+    val w: Float,
+    val h: Float,
+    val frontColor: Color,
+    val backColor: Color,
+    val shape: ConfettiShape,
+    val metal: Boolean,
+    val drag: Float,
+    var age: Float = 0f,
+    val life: Float
+)
+
+/**
+ * 3D-tumbling paper & metallic confetti cannons ported from React Bits `<PaperConfetti />`.
+ *
+ * Fires dual angled cannons from the bottom corners with aerodynamic drag, flutter torque,
+ * shaded back faces, and specular metallic sheen, then notifies [onFinished] once cleared.
+ */
+@Composable
+fun PaperConfetti(
+    modifier: Modifier = Modifier,
+    colors: List<Color> = listOf(
+        Tokito.colors.accentFill,
+        Tokito.colors.accent,
+        Color.White,
+        Tokito.colors.accentDeep,
+        Tokito.colors.info
+    ),
+    shapes: List<ConfettiShape> = ConfettiShape.entries,
+    count: Int = 160,
+    sizeScale: Float = 1f,
+    power: Float = 1f,
+    spreadDeg: Float = 38f,
+    gravity: Float = 1f,
+    flutter: Float = 1f,
+    onFinished: () -> Unit = {}
+) {
+    val reduce = rememberReducedMotion()
+    val density = LocalDensity.current
+    val onFinishedLatest by rememberUpdatedState(onFinished)
+
+    if (reduce) {
+        LaunchedEffect(Unit) { onFinishedLatest() }
+        return
+    }
+
+    var viewSize by remember { mutableStateOf(Size.Zero) }
+    val pieces = remember { mutableListOf<ConfettiPiece>() }
+    var frameTick by remember { mutableIntStateOf(0) }
+    var spawned by remember { mutableStateOf(false) }
+
+    LaunchedEffect(viewSize, spawned) {
+        if (viewSize.width <= 1f || viewSize.height <= 1f || spawned) return@LaunchedEffect
+        spawned = true
+
+        val width = viewSize.width
+        val height = viewSize.height
+        val palette = colors.ifEmpty { listOf(Color.White) }
+        val shapeList = shapes.ifEmpty { listOf(ConfettiShape.Rect) }
+        val basePx = with(density) { (11f * sizeScale.coerceAtLeast(0.2f)).dp.toPx() }
+        val strength = power.coerceAtLeast(0.1f) * minOf(2600f, 900f + height * 1.35f) * with(density) { 1.dp.toPx() }
+
+        fun spawnCannon(originX: Float, originY: Float, angleDeg: Float, n: Int) {
+            val a0 = angleDeg * PI.toFloat() / 180f
+            val cone = spreadDeg * PI.toFloat() / 180f
+            repeat(n) {
+                val dir = a0 + (Random.nextFloat() - 0.5f) * cone
+                val spd = strength * (0.45f + Random.nextFloat() * 0.75f)
+                val lift = (Random.nextFloat() - 0.5f) * 0.9f
+                val shape = shapeList[Random.nextInt(shapeList.size)]
+                val scale = basePx * (0.75f + Random.nextFloat() * 0.5f)
+                val (pw, ph) = when (shape) {
+                    ConfettiShape.Strip -> scale * 3.2f to scale * 0.38f
+                    ConfettiShape.Square, ConfettiShape.Circle -> scale * 0.95f to scale * 0.95f
+                    ConfettiShape.Rect -> scale * 1.35f to scale * 0.70f
+                }
+                val c = palette[Random.nextInt(palette.size)]
+                val metal = Random.nextFloat() < 0.28f
+                val shade = if (metal) 0.86f else 0.93f
+                val back = Color(c.red * shade, c.green * shade, c.blue * shade, c.alpha)
+
+                pieces += ConfettiPiece(
+                    x = originX + (Random.nextFloat() - 0.5f) * 12f,
+                    y = originY + (Random.nextFloat() - 0.5f) * 12f,
+                    z = (Random.nextFloat() - 0.5f) * 120f,
+                    vx = cos(dir) * spd,
+                    vy = sin(dir) * spd,
+                    vz = lift * spd * 0.35f,
+                    pitch = Random.nextFloat() * 2f * PI.toFloat(),
+                    yaw = Random.nextFloat() * 2f * PI.toFloat(),
+                    roll = Random.nextFloat() * 360f,
+                    spinX = (Random.nextFloat() - 0.5f) * 14f,
+                    spinY = (Random.nextFloat() - 0.5f) * 14f,
+                    spinZ = (Random.nextFloat() - 0.5f) * 420f,
+                    w = pw,
+                    h = ph,
+                    frontColor = c,
+                    backColor = back,
+                    shape = shape,
+                    metal = metal,
+                    drag = 0.85f + Random.nextFloat() * 0.3f,
+                    life = 3.2f + Random.nextFloat() * 1.4f
+                )
+            }
+        }
+
+        val half = (count * 0.5f).roundToInt().coerceAtLeast(1)
+        spawnCannon(-10f, height + 10f, -62f, half)
+        spawnCannon(width + 10f, height + 10f, -118f, half)
+
+        val gPx = 980f * gravity.coerceAtLeast(0f) * with(density) { 1.dp.toPx() }
+        val focal = height / 2f / tan(35f * PI.toFloat() / 360f)
+        var lastNs = 0L
+
+        while (pieces.isNotEmpty()) {
+            withFrameNanos { ns ->
+                val dt = if (lastNs == 0L) 1f / 60f else ((ns - lastNs) / 1_000_000_000f).coerceIn(0.001f, 0.05f)
+                lastNs = ns
+
+                val it = pieces.iterator()
+                while (it.hasNext()) {
+                    val p = it.next()
+                    p.age += dt
+                    val rt = ((p.age - 0.18f) / 0.7f).coerceIn(0f, 1f)
+                    val carry = rt * rt * (3f - 2f * rt)
+                    val d = p.drag * (0.012f + 0.988f * carry)
+                    val flutterK = flutter.coerceAtLeast(0f)
+
+                    // Aerodynamic drag & gravity
+                    p.vx -= p.vx * (0.35f + 0.85f * d) * dt
+                    p.vy += (gPx * (0.12f + 0.88f * carry) - p.vy * (0.25f + 0.75f * d)) * dt
+                    p.vz -= p.vz * 0.5f * dt
+
+                    p.x += (p.vx + sin(p.age * 7f + p.yaw) * 28f * flutterK) * dt
+                    p.y += p.vy * dt
+                    p.z = (p.z + p.vz * dt).coerceAtMost(focal * 0.55f)
+
+                    val damp = kotlin.math.exp(-dt * 0.85f)
+                    p.spinX *= damp
+                    p.spinY *= damp
+                    p.spinZ *= damp
+                    p.pitch += p.spinX * dt
+                    p.yaw += p.spinY * dt
+                    p.roll += p.spinZ * dt
+
+                    if (p.y > height + 80f || p.age >= p.life) {
+                        it.remove()
+                    }
+                }
+                frameTick++
+            }
+        }
+        onFinishedLatest()
+    }
+
+    Canvas(
+        modifier = modifier
+            .fillMaxSize()
+            .onSizeChanged { viewSize = Size(it.width.toFloat(), it.height.toFloat()) }
+    ) {
+        val tick = frameTick // subscribe to frame updates
+        if (tick < 0 || pieces.isEmpty()) return@Canvas
+        val focal = size.height / 2f / tan(35f * PI.toFloat() / 360f)
+        val cx = size.width * 0.5f
+        val cy = size.height * 0.5f
+
+        for (p in pieces) {
+            val fade = ((p.life - p.age) / 0.7f).coerceIn(0f, 1f)
+            if (fade <= 0.01f) continue
+            val k = focal / (focal - p.z).coerceAtLeast(1f)
+            val sx = cx + (p.x - cx) * k
+            val sy = cy + (p.y - cy) * k
+
+            val cosP = cos(p.pitch)
+            val cosY = cos(p.yaw)
+            val facing = cosP * cosY
+            val baseColor = if (facing >= 0f) p.frontColor else p.backColor
+            val sheen = if (p.metal) (0.75f + 0.25f * abs(facing)) else (0.85f + 0.15f * abs(facing))
+            val color = Color(
+                red = (baseColor.red * sheen).coerceIn(0f, 1f),
+                green = (baseColor.green * sheen).coerceIn(0f, 1f),
+                blue = (baseColor.blue * sheen).coerceIn(0f, 1f),
+                alpha = fade
+            )
+
+            val pw = (p.w * k * abs(cosY).coerceAtLeast(0.18f)).coerceAtLeast(2f)
+            val ph = (p.h * k * abs(cosP).coerceAtLeast(0.18f)).coerceAtLeast(2f)
+
+            rotate(degrees = p.roll, pivot = Offset(sx, sy)) {
+                when (p.shape) {
+                    ConfettiShape.Circle -> drawCircle(
+                        color = color,
+                        radius = minOf(pw, ph) / 2f,
+                        center = Offset(sx, sy)
+                    )
+                    else -> drawRect(
+                        color = color,
+                        topLeft = Offset(sx - pw / 2f, sy - ph / 2f),
+                        size = Size(pw, ph)
                     )
                 }
             }

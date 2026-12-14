@@ -1,5 +1,7 @@
 package com.teamtokito.tokito.ui.screens
 
+import androidx.compose.ui.semantics.*
+
 import android.os.Build
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -18,17 +20,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.BlurOn
-import androidx.compose.material.icons.rounded.Dock
-import androidx.compose.material.icons.rounded.FontDownload
-import androidx.compose.material.icons.rounded.Layers
-import androidx.compose.material.icons.rounded.LensBlur
-import androidx.compose.material.icons.rounded.Mic
-import androidx.compose.material.icons.rounded.RestartAlt
-import androidx.compose.material.icons.rounded.Today
-import androidx.compose.material.icons.rounded.UnfoldLess
-import androidx.compose.material.icons.rounded.ViewAgenda
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
@@ -39,9 +30,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PointMode
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.teamtokito.tokito.ui.components.AppleSymbols
@@ -118,6 +112,22 @@ fun AppearanceScreen(onBack: () -> Unit) {
                     )
                 }
             }
+            row("pure-black", Inset.iconInset) {
+                InsetRow(
+                    title = "Pure Black (OLED)",
+                    subtitle = "True black background in dark theme",
+                    icon = AppleSymbols.Appearance,
+                    iconTint = colors.accent,
+                    trailing = {
+                        SquishSwitch(
+                            checked = config.pureBlack,
+                            onCheckedChange = { on ->
+                                controller?.update { it.copy(pureBlack = on) }
+                            }
+                        )
+                    }
+                )
+            }
         }
 
         // Typography
@@ -132,7 +142,7 @@ fun AppearanceScreen(onBack: () -> Unit) {
                         horizontalArrangement = Arrangement.spacedBy(Space.s),
                         modifier = Modifier.padding(vertical = Space.xs)
                     ) {
-                        Icon(Icons.Rounded.FontDownload, contentDescription = null, tint = colors.accent, modifier = Modifier.size(18.dp))
+                        Icon(AppleSymbols.TextFormat, contentDescription = null, tint = colors.accent, modifier = Modifier.size(18.dp))
                         Text("Font family", style = MaterialTheme.typography.titleMedium, color = colors.textHigh)
                     }
                     JellyRadio(
@@ -156,7 +166,7 @@ fun AppearanceScreen(onBack: () -> Unit) {
                 InsetRow(
                     title = "Floating Pill Tab Bar",
                     subtitle = "Centered glass dock with Voice Orb",
-                    icon = Icons.Rounded.Dock,
+                    icon = AppleSymbols.DockBottom,
                     iconTint = colors.accent,
                     trailing = {
                         SquishSwitch(
@@ -173,7 +183,7 @@ fun AppearanceScreen(onBack: () -> Unit) {
                     InsetRow(
                         title = "Collapse on Scroll",
                         subtitle = "Shrinks tab pill while scrolling down",
-                        icon = Icons.Rounded.UnfoldLess,
+                        icon = AppleSymbols.ChevronDown,
                         iconTint = colors.info,
                         trailing = {
                             SquishSwitch(
@@ -190,7 +200,7 @@ fun AppearanceScreen(onBack: () -> Unit) {
                 InsetRow(
                     title = "Translucent Cards",
                     subtitle = "Soft layered surfaces with hairline borders",
-                    icon = Icons.Rounded.ViewAgenda,
+                    icon = AppleSymbols.Layers,
                     iconTint = colors.success,
                     trailing = {
                         SquishSwitch(
@@ -213,7 +223,7 @@ fun AppearanceScreen(onBack: () -> Unit) {
                 InsetRow(
                     title = "Enable Liquid Glass",
                     subtitle = if (glassSupported) "Hardware-accelerated refraction & blur" else "Unavailable on this Android version",
-                    icon = Icons.Rounded.BlurOn,
+                    icon = AppleSymbols.Sparkles,
                     iconTint = colors.accent,
                     enabled = glassSupported,
                     trailing = {
@@ -271,7 +281,7 @@ fun AppearanceScreen(onBack: () -> Unit) {
                         InsetRow(
                             title = "Chromatic Dispersion",
                             subtitle = "Subtle prism edge refraction on glass pills",
-                            icon = Icons.Rounded.LensBlur,
+                            icon = AppleSymbols.Eye,
                             iconTint = colors.info,
                             trailing = {
                                 SquishSwitch(
@@ -288,7 +298,7 @@ fun AppearanceScreen(onBack: () -> Unit) {
                     InsetRow(
                         title = "Apply to Voice Overlay",
                         subtitle = "Deep blur behind voice & camera mode",
-                        icon = Icons.Rounded.Layers,
+                        icon = AppleSymbols.Layers,
                         iconTint = colors.accent,
                         trailing = {
                             SquishSwitch(
@@ -307,7 +317,7 @@ fun AppearanceScreen(onBack: () -> Unit) {
             row("reset-row", Inset.iconInset) {
                 InsetRow(
                     title = "Restore Default Appearance",
-                    icon = Icons.Rounded.RestartAlt,
+                    icon = AppleSymbols.ArrowCounterClockwise,
                     iconTint = colors.textMid,
                     onClick = {
                         controller?.resetDefaults()
@@ -358,7 +368,7 @@ private fun GlassSliderRow(
 private fun AppearancePreviewCard(modifier: Modifier = Modifier) {
     val colors = Tokito.colors
     val config = LocalThemeConfig.current
-    val shape = RoundedCornerShape(28.dp)
+    val shape = RoundedCornerShape(Space.featureRadius)
 
     Box(
         modifier = modifier
@@ -368,29 +378,47 @@ private fun AppearancePreviewCard(modifier: Modifier = Modifier) {
             .background(colors.background)
             .border(0.5.dp, colors.cardBorder, shape)
     ) {
-        Canvas(modifier = Modifier.matchParentSize()) {
-            drawRect(
-                brush = Brush.verticalGradient(
-                    0f to colors.ambientPrimary,
-                    0.55f to colors.ambientSecondary.copy(alpha = 0.35f),
-                    1f to Color.Transparent
-                )
-            )
-            val step = 16.dp.toPx()
-            val dotR = 0.9.dp.toPx()
-            val dotColor = if (colors.isDark) Color(0xFFF7EFE6) else Color(0xFF0F2E35)
-            var y = step * 0.5f
-            while (y < size.height * 0.72f) {
-                val fade = (1f - y / (size.height * 0.72f)).coerceIn(0f, 1f)
-                val a = (if (colors.isDark) 0.06f else 0.07f) * fade
-                var x = step * 0.5f
-                while (x < size.width) {
-                    drawCircle(color = dotColor.copy(alpha = a), radius = dotR, center = Offset(x, y))
-                    x += step
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .drawWithCache {
+                    val wash = Brush.verticalGradient(
+                        0f to colors.ambientPrimary,
+                        0.55f to colors.ambientSecondary.copy(alpha = 0.35f),
+                        1f to Color.Transparent
+                    )
+                    val step = 16.dp.toPx()
+                    val dotStroke = 1.8.dp.toPx()
+                    val dotColor = if (colors.isDark) Color(0xFFF7EFE6) else Color(0xFF0F2E35)
+                    val limitW = this.size.width
+                    val limitY = this.size.height * 0.72f
+                    val xs = buildList {
+                        var x = step * 0.5f
+                        while (x < limitW) { add(x); x += step }
+                    }
+                    val rows = buildList {
+                        var y = step * 0.5f
+                        while (y < limitY) {
+                            val fade = (1f - y / limitY).coerceIn(0f, 1f)
+                            val a = (if (colors.isDark) 0.06f else 0.07f) * fade
+                            if (a > 0.004f) add(a to xs.map { Offset(it, y) })
+                            y += step
+                        }
+                    }
+                    onDrawBehind {
+                        drawRect(brush = wash)
+                        rows.forEach { (alpha, points) ->
+                            drawPoints(
+                                points = points,
+                                pointMode = PointMode.Points,
+                                color = dotColor.copy(alpha = alpha),
+                                strokeWidth = dotStroke,
+                                cap = StrokeCap.Round
+                            )
+                        }
+                    }
                 }
-                y += step
-            }
-        }
+        )
 
         Column(
             modifier = Modifier
@@ -424,7 +452,7 @@ private fun AppearancePreviewCard(modifier: Modifier = Modifier) {
                 }
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    text = "Sample card with translucent layer & hairline edge",
+                    text = "Preview of your cards and navigation",
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.textMid
                 )

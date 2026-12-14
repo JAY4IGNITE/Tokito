@@ -6,6 +6,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 
 /*
  * Tokito Glassmorphic Color System:
@@ -22,7 +23,7 @@ val BrandPrimaryMutedLight = Color(0xFF3E5358)
 val BrandPrimaryBrightDark = Color(0xFF4F8E98)
 val BrandAccentLight = Color(0xFFD96B2B)
 val BrandAccentDeepLight = Color(0xFFB35118)
-val BrandAccentTextLight = Color(0xFFB85218)
+val BrandAccentTextLight = Color(0xFFA64712)
 val BrandAccentDark = Color(0xFFE57F42)
 val BrandAccentFillDark = Color(0xFFD96B2B)
 val BrandAccentDeepDark = Color(0xFFA84C17)
@@ -76,17 +77,17 @@ val LightTokitoColors = TokitoColors(
     separator = Color(0xFFE3D8CC),
     textHigh = Color(0xFF0B1217),
     textMid = BrandPrimaryMutedLight,
-    textLow = Color(0xFF6F8084),
+    textLow = Color(0xFF536367),
     accent = BrandAccentLight,
     accentFill = BrandAccentLight,
     accentDeep = BrandAccentDeepLight,
     accentText = BrandAccentTextLight,
-    onAccent = Color.White,
+    onAccent = Color.Black,
     accentTint = Color(0xFFFAE5D6),
     accentWash = Color(0xFFF5D8C4),
-    success = Color(0xFF1F9D55),
-    warning = Color(0xFFD97706),
-    danger = Color(0xFFDC2626),
+    success = Color(0xFF14733C),
+    warning = Color(0xFF9E5200),
+    danger = Color(0xFFB91C1C),
     info = BrandPrimary,
     purple = BrandPrimary,
     glassTint = Color(0xD9FFFCF8),
@@ -110,17 +111,17 @@ val DarkTokitoColors = TokitoColors(
     separator = Color(0xFF17242A),
     textHigh = Color(0xFFF7EFE6),
     textMid = Color(0xFFA9B7BA),
-    textLow = Color(0xFF6B7D82),
+    textLow = Color(0xFF819499),
     accent = BrandAccentDark,
     accentFill = BrandAccentFillDark,
     accentDeep = BrandAccentDeepDark,
     accentText = BrandAccentTextDark,
-    onAccent = Color.White,
+    onAccent = Color.Black,
     accentTint = Color(0xFF281912),
     accentWash = Color(0xFF352016),
     success = Color(0xFF28B94E),
     warning = Color(0xFFE58F28),
-    danger = Color(0xFFE53E35),
+    danger = Color(0xFFFF7A70),
     info = BrandPrimaryBrightDark,
     purple = BrandPrimary,
     glassTint = Color(0xB8090E12),
@@ -140,10 +141,22 @@ fun resolveTokitoColors(
 ): TokitoColors {
     val base = if (darkTheme) DarkTokitoColors else LightTokitoColors
 
-    return if (!config.glass.translucentCards) {
-        base.copy(cardTranslucent = base.surface)
+    val withPureBlack = if (darkTheme && config.pureBlack) {
+        base.copy(
+            background = Color.Black,
+            surface = Color.Black,
+            surfaceRaised = Color(0xFF0B0B0D)
+        )
     } else {
         base
+    }
+    val accessible = withPureBlack.copy(
+        onAccent = if (withPureBlack.accentFill.luminance() > 0.179f) Color.Black else Color.White
+    )
+    return if (!config.glass.translucentCards) {
+        accessible.copy(cardTranslucent = accessible.surface)
+    } else {
+        accessible
     }
 }
 

@@ -87,7 +87,7 @@ val LocalGlass = staticCompositionLocalOf<GlassEnvironment?> { null }
  */
 fun Modifier.glassBackdrop(): Modifier = composed {
     val env = LocalGlass.current
-    if (env != null) {
+    if (env != null && !rememberReducedTransparency() && LocalThemeConfig.current.glass.globalEnabled) {
         this.layerBackdrop(env.backdrop).hazeSource(env.state)
     } else {
         this
@@ -188,6 +188,7 @@ fun GlassSurface(
     depth: GlassDepth = GlassDepth.Regular,
     edge: GlassEdge = GlassEdge.Outline,
     progress: Float = 1f,
+    progressProvider: (() -> Float)? = null,
     overlay: Boolean = false,
     elevation: Dp = 0.dp,
     component: GlassComponent = if (overlay) GlassComponent.OVERLAY else GlassComponent.HEADER,
@@ -207,7 +208,7 @@ fun GlassSurface(
         (overlay || !env.suspended) &&
         shape is CornerBasedShape
 
-    val useHaze = !useLiquidGlass && env != null && !reduced && (overlay || !env.suspended)
+    val useHaze = glassConfig.isEnabledFor(component) && !useLiquidGlass && env != null && !reduced && (overlay || !env.suspended)
     val fallbackElevation = if (elevation > 0.dp) elevation else 6.dp
     val shadowElevation = when {
         useLiquidGlass && edge == GlassEdge.Outline -> 0.dp // LiquidGlass renders its own physical shadow
@@ -217,7 +218,11 @@ fun GlassSurface(
 
     val backgroundLayer = Modifier
         .then(
-            if (p < 1f && useLiquidGlass) Modifier.graphicsLayer { alpha = p } else Modifier
+            when {
+                progressProvider != null -> Modifier.graphicsLayer { alpha = progressProvider().coerceIn(0f, 1f) }
+                p < 1f && useLiquidGlass -> Modifier.graphicsLayer { alpha = p }
+                else -> Modifier
+            }
         )
         .then(
             if (shadowElevation > 0.dp) Modifier.shadow(
@@ -267,7 +272,7 @@ fun GlassSurface(
                 else -> {
                     Modifier
                         .clip(shape)
-                        .background(colors.glassFallback.copy(alpha = p), shape)
+                        .background(colors.surface.copy(alpha = p), shape)
                         .specularEdge(shape, edge, p, colors.specular, colors.separator, colors.isDark)
                 }
             }

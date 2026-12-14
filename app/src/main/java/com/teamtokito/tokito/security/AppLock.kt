@@ -59,6 +59,8 @@ object AppLock {
     // "leaving the app", so it must not relock Tokito behind the user's back.
     @Volatile private var externalTask = false
 
+    fun isExternalTaskActive(): Boolean = externalTask
+
     fun beginExternalTask() {
         externalTask = true
     }
@@ -70,14 +72,36 @@ object AppLock {
     }
 
     fun onAppBackgrounded() {
-        if (!externalTask) backgroundAt = System.currentTimeMillis()
+        if (!externalTask && appUnlocked) {
+            backgroundAt = System.currentTimeMillis()
+        }
+    }
+
+    /** Updates lock state on foreground transition and returns whether whole-app lock should show. */
+    fun onAppForegrounded(context: Context): Boolean {
+        if (!isEnabled(context)) {
+            backgroundAt = 0L
+            return false
+        }
+        if (!isAvailable(context) || !appUnlocked) {
+            appUnlocked = false
+            return true
+        }
+        val away = backgroundAt > 0 && System.currentTimeMillis() - backgroundAt > lockAfterMs(context)
+        if (away) {
+            appUnlocked = false
+            return true
+        }
+        backgroundAt = 0L
+        return false
     }
 
     /** Whether the whole-app lock should be showing now. */
     fun appNeedsUnlock(context: Context): Boolean {
-        if (!isEnabled(context) || !isAvailable(context)) return false
-        if (!appUnlocked) return true
+        if (!isEnabled(context)) return false
+        if (!isAvailable(context) || !appUnlocked) return true
         val away = backgroundAt > 0 && System.currentTimeMillis() - backgroundAt > lockAfterMs(context)
+        if (away) appUnlocked = false
         return away
     }
 

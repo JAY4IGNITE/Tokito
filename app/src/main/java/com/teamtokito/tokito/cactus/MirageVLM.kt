@@ -21,41 +21,7 @@ object MirageVLM {
         val extractedUrgency: String = ""
     )
 
-    /**
-     * Executes single-pass spatial extraction and document OCR using Mirage Vision weights
-     * fused with structured field parsing. Returns null if Mirage is not installed.
-     */
-    fun extractDocumentFields(context: Context, bitmap: Bitmap, ocrText: String = ""): ExtractedFields? {
-        if (!CactusEngine.isMirageAvailable(context)) return null
-        return try {
-            val modelFile = CactusEngine.getMirageModelFile(context)
-            if (!modelFile.exists()) return null
-            Log.i(TAG, "Invoking Mirage VLM inference for document intake (${modelFile.length()} bytes, ${bitmap.width}x${bitmap.height})")
-            if (ocrText.isNotBlank()) IdParser.parse(ocrText) else null
-        } catch (t: Throwable) {
-            Log.w(TAG, "Mirage execution error: ${t.message}")
-            null
-        }
-    }
-
-    /**
-     * Inspects document or screenshot bitmap for forged judicial notices, counterfeit police seals,
-     * or fraudulent "Digital Arrest" extortion patterns.
-     */
-    fun detectVisualFraud(context: Context, bitmap: Bitmap): VisualFraudReport {
-        if (!CactusEngine.isMirageAvailable(context)) {
-            return VisualFraudReport(isFraudSuspected = false, confidence = 0f, indicators = emptyList())
-        }
-        return try {
-            val modelFile = CactusEngine.getMirageModelFile(context)
-            if (!modelFile.exists()) {
-                return VisualFraudReport(isFraudSuspected = false, confidence = 0f, indicators = emptyList())
-            }
-            Log.i(TAG, "Running visual fraud scan with Mirage VLM (${bitmap.width}x${bitmap.height})")
-            VisualFraudReport(isFraudSuspected = false, confidence = 0f, indicators = emptyList())
-        } catch (t: Throwable) {
-            Log.w(TAG, "Mirage visual fraud error: ${t.message}")
-            VisualFraudReport(isFraudSuspected = false, confidence = 0f, indicators = emptyList())
-        }
-    }
+    // No compatible runtime is shipped. Null means no analysis was performed.
+    fun extractDocumentFields(context: Context, bitmap: Bitmap, ocrText: String = ""): ExtractedFields? = null
+    fun detectVisualFraud(context: Context, bitmap: Bitmap): VisualFraudReport? = null
 }

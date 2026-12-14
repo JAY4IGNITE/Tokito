@@ -34,6 +34,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.teamtokito.tokito.TokitoApp
@@ -55,50 +58,37 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun ModelManagerScreen(onBack: () -> Unit) {
+    val availableModels = remember { ModelCatalog.models }
     val context = LocalContext.current
     val app = context.applicationContext as? TokitoApp
     val colors = Tokito.colors
     val scope = rememberCoroutineScope()
 
     val downloadState by ModelDownloadManager.downloadState.collectAsState()
-    var activeModelId by remember { mutableStateOf(ModelCatalog.getActiveModelId(context)) }
+    var activeModelIds by remember {
+        mutableStateOf(availableModels.filter { ModelCatalog.isModelActive(context, it.id) }.map { it.id }.toSet())
+    }
     var installedIds by remember {
-        mutableStateOf(ModelCatalog.models.filter { ModelCatalog.isInstalled(context, it.id) }.map { it.id }.toSet())
+        mutableStateOf(availableModels.filter { ModelCatalog.isInstalled(context, it.id) }.map { it.id }.toSet())
     }
     var modelToDelete by remember { mutableStateOf<ModelItem?>(null) }
     var confirmPurgeAll by remember { mutableStateOf(false) }
 
     fun refreshInstalled() {
-        installedIds = ModelCatalog.models.filter { ModelCatalog.isInstalled(context, it.id) }.map { it.id }.toSet()
-        activeModelId = ModelCatalog.getActiveModelId(context)
+        installedIds = availableModels.filter { ModelCatalog.isInstalled(context, it.id) }.map { it.id }.toSet()
+        activeModelIds = availableModels.filter { ModelCatalog.isModelActive(context, it.id) }.map { it.id }.toSet()
     }
 
+    var initializing by remember { mutableStateOf<String?>(null) }
+    var busyAction by remember { mutableStateOf<String?>(null) }
+    var statusNotice by remember { mutableStateOf<String?>(null) }
+    var loadError by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(downloadState) {
         if (downloadState is DownloadState.Completed) {
-            val completedId = (downloadState as DownloadState.Completed).modelId
             refreshInstalled()
-            val model = ModelCatalog.getModelById(completedId)
-            if (model != null && ModelCatalog.isLlmModel(model)) {
-                val path = ModelCatalog.getModelFile(context, completedId).absolutePath
-                val success = app?.extractionEngine?.switchModel(path, model.name) ?: false
-                if (success) {
-                    ModelCatalog.setActiveModelId(context, completedId)
-                    activeModelId = completedId
-                    Toast.makeText(context, "${model.name} downloaded and activated for Chat!", Toast.LENGTH_SHORT).show()
-                } else {
-                    Toast.makeText(context, "${model.name} downloaded! Tap 'Activate' to switch.", Toast.LENGTH_LONG).show()
-                }
-            } else {
-                val role = when (completedId) {
-                    ModelCatalog.ID_MIRAGE_VLM -> "Camera & Document Vision"
-                    ModelCatalog.ID_WHISTLE_STT -> "Voice & Speech Recognition"
-                    else -> "On-Device Engine"
-                }
-                Toast.makeText(context, "${model?.name ?: "Model"} ready for $role!", Toast.LENGTH_SHORT).show()
-            }
-        } else if (downloadState is DownloadState.Error) {
-            val err = (downloadState as DownloadState.Error).message
-            Toast.makeText(context, err, Toast.LENGTH_LONG).show()
+            val completedId = (downloadState as DownloadState.Completed).modelId
+            val name = ModelCatalog.getModelById(completedId)?.name ?: "Model"
+            statusNotice = "$name downloaded. Tap Activate to load and use it."
         }
     }
 
@@ -116,6 +106,43 @@ fun ModelManagerScreen(onBack: () -> Unit) {
             LinkButton(text = "Done", onClick = onBack)
         }
     ) {
+        val busyLabel = initializing?.let { "Checking $it…" } ?: busyAction
+        if (busyLabel != null) item(key = "busy-banner") {
+            Column(Modifier.padding(horizontal = Space.gutter, vertical = Space.s)) {
+                Text(
+                    busyLabel,
+                    color = colors.textHigh,
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                )
+                Spacer(Modifier.height(Space.xs))
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+            }
+        }
+        statusNotice?.let { notice ->
+            item(key = "status-notice") {
+                Text(
+                    notice,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.accentText,
+                    modifier = Modifier
+                        .padding(horizontal = Space.gutter, vertical = Space.xs)
+                        .semantics { liveRegion = LiveRegionMode.Polite }
+                )
+            }
+        }
+        loadError?.let { error ->
+            item(key = "load-error") {
+                Text(
+                    error,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.danger,
+                    modifier = Modifier
+                        .padding(horizontal = Space.gutter, vertical = Space.xs)
+                        .semantics { liveRegion = LiveRegionMode.Polite }
+                )
+            }
+        }
         // Storage Status Overview
         item(key = "storage-overview") {
             Box(
@@ -169,7 +196,8 @@ fun ModelManagerScreen(onBack: () -> Unit) {
                         Spacer(Modifier.height(Space.s))
                         DangerButton(
                             text = "Purge All Models & Clear RAM ($modelsSpace)",
-                            onClick = { confirmPurgeAll = true },
+                            onClick = { if (initializing == null && busyAction == null) confirmPurgeAll = true },
+                            enabled = initializing == null && busyAction == null,
                             fill = true
                         )
                     }
@@ -179,27 +207,45 @@ fun ModelManagerScreen(onBack: () -> Unit) {
         }
 
         // List of Available Models
+        (downloadState as? DownloadState.Error)?.let { failure ->
+            item(key = "failure") {
+                Text(
+                    failure.message,
+                    color = colors.danger,
+                    modifier = Modifier
+                        .padding(16.dp)
+                        .semantics { liveRegion = LiveRegionMode.Polite }
+                )
+            }
+        }
         items(
-            count = ModelCatalog.models.size,
-            key = { ModelCatalog.models[it].id }
+            count = availableModels.size,
+            key = { availableModels[it].id }
         ) { index ->
-            val model = ModelCatalog.models[index]
+            val model = availableModels[index]
             val isInstalled = installedIds.contains(model.id)
-            val isSpecializedActive = isInstalled && (model.id == ModelCatalog.ID_MIRAGE_VLM || model.id == ModelCatalog.ID_WHISTLE_STT)
-            val isActive = activeModelId == model.id || isSpecializedActive
+            val isActive = activeModelIds.contains(model.id)
+            val isCoRunning = ModelCatalog.isCoRunningEngine(model.id)
+            val isLoadedInMemory = isActive && !model.isRuleBased && !isCoRunning && app?.extractionEngine?.isLlmLoaded() == true
             val isDownloadingThis = downloadState is DownloadState.Downloading &&
                 (downloadState as DownloadState.Downloading).modelId == model.id
+            val actionBlocked = initializing != null || busyAction != null
 
             ModelCard(
                 model = model,
                 isInstalled = isInstalled,
                 isActive = isActive,
+                isCoRunning = isCoRunning,
+                isLoadedInMemory = isLoadedInMemory,
+                actionEnabled = !actionBlocked,
                 downloading = isDownloadingThis,
                 downloadState = downloadState as? DownloadState.Downloading,
                 onDownload = {
+                    loadError = null
+                    statusNotice = null
                     val (hasHeadroom, headroomMsg) = ModelDownloadManager.verifyMemoryHeadroom(context, model)
                     if (!hasHeadroom) {
-                        Toast.makeText(context, "RAM Warning: $headroomMsg", Toast.LENGTH_LONG).show()
+                        statusNotice = "RAM warning: $headroomMsg"
                     }
                     scope.launch {
                         ModelDownloadManager.startDownload(context, model)
@@ -209,29 +255,44 @@ fun ModelManagerScreen(onBack: () -> Unit) {
                     ModelDownloadManager.cancelDownload()
                 },
                 onActivate = {
-                    if (model.id == ModelCatalog.ID_MIRAGE_VLM || model.id == ModelCatalog.ID_WHISTLE_STT) {
-                        val role = if (model.id == ModelCatalog.ID_MIRAGE_VLM) "Camera & Document Vision" else "Voice Recognition"
-                        Toast.makeText(context, "${model.name} is active for $role", Toast.LENGTH_SHORT).show()
-                    } else {
-                        val (hasHeadroom, headroomMsg) = ModelDownloadManager.verifyMemoryHeadroom(context, model)
-                        if (!hasHeadroom) {
-                            Toast.makeText(context, "RAM Warning: $headroomMsg", Toast.LENGTH_LONG).show()
-                        }
-                        scope.launch {
-                            val path = if (model.isRuleBased) null else ModelCatalog.getModelFile(context, model.id).absolutePath
-                            val success = app?.extractionEngine?.switchModel(path, model.name) ?: model.isRuleBased
-                            if (success) {
-                                ModelCatalog.setActiveModelId(context, model.id)
-                                activeModelId = model.id
-                                Toast.makeText(context, "${model.name} activated", Toast.LENGTH_SHORT).show()
-                            } else {
-                                Toast.makeText(context, "Could not load ${model.name}.", Toast.LENGTH_LONG).show()
+                    if (!actionBlocked) {
+                        loadError = null
+                        statusNotice = null
+                        if (isCoRunning) {
+                            ModelCatalog.setCoRunningEnabled(context, model.id, true)
+                            refreshInstalled()
+                            statusNotice = "${model.name} activated (runs alongside your active LLM)."
+                        } else {
+                            val (hasHeadroom, headroomMsg) = ModelDownloadManager.verifyMemoryHeadroom(context, model)
+                            if (!hasHeadroom) {
+                                statusNotice = "RAM warning: $headroomMsg"
+                            }
+                            scope.launch {
+                                val path = if (model.isRuleBased) null else ModelCatalog.getModelFile(context, model.id).absolutePath
+                                initializing = model.name
+                                val success = try {
+                                    app?.extractionEngine?.switchModel(path, model.name) ?: model.isRuleBased
+                                } finally { initializing = null }
+                                if (success) {
+                                    ModelCatalog.setActiveModelId(context, model.id)
+                                    refreshInstalled()
+                                    statusNotice = "${model.name} activated."
+                                } else {
+                                    loadError = "Could not load ${model.name}. Check available memory or download it again."
+                                }
                             }
                         }
                     }
                 },
+                onDeactivate = {
+                    if (!actionBlocked && isCoRunning) {
+                        ModelCatalog.setCoRunningEnabled(context, model.id, false)
+                        refreshInstalled()
+                        statusNotice = "${model.name} deactivated."
+                    }
+                },
                 onDelete = {
-                    modelToDelete = model
+                    if (!actionBlocked) modelToDelete = model
                 }
             )
             Spacer(Modifier.height(Space.s))
@@ -249,14 +310,24 @@ fun ModelManagerScreen(onBack: () -> Unit) {
                     text = "Delete & Clear RAM",
                     color = colors.danger,
                     onClick = {
-                        scope.launch {
-                            app?.extractionEngine?.switchModel(null, "Rule-based Regex")
-                            System.gc()
-                            ModelDownloadManager.deleteModel(context, model.id)
-                            refreshInstalled()
-                            Toast.makeText(context, "${model.name} deleted and RAM cleared!", Toast.LENGTH_SHORT).show()
-                        }
                         modelToDelete = null
+                        if (initializing != null || busyAction != null) return@LinkButton
+                        scope.launch {
+                            busyAction = "Removing ${model.name}…"
+                            loadError = null
+                            try {
+                                if (!ModelCatalog.isCoRunningEngine(model.id) &&
+                                    (activeModelIds.contains(model.id) || app?.extractionEngine?.activeModelLabel == model.name)
+                                ) {
+                                    app?.extractionEngine?.switchModel(null, "Rule-based Regex")
+                                }
+                                ModelDownloadManager.deleteModel(context, model.id)
+                                refreshInstalled()
+                                statusNotice = "${model.name} deleted and RAM cleared."
+                            } finally {
+                                busyAction = null
+                            }
+                        }
                     }
                 )
             },
@@ -276,14 +347,20 @@ fun ModelManagerScreen(onBack: () -> Unit) {
                     text = "Purge All & Clear RAM",
                     color = colors.danger,
                     onClick = {
-                        scope.launch {
-                            app?.extractionEngine?.switchModel(null, "Rule-based Regex")
-                            System.gc()
-                            ModelDownloadManager.deleteAllModels(context)
-                            refreshInstalled()
-                            Toast.makeText(context, "All models deleted and RAM cleared!", Toast.LENGTH_SHORT).show()
-                        }
                         confirmPurgeAll = false
+                        if (initializing != null || busyAction != null) return@LinkButton
+                        scope.launch {
+                            busyAction = "Removing all downloaded models…"
+                            loadError = null
+                            try {
+                                app?.extractionEngine?.switchModel(null, "Rule-based Regex")
+                                ModelDownloadManager.deleteAllModels(context)
+                                refreshInstalled()
+                                statusNotice = "All models deleted and RAM cleared."
+                            } finally {
+                                busyAction = null
+                            }
+                        }
                     }
                 )
             },
@@ -299,11 +376,15 @@ private fun ModelCard(
     model: ModelItem,
     isInstalled: Boolean,
     isActive: Boolean,
+    isCoRunning: Boolean,
+    isLoadedInMemory: Boolean,
+    actionEnabled: Boolean,
     downloading: Boolean,
     downloadState: DownloadState.Downloading?,
     onDownload: () -> Unit,
     onCancelDownload: () -> Unit,
     onActivate: () -> Unit,
+    onDeactivate: () -> Unit,
     onDelete: () -> Unit
 ) {
     val colors = Tokito.colors
@@ -389,12 +470,11 @@ private fun ModelCard(
                     SpecChip(model.quant)
                     SpecChip(model.formattedSize)
                 } else if (model.id == ModelCatalog.ID_LAYA) {
-                    SpecChip("< 5ms Latency")
+                    SpecChip("On device")
                     SpecChip("Non-Autoregressive")
                     SpecChip("Conformal Gating")
                 } else {
-                    SpecChip("0 MB RAM")
-                    SpecChip("Zero Battery")
+                    SpecChip("Local rules")
                 }
             }
 
@@ -468,11 +548,10 @@ private fun ModelCard(
                             Spacer(Modifier.width(6.dp))
                             Text(
                                 when {
-                                    model.id == ModelCatalog.ID_MIRAGE_VLM -> "Active (Camera & Docs)"
-                                    model.id == ModelCatalog.ID_WHISTLE_STT -> "Active (Voice STT)"
-                                    model.id == ModelCatalog.ID_LAYA -> "Active (Instant <5ms)"
-                                    model.isRuleBased -> "Active (0 MB RAM)"
-                                    else -> "Active in RAM"
+                                    isCoRunning -> "Active · Co-running"
+                                    model.isRuleBased -> "Selected"
+                                    isLoadedInMemory -> "Loaded in memory"
+                                    else -> "Selected · loads on demand"
                                 },
                                 style = MaterialTheme.typography.labelMedium,
                                 color = colors.accent,
@@ -480,10 +559,18 @@ private fun ModelCard(
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
+                        if (isCoRunning) {
+                            SecondaryButton(
+                                text = "Disable",
+                                onClick = onDeactivate,
+                                enabled = actionEnabled
+                            )
+                        }
                         if (!model.isRuleBased) {
                             DangerButton(
                                 text = "Delete",
-                                onClick = onDelete
+                                onClick = onDelete,
+                                enabled = actionEnabled
                             )
                         }
                     } else if (isInstalled) {
@@ -491,6 +578,7 @@ private fun ModelCard(
                             DangerButton(
                                 text = "Delete",
                                 onClick = onDelete,
+                                enabled = actionEnabled,
                                 fill = true,
                                 modifier = Modifier.weight(1f)
                             )
@@ -498,6 +586,7 @@ private fun ModelCard(
                         SecondaryButton(
                             text = "Activate",
                             onClick = onActivate,
+                            enabled = actionEnabled,
                             fill = true,
                             modifier = Modifier.weight(1f)
                         )
@@ -507,6 +596,7 @@ private fun ModelCard(
                             text = "Download (${model.formattedSize})",
                             icon = AppleSymbols.CloudDownload,
                             onClick = onDownload,
+                            enabled = actionEnabled && downloadState == null,
                             fill = false
                         )
                     }

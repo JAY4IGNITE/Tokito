@@ -8,8 +8,8 @@ import android.content.Context
  */
 enum class ModelUseCase(val displayName: String, val badge: String) {
     DEVICE_ACTION("Instant Device Automation", "Laya Engine · <1ms"),
-    VISION_OCR("Vision & Document Intelligence", "Mirage VLM · Vision"),
-    VOICE_STT("Speech & Voice Processing", "Whistle STT · Audio"),
+    VISION_OCR("Vision & Document Intelligence", "Document tools"),
+    VOICE_STT("Speech & Voice Processing", "Android speech"),
     CODE_MATH("Engineering & Logic", "Code LLM · Synthesizer"),
     REASONING_KNOWLEDGE("General Reasoning & Chat", "On-Device LLM · Reasoning")
 }
@@ -24,13 +24,13 @@ data class RoutingDecision(
 /**
  * Intelligent on-device AI Model Router.
  *
- * Inspects incoming user queries (from Voice or Chat), detects intent, and automatically
- * routes or hot-swaps to the optimal on-device model:
+ * Inspects incoming user queries (from Voice or Chat), detects intent, and routes
+ * to the appropriate on-device capability:
  *
- * - Vision / Document OCR / KYC / Legal Notices -> Cactus Mirage VLM (~22 MB)
- * - Device Controls, Shortcuts, Reminders, Quick Actions -> Laya Decision Engine / Rule-based (<1ms, 0 RAM)
- * - Speech & Audio Processing -> Cactus Whistle STT (16.9 MB)
- * - Code & Math / Open Reasoning / Knowledge Q&A -> Gemma 2B / LFM 230M / Installed LLM
+ * - Vision / Document OCR / Legal Notice Inspection -> On-device document & vision tools
+ * - Device Controls, Shortcuts, Reminders, Quick Actions -> LAYA Decision Engine / Rule-based (<1ms, 0 RAM)
+ * - Speech & Audio Processing -> Android Speech Recognition
+ * - Code & Math / Open Reasoning / Knowledge Q&A -> Installed on-device LLM or LAYA fallback
  */
 object SmartModelRouter {
     /**
@@ -99,20 +99,7 @@ object SmartModelRouter {
                     ?: ModelCatalog.getModelById(ModelCatalog.ID_RULE_BASED)
                     ?: ModelCatalog.models.first { it.isRuleBased }
             }
-            ModelUseCase.VISION_OCR -> {
-                if (ModelCatalog.isInstalled(context, ModelCatalog.ID_MIRAGE_VLM)) {
-                    ModelCatalog.getModelById(ModelCatalog.ID_MIRAGE_VLM)!!
-                } else {
-                    getFallbackModel(context)
-                }
-            }
-            ModelUseCase.VOICE_STT -> {
-                if (ModelCatalog.isInstalled(context, ModelCatalog.ID_WHISTLE_STT)) {
-                    ModelCatalog.getModelById(ModelCatalog.ID_WHISTLE_STT)!!
-                } else {
-                    getFallbackModel(context)
-                }
-            }
+            ModelUseCase.VISION_OCR, ModelUseCase.VOICE_STT -> getFallbackModel(context)
             ModelUseCase.CODE_MATH, ModelUseCase.REASONING_KNOWLEDGE -> {
                 val installedLlm = ModelCatalog.models.firstOrNull {
                     ModelCatalog.isLlmModel(it) && ModelCatalog.isInstalled(context, it.id)

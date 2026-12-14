@@ -1,5 +1,7 @@
 package com.teamtokito.tokito.ui.screens
 
+import androidx.compose.ui.semantics.*
+import android.content.Context
 import android.content.Intent
 import android.provider.Settings
 import android.widget.Toast
@@ -116,7 +118,7 @@ fun SettingsScreen(
     onOpenBackup: () -> Unit,
     onOpenAppearance: () -> Unit = {},
     onOpenModels: () -> Unit,
-    onOpenSentrySetup: () -> Unit = onOpenModels,
+    onOpenEmail: () -> Unit = {},
     onBack: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
@@ -148,6 +150,9 @@ fun SettingsScreen(
     val linkOpener = remember(refresh) { BrowserRouter.isLinkOpener(context) }
     val browsers = remember(refresh) { BrowserRouter.installedBrowsers(context) }
     var safeBrowser by remember(refresh) { mutableStateOf(BrowserRouter.preferredBrowser(context)) }
+    val upiApps = remember(refresh) { com.teamtokito.tokito.security.UpiRouter.installedUpiApps(context) }
+    var defaultUpiPkg by remember(refresh) { mutableStateOf(com.teamtokito.tokito.security.UpiRouter.preferredUpiPackage(context)) }
+    var pickingUpi by remember { mutableStateOf(false) }
     val activeModelName = remember(refresh) {
         val activeId = com.teamtokito.tokito.models.ModelCatalog.getActiveModelId(context)
         com.teamtokito.tokito.models.ModelCatalog.getModelById(activeId)?.name ?: "Rule-Based Regex"
@@ -199,7 +204,7 @@ fun SettingsScreen(
                     row("profile", separatorInset = Inset.iconInset) {
                         InsetRow(
                             title = profileName?.takeIf { it.isNotBlank() } ?: "Personal Profile",
-                            subtitle = "Local account",
+                            subtitle = com.teamtokito.tokito.account.SessionManager.auth?.currentUser?.takeIf { it.isEmailVerified }?.email ?: "Guest · On this phone",
                             leading = { Avatar(initial = profileName, size = 44.dp, fallback = AppleSymbols.Person) }
                         )
                     }
@@ -237,7 +242,12 @@ fun SettingsScreen(
                             subtitle = "End-to-end encrypted",
                             icon = AppleSymbols.Cloud,
                             iconTint = colors.info,
-                            value = if (last == 0L) "Never" else relativeTime(last),
+                            value = when {
+                                !com.teamtokito.tokito.account.Backend.isConfigured -> "Unavailable"
+                                !com.teamtokito.tokito.account.SessionManager.verified -> "Sign in"
+                                last == 0L -> "Never"
+                                else -> relativeTime(last)
+                            },
                             chevron = true,
                             onClick = onOpenBackup
                         )
@@ -248,8 +258,8 @@ fun SettingsScreen(
 
         val showSecurity = matches("security", "app lock", "lock", "fingerprint", "biometric", "timer")
         val showAccess = matches("access", "notifications", "microphone", "calendar", "permissions")
-        val showLinks = matches("links", "linkguard", "browser", "safe browsing", "google")
-        val showModels = matches("on this phone", "sentry", "whistle", "mirage", "language model", "llm", "listening", "voice", "tts", "stt", activeModelName)
+        val showLinks = matches("links", "linkguard", "scanguard", "qr", "upi", "payment", "browser", "safe browsing", "google")
+        val showModels = matches("on this phone", "language model", "llm", "listening", "voice", "tts", "stt", activeModelName, "email", "gmail", "outlook", "mail")
         val showStored = matches("stored", "clear", "commitments", "tasks", "found", "knows", "did", "conversation")
         val showErase = matches("erase", "delete", "reset", "wipe")
         val showAbout = matches("about", "tokito", "version", "sentinel")
@@ -370,6 +380,9 @@ fun SettingsScreen(
         }
 
         if (showAccess) {
+            insetSection(key = "capture", header = "Capture") {
+                row("deadlines", Inset.iconInset) { CapturePreference("Find commitments", "watch_deadlines") }
+            }
             insetSection(
                 key = "access",
                 header = "Access"
@@ -391,8 +404,14 @@ fun SettingsScreen(
         if (showLinks) {
             insetSection(
                 key = "links",
-                header = "Links"
+                header = "Links",
+                footer = if (SafeBrowsingClient.isConfigured)
+                    "Tokito checks links it opens locally and may send URLs to Google Safe Browsing when online."
+                else "Tokito checks links it opens on this device. Google Safe Browsing is unavailable."
             ) {
+                row("notificationLinks", Inset.iconInset) {
+                    CapturePreference("Check links in notifications", "check_notification_links")
+                }
                 row("guard", Inset.iconInset) {
                     InsetRow(
                         title = "Check links before they open",
@@ -427,26 +446,37 @@ fun SettingsScreen(
                         value = if (SafeBrowsingClient.isConfigured) "On" else "Not set up"
                     )
                 }
+                row("scanguard-open", Inset.iconInset) {
+                    InsetRow(
+                        title = "Open ScanGuard scanner",
+                        subtitle = "Scan QR codes safely, block malicious links, launch UPI",
+                        icon = AppleSymbols.QrCode,
+                        iconTint = colors.accent,
+                        chevron = true,
+                        onClick = { com.teamtokito.tokito.security.ScanGuardActivity.open(context) }
+                    )
+                }
+                row("scanguard-upi", Inset.iconInset) {
+                    val activeLabel = upiApps.firstOrNull { it.packageName == defaultUpiPkg }?.label ?: "Ask every time"
+                    InsetRow(
+                        title = "Default UPI payment app",
+                        subtitle = "Used directly after verifying a UPI QR",
+                        icon = AppleSymbols.Bolt,
+                        iconTint = colors.accent,
+                        value = activeLabel,
+                        chevron = true,
+                        onClick = { pickingUpi = true }
+                    )
+                }
             }
         }
 
         if (showModels) {
             insetSection(
                 key = "models",
-                header = "On this phone"
+                header = "On this phone",
+                footer = "Downloaded language models run on this phone."
             ) {
-                row("sentry", Inset.iconInset) {
-                    val sentryArmed = com.teamtokito.tokito.models.ModelCatalog.isSentryBundleInstalled(context)
-                    InsetRow(
-                        title = "Air-Gapped Sentry",
-                        subtitle = if (sentryArmed) "Armed · Whistle STT + Mirage VLM" else "Tap to download offline models (~39 MB)",
-                        icon = AppleSymbols.Shield,
-                        iconTint = if (sentryArmed) colors.success else colors.accent,
-                        value = if (sentryArmed) "Armed" else "Ready",
-                        chevron = true,
-                        onClick = onOpenSentrySetup
-                    )
-                }
                 row("llm", Inset.iconInset) {
                     InsetRow(
                         title = "Language model",
@@ -458,14 +488,23 @@ fun SettingsScreen(
                         onClick = onOpenModels
                     )
                 }
-                row("stt", Inset.iconInset) {
-                    val isWhistle = com.teamtokito.tokito.cactus.CactusEngine.isWhistleAvailable(context)
+                row("emails-hub", Inset.iconInset) {
                     InsetRow(
-                        title = "Listening",
-                        subtitle = if (isWhistle) "Whistle STT (Air-Gapped)" else "Android Recognizer",
+                        title = "Connected emails (Gmail & Outlook)",
+                        subtitle = "Read, draft, send, and delete locally with Vault tokens",
+                        icon = AppleSymbols.Envelope,
+                        iconTint = colors.accent,
+                        chevron = true,
+                        onClick = onOpenEmail
+                    )
+                }
+                row("stt", Inset.iconInset) {
+                    InsetRow(
+                        title = "Speech recognition",
+                        subtitle = "Android speech services may use a network connection.",
                         icon = AppleSymbols.Waveform,
-                        iconTint = if (isWhistle) colors.success else colors.info,
-                        value = if (isWhistle) "Whistle" else "Android"
+                        iconTint = colors.info,
+                        value = if (android.speech.SpeechRecognizer.isRecognitionAvailable(context)) "Android" else "Unavailable"
                     )
                 }
                 row("tts", Inset.iconInset) {
@@ -509,18 +548,66 @@ fun SettingsScreen(
                 row("version") {
                     InsetRow(
                         title = "Tokito",
-                        subtitle = "teamtokito · Autonomous Cyber Sentinel",
+                        subtitle = "Your personal assistant",
                         leading = {
                             TokitoLogo(
                                 colors = colors,
                                 modifier = Modifier.size(44.dp)
                             )
                         },
-                        value = "Version 1.0"
+                        value = "Version ${com.teamtokito.tokito.BuildConfig.VERSION_NAME}"
                     )
                 }
             }
         }
+    }
+
+    if (pickingUpi) {
+        AlertDialog(
+            onDismissRequest = { pickingUpi = false },
+            shape = MaterialTheme.shapes.extraLarge,
+            containerColor = colors.surface,
+            title = { Text("Default UPI payment app", style = MaterialTheme.typography.titleLarge, color = colors.textHigh) },
+            text = {
+                Column {
+                    InsetRow(
+                        title = "Ask every time",
+                        onClick = {
+                            com.teamtokito.tokito.security.UpiRouter.setPreferredUpiPackage(context, null)
+                            defaultUpiPkg = null
+                            haptics.tick()
+                            pickingUpi = false
+                        },
+                        trailing = if (defaultUpiPkg == null) {
+                            { androidx.compose.material3.Icon(AppleSymbols.Checkmark, contentDescription = "Selected", tint = colors.accent) }
+                        } else null
+                    )
+                    upiApps.forEach { app ->
+                        InsetRow(
+                            title = app.label,
+                            onClick = {
+                                com.teamtokito.tokito.security.UpiRouter.setPreferredUpiPackage(context, app.packageName)
+                                defaultUpiPkg = app.packageName
+                                haptics.tick()
+                                pickingUpi = false
+                            },
+                            trailing = if (app.packageName == defaultUpiPkg) {
+                                { androidx.compose.material3.Icon(AppleSymbols.Checkmark, contentDescription = "Selected", tint = colors.accent) }
+                            } else null
+                        )
+                    }
+                    if (upiApps.isEmpty()) {
+                        Text(
+                            "No UPI app (PhonePe, Google Pay, Paytm, BHIM) detected yet.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.textMid,
+                            modifier = Modifier.padding(top = Space.s)
+                        )
+                    }
+                }
+            },
+            confirmButton = { LinkButton(text = "Done", onClick = { pickingUpi = false }) }
+        )
     }
 
     if (pickingBrowser) {
@@ -811,4 +898,20 @@ private fun VoiceSelectionSheet(
             }
         }
     }
+}
+
+@Composable
+private fun CapturePreference(title: String, key: String) {
+    val prefs = LocalContext.current.getSharedPreferences("tokito_prefs", 0)
+    var enabled by remember(key) { mutableStateOf(prefs.getBoolean(key, true)) }
+    InsetRow(title = title, trailing = {
+        SquishSwitch(
+            checked = enabled,
+            onCheckedChange = {
+                prefs.edit().putBoolean(key, it).apply()
+                enabled = it
+            },
+            modifier = Modifier.semantics { contentDescription = title }
+        )
+    })
 }

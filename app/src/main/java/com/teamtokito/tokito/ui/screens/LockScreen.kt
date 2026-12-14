@@ -5,7 +5,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
@@ -49,16 +53,23 @@ fun LockScreen(onUnlocked: () -> Unit) {
 
     suspend fun unlock() {
         val a = activity ?: return
-        if (AppLock.authenticate(a, "Unlock Tokito", "Use your biometric or screen lock") != AppLock.Outcome.Cancelled) onUnlocked()
+        if (!AppLock.isAvailable(a)) {
+            a.startActivity(android.content.Intent(android.provider.Settings.ACTION_SECURITY_SETTINGS))
+            return
+        }
+        if (AppLock.authenticate(a, "Unlock Tokito", "Use your biometric or screen lock") == AppLock.Outcome.Unlocked) onUnlocked()
     }
-    LaunchedEffect(Unit) { unlock() }
+    LaunchedEffect(Unit) { if (activity != null && AppLock.isAvailable(activity)) unlock() }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.background)
             // Swallow touches so nothing underneath can be reached.
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
+            .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }
+            .semantics { }
+            .safeDrawingPadding()
+            .verticalScroll(rememberScrollState())
             .padding(horizontal = Space.xxl),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
@@ -94,7 +105,7 @@ fun LockScreen(onUnlocked: () -> Unit) {
         )
         Spacer(Modifier.height(Space.xl))
         PrimaryButton(
-            text = "Unlock",
+            text = if (activity != null && AppLock.isAvailable(activity)) "Unlock" else "Set up screen lock",
             fill = false,
             onClick = { scope.launch { unlock() } }
         )

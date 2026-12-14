@@ -17,18 +17,17 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.teamtokito.tokito.account.Backend
-import com.teamtokito.tokito.account.BackendException
-import com.teamtokito.tokito.account.BackupMeta
-import com.teamtokito.tokito.backup.BackupCrypto
 import com.teamtokito.tokito.backup.BackupManager
 import com.teamtokito.tokito.security.SecureScreen
 import com.teamtokito.tokito.ui.components.AppleSymbols
@@ -44,20 +43,10 @@ import com.teamtokito.tokito.ui.components.SquishSwitch
 import com.teamtokito.tokito.ui.components.insetSection
 import com.teamtokito.tokito.ui.components.rememberHaptics
 import com.teamtokito.tokito.ui.theme.Tokito
-import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.time.Instant
 import java.util.Date
 import java.util.Locale
-
-private fun stageLabel(stage: BackupManager.Stage, progress: Float): String = when (stage) {
-    BackupManager.Stage.Preparing -> "Preparing"
-    BackupManager.Stage.Encrypting -> "Encrypting on this phone"
-    BackupManager.Stage.Uploading -> "Uploading ${(progress * 100).toInt()}%"
-    BackupManager.Stage.Downloading -> "Downloading ${(progress * 100).toInt()}%"
-    BackupManager.Stage.Decrypting -> "Decrypting"
-    BackupManager.Stage.Restoring -> "Restoring"
-}
 
 /**
  * Backup, laid out like WhatsApp's: when the last backup ran, back up now, the backup password,
@@ -65,50 +54,57 @@ private fun stageLabel(stage: BackupManager.Stage, progress: Float): String = wh
  * the password; the footer says so plainly, including that a forgotten password cannot be reset.
  */
 @Composable
-fun BackupScreen(onBack: (() -> Unit)? = null) {
+fun BackupScreen(
+    onBack: (() -> Unit)? = null,
+    vm: BackupViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
+) {
     SecureScreen()
     val context = LocalContext.current
     val colors = Tokito.colors
-    val scope = rememberCoroutineScope()
     val haptics = rememberHaptics()
 
-    var status by remember { mutableStateOf(BackupManager.status(context)) }
-    var hasPassword by remember { mutableStateOf(BackupManager.hasPassword(context)) }
-    var serverMeta by remember { mutableStateOf<BackupMeta?>(null) }
-    var serverChecked by remember { mutableStateOf(false) }
-    var working by remember { mutableStateOf<String?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
+    val session = com.teamtokito.tokito.account.SessionManager
+    if (session.auth == null || !Backend.isConfigured) {
+        LargeTitleScaffold(title = "Backup", onBack = onBack) {
+            item {
+                Text("Cloud backup is unavailable in this build. Your local data is still on this phone.",
+                    modifier = Modifier.padding(Space.l), color = colors.textMid)
+            }
+        }
+        return
+    }
+    if (!vm.signedIn) {
+        AuthScreen(
+            onAuthenticated = { vm.onAuthenticated() },
+            onSkip = { onBack?.invoke() },
+            bannerMessage = vm.error
+        )
+        return
+    }
+
+    val status = vm.status
+    val hasPassword = vm.hasPassword
+    val serverMeta = vm.serverMeta
+    val serverChecked = vm.serverChecked
+    val working = vm.working
+    val error = vm.error
+    val lookupError = vm.lookupError
+
     var settingPassword by remember { mutableStateOf(false) }
     var restoring by remember { mutableStateOf(false) }
     var pickingFrequency by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
 
-    LaunchedEffect(Unit) {
-        serverMeta = runCatching { Backend.backupMeta() }.getOrNull()
-        serverChecked = true
-    }
-
-    fun backUp() {
-        error = null
-        working = "Preparing"
-        scope.launch {
-            try {
-                serverMeta = BackupManager.backUpNow(context) { stage, p -> working = stageLabel(stage, p) }
-                status = BackupManager.status(context)
-                haptics.confirm()
-            } catch (e: BackendException) {
-                haptics.reject(); error = e.message
-            } catch (e: Exception) {
-                haptics.reject(); error = e.message ?: "Backup failed."
-            } finally {
-                working = null
-            }
+    LaunchedEffect(vm.signedIn) {
+        if (vm.signedIn && !vm.serverChecked && vm.working == null) {
+            vm.refreshServerMeta()
         }
     }
 
     LargeTitleScaffold(
         title = "Backup",
         subtitle = { LargeTitleSubtitle("End-to-end encrypted") },
+        actions = { LinkButton("Sign out", { vm.signOut() }, enabled = working == null) },
         onBack = onBack
     ) {
         insetSection(
@@ -132,6 +128,7 @@ fun BackupScreen(onBack: (() -> Unit)? = null) {
                     iconTint = colors.info,
                     value = when {
                         !Backend.isConfigured -> "Not set up"
+                        lookupError -> "Unavailable"
                         !serverChecked -> "Checking…"
                         m == null -> "None"
                         else -> runCatching { SimpleDateFormat("d MMM, HH:mm", Locale.getDefault()).format(Date.from(Instant.parse(m.createdAt))) }.getOrDefault("Saved")
@@ -158,13 +155,27 @@ fun BackupScreen(onBack: (() -> Unit)? = null) {
                     } else {
                         PrimaryButton(
                             text = "Back up now",
-                            enabled = Backend.isConfigured,
-                            onClick = { if (hasPassword) backUp() else settingPassword = true }
+                            enabled = Backend.isConfigured && serverChecked,
+                            onClick = {
+                                if (hasPassword) {
+                                    vm.backUpNow(onSuccess = { haptics.confirm() }, onFailure = { haptics.reject() })
+                                } else {
+                                    settingPassword = true
+                                }
+                            }
                         )
+                    }
+                    if (lookupError && Backend.isConfigured) {
+                        LinkButton("Retry", { vm.clearError(); vm.refreshServerMeta() }, enabled = working == null)
                     }
                     error?.let {
                         Spacer(Modifier.height(Space.s))
-                        Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.danger)
+                        Text(
+                            it,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.danger,
+                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                        )
                     }
                 }
             }
@@ -181,6 +192,7 @@ fun BackupScreen(onBack: (() -> Unit)? = null) {
                     iconTint = colors.warning,
                     value = if (hasPassword) "On" else "Not set",
                     chevron = true,
+                    enabled = working == null,
                     onClick = { settingPassword = true }
                 )
             }
@@ -194,7 +206,7 @@ fun BackupScreen(onBack: (() -> Unit)? = null) {
                     iconTint = colors.accent,
                     value = status.frequency.name,
                     chevron = true,
-                    enabled = hasPassword,
+                    enabled = hasPassword && working == null && Backend.isConfigured,
                     onClick = { pickingFrequency = true }
                 )
             }
@@ -205,8 +217,7 @@ fun BackupScreen(onBack: (() -> Unit)? = null) {
                     iconTint = colors.info,
                     trailing = {
                         SquishSwitch(checked = status.wifiOnly, onCheckedChange = {
-                            BackupManager.setSchedule(context, status.frequency, it)
-                            status = BackupManager.status(context)
+                            vm.updateSchedule(status.frequency, it)
                         })
                     }
                 )
@@ -219,7 +230,7 @@ fun BackupScreen(onBack: (() -> Unit)? = null) {
                     title = "Restore from backup",
                     icon = AppleSymbols.CloudDownload,
                     iconTint = colors.success,
-                    enabled = serverMeta != null,
+                    enabled = serverMeta != null && working == null,
                     onClick = if (serverMeta != null) ({ restoring = true }) else null
                 )
             }
@@ -227,7 +238,7 @@ fun BackupScreen(onBack: (() -> Unit)? = null) {
                 InsetRow(
                     title = "Delete backup from server",
                     destructive = true,
-                    enabled = serverMeta != null,
+                    enabled = serverMeta != null && working == null,
                     onClick = if (serverMeta != null) ({ confirmDelete = true }) else null
                 )
             }
@@ -240,14 +251,11 @@ fun BackupScreen(onBack: (() -> Unit)? = null) {
             onDismiss = { settingPassword = false },
             onSet = { pw ->
                 settingPassword = false
-                working = "Securing your password"
-                scope.launch {
-                    BackupManager.setPassword(context, pw.toCharArray())
-                    hasPassword = true
-                    working = null
-                    haptics.confirm()
-                    backUp()
-                }
+                vm.setBackupPasswordAndUpload(
+                    password = pw,
+                    onSuccess = { haptics.confirm() },
+                    onFailure = { haptics.reject() }
+                )
             }
         )
     }
@@ -256,19 +264,11 @@ fun BackupScreen(onBack: (() -> Unit)? = null) {
         RestoreDialog(
             onDismiss = { restoring = false },
             onRestore = { pw, done ->
-                scope.launch {
-                    try {
-                        BackupManager.restore(context, pw.toCharArray()) { stage, p -> working = stageLabel(stage, p) }
-                        haptics.confirm()
-                        BackupManager.restartApp(context)
-                    } catch (e: BackupCrypto.WrongPasswordException) {
-                        haptics.reject(); done("That password isn't right.")
-                    } catch (e: Exception) {
-                        haptics.reject(); done(e.message ?: "Restore failed.")
-                    } finally {
-                        working = null
-                    }
-                }
+                vm.restore(
+                    password = pw,
+                    onWrongOrFailed = { message -> haptics.reject(); done(message) },
+                    onSuccess = { haptics.confirm() }
+                )
             }
         )
     }
@@ -285,8 +285,7 @@ fun BackupScreen(onBack: (() -> Unit)? = null) {
                         InsetRow(
                             title = f.name,
                             onClick = {
-                                BackupManager.setSchedule(context, f, status.wifiOnly)
-                                status = BackupManager.status(context)
+                                vm.updateSchedule(f, status.wifiOnly)
                                 pickingFrequency = false
                             },
                             value = if (f == status.frequency) "✓" else null,
@@ -309,11 +308,7 @@ fun BackupScreen(onBack: (() -> Unit)? = null) {
             confirmButton = {
                 LinkButton(text = "Delete", color = colors.danger, style = MaterialTheme.typography.titleLarge, onClick = {
                     confirmDelete = false
-                    scope.launch {
-                        runCatching { Backend.deleteBackup() }
-                            .onSuccess { serverMeta = null; haptics.confirm() }
-                            .onFailure { error = it.message }
-                    }
+                    vm.deleteBackup(onSuccess = { haptics.confirm() }, onFailure = { haptics.reject() })
                 })
             },
             dismissButton = { LinkButton(text = "Cancel", onClick = { confirmDelete = false }) }

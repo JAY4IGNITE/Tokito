@@ -125,6 +125,13 @@ class AssistantIntentDispatcher(
             return@withContext reply("I didn't catch that. Please say or type a question or command.", success = false, label = "Assistant")
         }
 
+        if (lower.trimEnd('?', '.', '!') in setOf("what can you do", "help")) {
+            return@withContext reply(
+                "I can set reminders, open apps and check your saved commitments. Try “Remind me to take a break in 10 minutes.”",
+                modelName = "Instant Mode", modelBadge = "On-device commands"
+            )
+        }
+
         // 1. Reminders: "remind me to call mom in 30 minutes", "set a reminder at 5 pm to submit the deck"
         if (Regex("^(remind me|set (a )?reminder|reminder)\\b").containsMatchIn(lower)) {
             return@withContext handleReminder(cleaned) { m, s, t, ok, lbl ->
@@ -132,63 +139,25 @@ class AssistantIntentDispatcher(
             }
         }
 
-        // 6.5. WhatsApp Message Automation with LAYA Decision Engine
+        // 6.5. WhatsApp Message Draft
         val isWhatsAppMsg = Regex("(?i)(?:send (?:a )?whatsapp (?:message )?to|whatsapp|message on whatsapp to)\\s+(.+?)(?:\\s+(?:saying|that|with message|with text|:)\\s*(.*)|$)").find(cleaned)
         if (isWhatsAppMsg != null) {
             val recipient = isWhatsAppMsg.groupValues[1].trim()
             val messageText = isWhatsAppMsg.groupValues[2].trim().ifBlank { "Hi" }
-            val ok = DeviceAutomator.automateWhatsAppSend(context, recipient, messageText)
+            val intent = android.content.Intent(
+                android.content.Intent.ACTION_VIEW,
+                android.net.Uri.parse("https://api.whatsapp.com/send?text=${android.net.Uri.encode(messageText)}")
+            ).apply {
+                setPackage(AppLauncher.WHATSAPP_PACKAGES.first())
+                addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            val ok = runCatching { context.startActivity(intent); true }.getOrDefault(false)
             return@withContext reply(
-                message = "Sending WhatsApp message to $recipient: \"$messageText\"",
-                spoken = "Sending message to $recipient on WhatsApp.",
+                message = if (ok) "Opened WhatsApp with your drafted message for $recipient: \"$messageText\"" else "WhatsApp is not installed on this device.",
+                spoken = if (ok) "Opened WhatsApp with your drafted message." else "WhatsApp is not installed on this device.",
                 type = ActionCategory.APP_LAUNCH,
                 success = ok,
-                label = "WhatsApp Automation"
-            )
-        }
-
-        // 6.6. Scroll Screen Automation
-        if (Regex("(?i)\\bscroll (down|up|forward|back)\\b").containsMatchIn(lower)) {
-            val forward = !lower.contains("up") && !lower.contains("back")
-            val scrolled = DeviceAutomator.scroll(forward)
-            return@withContext reply(
-                message = if (scrolled) "Scrolled ${if (forward) "down" else "up"}." else "No scrollable content found.",
-                type = ActionCategory.DEVICE_CONTROL,
-                success = scrolled,
-                label = "Scroll Automation"
-            )
-        }
-
-        // 6.7. Tap / Click On-Screen Automation
-        val clickMatch = Regex("(?i)^(?:click|tap)(?: on)?\\s+(.+)$").find(lower)
-        if (clickMatch != null) {
-            val target = clickMatch.groupValues[1].trim()
-            val clicked = DeviceAutomator.clickByText(target)
-            return@withContext reply(
-                message = if (clicked) "Tapped on \"$target\"." else "Couldn't find \"$target\" on screen.",
-                type = ActionCategory.DEVICE_CONTROL,
-                success = clicked,
-                label = "Tap Automation"
-            )
-        }
-
-        // 6.8. System Navigation (Back / Home)
-        if (lower == "go back" || lower == "press back" || lower == "back") {
-            val ok = DeviceAutomator.pressBack()
-            return@withContext reply(
-                message = if (ok) "Navigated back." else "Back navigation not available.",
-                type = ActionCategory.DEVICE_CONTROL,
-                success = ok,
-                label = "Back Action"
-            )
-        }
-        if (lower == "go home" || lower == "press home") {
-            val ok = DeviceAutomator.pressHome()
-            return@withContext reply(
-                message = if (ok) "Navigated to home screen." else "Home navigation not available.",
-                type = ActionCategory.DEVICE_CONTROL,
-                success = ok,
-                label = "Home Action"
+                label = "WhatsApp"
             )
         }
 
@@ -206,6 +175,23 @@ class AssistantIntentDispatcher(
             }
         }
 
+        if (lower.startsWith("open scanguard") || lower.startsWith("scan qr") || lower == "scanguard") {
+            com.teamtokito.tokito.security.ScanGuardActivity.open(context)
+            return@withContext reply(
+                message = "Opening ScanGuard QR, link, and UPI scanner.",
+                spoken = "Opening ScanGuard scanner.",
+                type = ActionCategory.APP_LAUNCH,
+                label = "ScanGuard",
+                modelBadge = "ScanGuard · On-Device"
+            )
+        }
+
+        // Local Hermes-style Email Agent (Gmail & Outlook via on-device API tokens — zero cloud AI).
+        com.teamtokito.tokito.email.EmailAgentController.handleQuery(context, cleaned, actionExecutor)?.let { emailResp ->
+            if (shouldSpeak) ttsEngine.speak(emailResp.spokenText)
+            return@withContext emailResp
+        }
+
         // 7. App Launching Intent: "open whatsapp", "launch youtube", "open camera", "open ..."
         if (lower.startsWith("open ") || lower.startsWith("launch ") || lower.startsWith("start ") || lower.startsWith("go to ")) {
             val appResult = appLauncher.launch(lower)
@@ -217,32 +203,6 @@ class AssistantIntentDispatcher(
             )
             val speech = if (appResult.success) appResult.message else "I couldn't find that app on your phone."
             return@withContext reply(appResult.message, speech, ActionCategory.APP_LAUNCH, appResult.success, appResult.appName ?: "App")
-        }
-
-        // 8. Typing Action: "type ..."
-        if (lower.startsWith("type ")) {
-            val textToType = cleaned.substring(5).trim() // Keep original casing
-            if (textToType.isNotEmpty()) {
-                val a11yService = com.teamtokito.tokito.services.TokitoAccessibilityService.instance
-                return@withContext if (a11yService != null) {
-                    a11yService.typeTextGlobal(textToType)
-                    reply(
-                        "Switch to the app you want to type in within 10 seconds. I'll type: \"$textToType\"",
-                        "Switch to the app where you want this typed. I'll type it there.",
-                        ActionCategory.TYPING,
-                        true,
-                        "Typing Action"
-                    )
-                } else {
-                    reply(
-                        "Accessibility service is not enabled. Enable Tokito in Settings > Accessibility to let me type.",
-                        "Accessibility service is not enabled. I cannot type right now.",
-                        ActionCategory.TYPING,
-                        false,
-                        "Typing Failed"
-                    )
-                }
-            }
         }
 
         if (Regex("\\b(flashlight|flash light|torch)\\b").containsMatchIn(lower) ||
@@ -260,25 +220,28 @@ class AssistantIntentDispatcher(
             return@withContext reply(result.message, type = ActionCategory.DEVICE_CONTROL, success = result.success, label = "Flashlight")
         }
 
-        // Live Camera Vision Processing (Cactus Mirage VLM + VisualContextExtractor + Active LLM)
+        // Live Camera Vision Processing (Cactus Camera + VisualContextExtractor + Active LLM)
         if (capturedFrame != null) {
             val visualText = com.teamtokito.tokito.vision.VisualContextExtractor.extractVisualText(capturedFrame)
-            val fraudReport = com.teamtokito.tokito.cactus.MirageVLM.detectVisualFraud(context, capturedFrame)
-            Log.d(tag, "Captured visual frame text: '$visualText', fraudSuspected=${fraudReport.isFraudSuspected}")
-
+            val visualLabels = com.teamtokito.tokito.vision.VisualContextExtractor.extractVisualLabels(capturedFrame)
             val hasLlm = engine != null
-            val baseAnswer = if (hasLlm && visualText.isNotBlank()) {
-                val prompt = "You are looking at an image or document through the camera. Extracted visible text: \"$visualText\". User question: \"$cleaned\". Provide a direct, natural, spoken answer."
+            val hasVisualContext = visualText.isNotBlank() || visualLabels.isNotEmpty()
+            val baseAnswer = if (hasLlm && hasVisualContext) {
+                val contextParts = buildList {
+                    if (visualLabels.isNotEmpty()) add("Detected objects/scene: ${visualLabels.joinToString(", ")}.")
+                    if (visualText.isNotBlank()) add("Visible text: \"$visualText\".")
+                }.joinToString(" ")
+                val prompt = "You are looking through the device camera. $contextParts User question: \"$cleaned\". Provide a direct, natural, spoken answer describing what you see."
                 val llmResp = engine.generateChatResponse(prompt)
-                if (!llmResp.isNullOrBlank()) llmResp else com.teamtokito.tokito.vision.VisualContextExtractor.synthesizeVisualResponse(cleaned, visualText)
+                if (!llmResp.isNullOrBlank()) {
+                    llmResp
+                } else {
+                    com.teamtokito.tokito.vision.VisualContextExtractor.synthesizeVisualResponse(cleaned, visualText, visualLabels)
+                }
             } else {
-                com.teamtokito.tokito.vision.VisualContextExtractor.synthesizeVisualResponse(cleaned, visualText)
+                com.teamtokito.tokito.vision.VisualContextExtractor.synthesizeVisualResponse(cleaned, visualText, visualLabels)
             }
-            val visionAnswer = if (fraudReport.isFraudSuspected && fraudReport.indicators.isNotEmpty()) {
-                "$baseAnswer\nWarning: ${fraudReport.indicators.joinToString(", ")}"
-            } else {
-                baseAnswer
-            }
+            val visionAnswer = baseAnswer
 
             return@withContext reply(
                 message = visionAnswer,
@@ -286,8 +249,8 @@ class AssistantIntentDispatcher(
                 type = ActionCategory.CONVERSATION,
                 success = true,
                 label = "Live Vision",
-                modelName = "Mirage VLM",
-                modelBadge = "Mirage VLM · Live Vision"
+                modelName = "Camera",
+                modelBadge = "Camera · Live Vision"
             )
         }
 

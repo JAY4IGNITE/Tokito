@@ -92,9 +92,23 @@ enum class ActionId(
         "Launch Camera",
         "Open camera for picture capture",
         requiredPermissions = listOf(Manifest.permission.CAMERA),
+    ),
+    EMAIL_READ(
+        "Read Emails",
+        "Sync and read connected Gmail/Outlook mail locally",
+    ),
+    EMAIL_DRAFT(
+        "Draft Email",
+        "Create a draft in Gmail or Outlook directly from phone",
+    ),
+    EMAIL_SEND(
+        "Send Email",
+        "Send email via connected Gmail or Outlook account",
+        needsConfirmation = true
+    ),
+    EMAIL_DELETE(
+        "Delete Email",
+        "Move selected email to Trash in Gmail or Outlook",
+        needsConfirmation = true
     );
-
-    companion object {
-        fun fromId(id: String): ActionId? = entries.find { it.name == id }
-    }
 }

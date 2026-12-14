@@ -10,7 +10,6 @@ import android.os.Build
 import android.provider.Settings
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
-import com.teamtokito.tokito.services.TokitoAccessibilityService
 
 object PermissionChecker {
 
@@ -34,25 +33,6 @@ object PermissionChecker {
 
     fun hasPostNotificationsPermission(context: Context): Boolean =
         Build.VERSION.SDK_INT < 33 || isGranted(context, Manifest.permission.POST_NOTIFICATIONS)
-
-    /**
-     * Reads the system setting instead of the service singleton: the singleton is null until the
-     * system (re)binds the service, which can lag app start by seconds (and ~11 s after a crash
-     * restart), which made onboarding reappear on every cold start.
-     */
-    fun hasAccessibilityPermission(context: Context): Boolean {
-        val expected = ComponentName(context, TokitoAccessibilityService::class.java)
-        val enabled = runCatching {
-            Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
-        }.getOrNull().orEmpty()
-        val listed = enabled.split(':').any { entry ->
-            val parsed = ComponentName.unflattenFromString(entry)
-            (parsed != null && parsed == expected) ||
-                entry.equals(expected.flattenToString(), ignoreCase = true) ||
-                entry.equals(expected.flattenToShortString(), ignoreCase = true)
-        }
-        return listed || TokitoAccessibilityService.instance != null
-    }
 
     fun openSettingsSafely(context: Context, action: String, data: Uri? = null): Boolean {
         val intent = Intent(action).apply { if (data != null) setData(data) }

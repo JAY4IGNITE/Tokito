@@ -2,7 +2,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <!-- Core permissions -->
-    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SYSTEM_EXEMPTED"/>
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
@@ -56,7 +55,18 @@
         <package android:name="com.instagram.android" />
         <package android:name="com.spotify.music" />
         <package android:name="org.telegram.messenger" />
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="upi" />
+        </intent>
+        <package android:name="com.phonepe.app" />
+        <package android:name="com.google.android.apps.nbu.paisa.user" />
+        <package android:name="net.one97.paytm" />
+        <package android:name="in.org.npci.upiapp" />
+        <package android:name="in.amazon.mShop.android.shopping" />
+        <package android:name="com.dreamplug.androidapp" />
         <package android:name="com.google.android.gm" />
+        <package android:name="com.microsoft.office.outlook" />
         <package android:name="com.google.android.apps.maps" />
     </queries>
 
@@ -79,6 +89,56 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- OAuth2 PKCE browser callback for Gmail and Outlook direct on-device email sync -->
+        <activity
+            android:name=".email.EmailOAuthRedirectActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="com.teamtokito.tokito" android:host="oauth2redirect" />
+                <data android:scheme="com.teamtokito.tokito" android:path="/oauth2redirect" />
+            </intent-filter>
+        </activity>
+
+        <!-- ScanGuard live QR/link/UPI scanner -->
+        <activity
+            android:name=".security.ScanGuardActivity"
+            android:exported="true"
+            android:label="ScanGuard"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Tokito" />
+
+        <!-- Notification Panel Quick Settings Tile for ScanGuard -->
+        <service
+            android:name=".security.ScanGuardTileService"
+            android:label="ScanGuard"
+            android:icon="@drawable/ic_scanguard_tile"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <!-- Home Screen Widget for ScanGuard -->
+        <receiver
+            android:name=".security.ScanGuardWidgetProvider"
+            android:label="ScanGuard QR &amp; UPI"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/scanguard_widget_info" />
+        </receiver>
 
         <!-- LinkGuard: on-device link scanning interstitial.
              Registered as a BROWSABLE http/https handler so the user can route taps on
@@ -127,19 +187,6 @@
             <meta-data
                 android:name="android.autofill"
                 android:resource="@xml/autofill_service_config" />
-        </service>
-
-        <service
-            android:name=".services.TokitoAccessibilityService"
-            android:label="Tokito Assistant Typist"
-            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.accessibilityservice.AccessibilityService" />
-            </intent-filter>
-            <meta-data
-                android:name="android.accessibilityservice"
-                android:resource="@xml/accessibility_service_config" />
         </service>
 
         <!-- Reminder Broadcast Receiver -->

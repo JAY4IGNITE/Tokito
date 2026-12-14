@@ -26,13 +26,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.GppBad
-import androidx.compose.material.icons.rounded.GppGood
-import androidx.compose.material.icons.rounded.GppMaybe
-import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -55,6 +48,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.teamtokito.tokito.ui.components.AppleSymbols
 import com.teamtokito.tokito.ui.components.Inset
 import com.teamtokito.tokito.ui.components.InsetGroup
 import com.teamtokito.tokito.ui.components.InsetRow
@@ -83,12 +77,19 @@ class LinkGuardActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_URL = "com.teamtokito.tokito.EXTRA_SCAN_URL"
+        const val EXTRA_BLOCK_UNSAFE = "com.teamtokito.tokito.EXTRA_BLOCK_UNSAFE"
 
         /** Launch LinkGuard for a URL from anywhere inside the app. */
         fun open(context: Context, url: String) {
+            openScanResult(context, url, blockUnsafe = false)
+        }
+
+        /** Launch LinkGuard for ScanGuard results; when [blockUnsafe] is true, DANGER URLs cannot be opened. */
+        fun openScanResult(context: Context, url: String, blockUnsafe: Boolean = true) {
             context.startActivity(
                 Intent(context, LinkGuardActivity::class.java)
                     .putExtra(EXTRA_URL, url)
+                    .putExtra(EXTRA_BLOCK_UNSAFE, blockUnsafe)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             )
         }
@@ -101,12 +102,14 @@ class LinkGuardActivity : ComponentActivity() {
         val url = intent.getStringExtra(EXTRA_URL)
             ?: intent.dataString
             ?: run { finish(); return }
+        val blockUnsafe = intent.getBooleanExtra(EXTRA_BLOCK_UNSAFE, false)
 
         setContent {
             val themeController = rememberTokitoThemeController(this)
             TokitoTheme(config = themeController.config) {
                 LinkGuardScreen(
                     url = url,
+                    blockUnsafe = blockUnsafe,
                     browserLabel = BrowserRouter.preferredBrowser(this)?.label,
                     onOpen = { forward(url) },
                     onGoBack = { finish() }
@@ -134,6 +137,7 @@ private const val SAFE_HOLD_MS = 1400L
 @Composable
 private fun LinkGuardScreen(
     url: String,
+    blockUnsafe: Boolean,
     browserLabel: String?,
     onOpen: () -> Unit,
     onGoBack: () -> Unit
@@ -169,7 +173,7 @@ private fun LinkGuardScreen(
             transitionSpec = { fadeIn(Motion.fade(200)) togetherWith fadeOut(Motion.fade(120)) },
             label = "linkVerdict"
         ) { v ->
-            if (v == null) Checking(url) else Result(v, browserLabel, onOpen, onGoBack)
+            if (v == null) Checking(url) else Result(v, blockUnsafe, browserLabel, onOpen, onGoBack)
         }
     }
 }
@@ -208,15 +212,21 @@ private fun Checking(url: String) {
 @Composable
 private fun Result(
     v: LinkChecker.Verdict,
+    blockUnsafe: Boolean,
     browserLabel: String?,
     onOpen: () -> Unit,
     onGoBack: () -> Unit
 ) {
     val colors = Tokito.colors
+    val blocked = blockUnsafe && v.level == LinkScanner.RiskLevel.DANGER
     val (icon: ImageVector, tint: Color, headline: String) = when (v.level) {
-        LinkScanner.RiskLevel.SAFE -> Triple(Icons.Rounded.GppGood, colors.success, "This link looks safe")
-        LinkScanner.RiskLevel.CAUTION -> Triple(Icons.Rounded.GppMaybe, colors.warning, "Be careful with this link")
-        LinkScanner.RiskLevel.DANGER -> Triple(Icons.Rounded.GppBad, colors.danger, "This link is not safe")
+        LinkScanner.RiskLevel.SAFE -> Triple(AppleSymbols.ShieldCheck, colors.success, "This link looks safe")
+        LinkScanner.RiskLevel.CAUTION -> Triple(AppleSymbols.ShieldAlert, colors.warning, "Be careful with this link")
+        LinkScanner.RiskLevel.DANGER -> Triple(
+            AppleSymbols.ShieldAlert,
+            colors.danger,
+            if (blocked) "Malicious link blocked — do not open" else "This link is not safe"
+        )
     }
     val safe = v.level == LinkScanner.RiskLevel.SAFE
 
@@ -265,7 +275,7 @@ private fun Result(
                     InsetRow(
                         title = "No warning signs",
                         subtitle = "Checked on this phone: the address, the domain and known scam patterns",
-                        icon = Icons.Rounded.CheckCircle,
+                        icon = AppleSymbols.CheckCircle,
                         iconTint = colors.success
                     )
                 }
@@ -281,7 +291,7 @@ private fun Result(
                             subtitle = detail,
                             titleLines = Int.MAX_VALUE,
                             subtitleLines = Int.MAX_VALUE,
-                            icon = if (i == 0 && v.level == LinkScanner.RiskLevel.DANGER) Icons.Rounded.GppBad else Icons.Rounded.Warning,
+                            icon = if (i == 0 && v.level == LinkScanner.RiskLevel.DANGER) AppleSymbols.ShieldAlert else AppleSymbols.Warning,
                             iconTint = if (v.level == LinkScanner.RiskLevel.DANGER) colors.danger else colors.warning
                         )
                     }
@@ -318,12 +328,22 @@ private fun Result(
                 )
                 LinkButton(text = "Cancel", onClick = onGoBack)
             } else {
-                PrimaryButton(text = "Go back", onClick = onGoBack)
-                Spacer(Modifier.height(Space.s))
-                if (v.level == LinkScanner.RiskLevel.DANGER) {
-                    LinkButton(text = "I understand the risk, open anyway", color = colors.danger, onClick = onOpen)
+                PrimaryButton(text = if (blocked) "Close safely" else "Go back", onClick = onGoBack)
+                if (!blocked) {
+                    Spacer(Modifier.height(Space.s))
+                    if (v.level == LinkScanner.RiskLevel.DANGER) {
+                        LinkButton(text = "I understand the risk, open anyway", color = colors.danger, onClick = onOpen)
+                    } else {
+                        SecondaryButton(text = "Open anyway", onClick = onOpen)
+                    }
                 } else {
-                    SecondaryButton(text = "Open anyway", onClick = onOpen)
+                    Spacer(Modifier.height(Space.xs))
+                    Text(
+                        "ScanGuard flagged this QR/link as dangerous and blocked opening it.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.danger,
+                        textAlign = TextAlign.Center
+                    )
                 }
             }
         }
@@ -339,36 +359,36 @@ private fun GoogleRow(status: LinkChecker.GoogleStatus, stopped: Boolean = false
             title = "Not on Google's list yet",
             subtitle = "New scam sites are often not listed yet. Tokito caught this one on the phone.",
             subtitleLines = Int.MAX_VALUE,
-            icon = Icons.Rounded.Info,
+            icon = AppleSymbols.InfoCircle,
             iconTint = colors.textMid
         )
         LinkChecker.GoogleStatus.NotListed -> InsetRow(
             title = "Not on Google's unsafe list",
             subtitle = "Google Safe Browsing does not list this page as phishing or malware",
-            icon = Icons.Rounded.CheckCircle,
+            icon = AppleSymbols.CheckCircle,
             iconTint = colors.success
         )
         LinkChecker.GoogleStatus.Listed -> InsetRow(
             title = "On Google's unsafe list",
-            icon = Icons.Rounded.GppBad,
+            icon = AppleSymbols.ShieldAlert,
             iconTint = colors.danger
         )
         LinkChecker.GoogleStatus.Offline -> InsetRow(
             title = "Google check unavailable",
             subtitle = "No connection, so only the on-phone check ran",
-            icon = Icons.Rounded.Info,
+            icon = AppleSymbols.InfoCircle,
             iconTint = colors.textMid
         )
         LinkChecker.GoogleStatus.NotConfigured -> InsetRow(
             title = "Google check not set up",
             subtitle = "Only the on-phone check ran",
-            icon = Icons.Rounded.Info,
+            icon = AppleSymbols.InfoCircle,
             iconTint = colors.textMid
         )
         LinkChecker.GoogleStatus.NotApplicable -> InsetRow(
             title = "Checked on this phone",
             subtitle = "Google only checks web links",
-            icon = Icons.Rounded.Info,
+            icon = AppleSymbols.InfoCircle,
             iconTint = colors.textMid
         )
     }

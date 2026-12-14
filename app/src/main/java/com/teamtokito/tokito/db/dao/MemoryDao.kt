@@ -6,8 +6,14 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface MemoryDao {
+    @Query("SELECT COUNT(*) FROM memories")
+    fun observeCount(): Flow<Int>
+
     @Query("SELECT * FROM memories ORDER BY updatedAt DESC")
     fun getAllMemories(): Flow<List<Memory>>
+
+    @Query("SELECT * FROM memories ORDER BY updatedAt DESC")
+    suspend fun getAllMemoriesSync(): List<Memory>
 
     @Query("SELECT * FROM memories WHERE `key` LIKE '%' || :query || '%' OR value LIKE '%' || :query || '%' ORDER BY updatedAt DESC")
     fun searchMemories(query: String): Flow<List<Memory>>

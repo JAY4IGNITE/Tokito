@@ -1,5 +1,7 @@
 package com.teamtokito.tokito.ui.screens
 
+import androidx.lifecycle.repeatOnLifecycle
+
 import android.content.Context
 import com.teamtokito.tokito.db.entities.AutomationHistory
 import java.text.SimpleDateFormat
@@ -109,3 +111,16 @@ fun actionDetail(item: AutomationHistory): String? {
 }
 
 fun String.titleCase(): String = replaceFirstChar { it.uppercase() }
+
+@androidx.compose.runtime.Composable
+internal fun rememberMinute(): Long {
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    return androidx.compose.runtime.produceState(System.currentTimeMillis(), lifecycle) {
+        lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+            while (true) {
+                value = System.currentTimeMillis()
+                kotlinx.coroutines.delay(60_000L - value % 60_000L)
+            }
+        }
+    }.value
+}

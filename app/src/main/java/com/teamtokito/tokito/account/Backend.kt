@@ -45,27 +45,38 @@ object Backend {
     private const val READ_MS = 75_000
 
     @Volatile
-    var tokenProvider: (suspend () -> String?)? = null
+    internal var baseUrlOverride: String? = null
 
-    val isConfigured: Boolean get() = BuildConfig.BACKEND_URL.isNotBlank()
+    private fun baseUrl(): String = baseUrlOverride ?: BuildConfig.BACKEND_URL
 
-    private fun url(path: String) = URL(BuildConfig.BACKEND_URL.trimEnd('/') + path)
+    val isConfigured: Boolean get() = baseUrl().isNotBlank()
 
-    private suspend fun open(path: String, method: String): HttpURLConnection {
+    @Volatile
+    var idTokenProvider: (suspend () -> String?)? = null
+
+    private fun url(path: String) = URL(baseUrl().trimEnd('/') + path)
+
+    private suspend fun open(path: String, method: String, requireAuth: Boolean = true): HttpURLConnection {
         if (!isConfigured) throw BackendException("Backup server isn't set up in this build.")
-        val token = runCatching { tokenProvider?.invoke() }.getOrNull()?.trim().orEmpty()
+        val token = if (requireAuth) idTokenProvider?.invoke()?.trim()?.takeIf { it.isNotEmpty() } else null
+        if (requireAuth && token == null) {
+            throw BackendException("Sign in required before syncing backups.", 401)
+        }
         return (url(path).openConnection() as HttpURLConnection).apply {
             requestMethod = method
             connectTimeout = CONNECT_MS
             readTimeout = READ_MS
-            if (token.isNotEmpty()) {
-                setRequestProperty("Authorization", "Bearer $token")
-            }
+            if (token != null) setRequestProperty("Authorization", "Bearer $token")
         }
     }
 
-    private suspend fun <T> withConnection(path: String, method: String, block: suspend (HttpURLConnection) -> T): T = call {
-        val conn = open(path, method)
+    private suspend fun <T> withConnection(
+        path: String,
+        method: String,
+        requireAuth: Boolean = true,
+        block: suspend (HttpURLConnection) -> T
+    ): T = call {
+        val conn = open(path, method, requireAuth = requireAuth)
         try {
             block(conn)
         } finally {
@@ -82,6 +93,7 @@ object Backend {
         Log.w(TAG, "HTTP $code ${conn.url.path}: ${body.take(200)}")
         val message = when (code) {
             401 -> "Your session expired. Sign in again."
+            403 -> "Verify your email before using backup."
             404 -> "Nothing found."
             413 -> "The backup is too large to upload."
             429 -> "Too many attempts. Wait a few minutes and try again."
@@ -105,7 +117,7 @@ object Backend {
     /** Starts a sleeping free-tier instance. Errors are ignored. */
     suspend fun wake() {
         if (!isConfigured) return
-        runCatching { withConnection("/health", "GET") { it.responseCode } }
+        runCatching { withConnection("/health", "GET", requireAuth = false) { it.responseCode } }
     }
 
     suspend fun backupMeta(): BackupMeta? = withConnection("/v1/backup/meta", "GET") { conn ->

@@ -133,9 +133,8 @@ class TokitoAutofillService : AutofillService() {
             return FillResponse.Builder().addDataset(dataset).build()
         }
 
-        // Nothing sensitive asked for: the vault still holds useful non-ID details (father's name,
-        // gender), but those only need the unlocked vault if the profile lacks them.
-        val identity = runCatching { IdentityStore.load(applicationContext) }.getOrDefault(Identity())
+        // Without biometric unlock, only fill non-vault UserProfile fields; never decrypt IdentityStore.
+        val identity = Identity()
         val presentation = RemoteViews(packageName, android.R.layout.simple_list_item_1).apply {
             setTextViewText(android.R.id.text1, "Tokito · fill your details")
         }

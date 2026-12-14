@@ -43,14 +43,19 @@ fun LiveCameraPreview(
         }
     }
 
-    DisposableEffect(lensFacing, lifecycleOwner) {
+    val retry = remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    val failed = remember { androidx.compose.runtime.mutableStateOf(false) }
+    DisposableEffect(lensFacing, lifecycleOwner, retry.intValue) {
+        var disposed = false
+        var bound: Preview? = null
         val cameraProviderFuture = ProcessCameraProvider.getInstance(context)
         val executor = ContextCompat.getMainExecutor(context)
 
         cameraProviderFuture.addListener({
+            if (disposed) return@addListener
             try {
                 val cameraProvider = cameraProviderFuture.get()
-                cameraProvider.unbindAll()
+
 
                 val preview = Preview.Builder().build().also {
                     it.setSurfaceProvider(previewView.surfaceProvider)
@@ -66,6 +71,7 @@ fun LiveCameraPreview(
                     preview
                 )
 
+                bound = preview
                 onFrameProviderReady {
                     try {
                         val rawBitmap = previewView.bitmap ?: return@onFrameProviderReady null
@@ -90,14 +96,17 @@ fun LiveCameraPreview(
                     }
                 }
             } catch (e: Exception) {
+                failed.value = true
                 Log.e(TAG, "Failed to bind camera use cases", e)
             }
         }, executor)
 
         onDispose {
+            disposed = true
+            onFrameProviderReady { null }
             try {
                 if (cameraProviderFuture.isDone) {
-                    cameraProviderFuture.get().unbindAll()
+                    bound?.let { cameraProviderFuture.get().unbind(it) }
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "Error unbinding camera on dispose", e)
@@ -105,6 +114,14 @@ fun LiveCameraPreview(
         }
     }
 
+    if (failed.value) {
+        androidx.compose.foundation.layout.Box(modifier, contentAlignment = androidx.compose.ui.Alignment.Center) {
+            androidx.compose.material3.Button(onClick = { failed.value = false; retry.intValue++ }) {
+                androidx.compose.material3.Text("Camera unavailable. Retry")
+            }
+        }
+        return
+    }
     AndroidView(
         factory = { previewView },
         modifier = modifier

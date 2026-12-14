@@ -588,7 +588,7 @@ fun VoiceOverlay(
                 )
                 Box(
                     modifier = Modifier
-                        .size(38.dp)
+                        .size(Space.touch)
                         .pressScale(plusInteraction, 0.9f)
                         .clip(CircleShape)
                         .background(if (showToolsTray) VoicePalette.BluePrimary else Color.Transparent)
@@ -679,25 +679,26 @@ fun VoiceOverlay(
                     val sendInteraction = remember { MutableInteractionSource() }
                     Box(
                         modifier = Modifier
-                            .size(50.dp),
+                            .size(50.dp)
+                            .pressScale(sendInteraction, 0.92f)
+                            .clip(CircleShape)
+                            .clickable(interactionSource = sendInteraction, indication = null, role = Role.Button) {
+                                val trimmed = draftText.trim()
+                                if (trimmed.isNotEmpty()) {
+                                    haptics.press()
+                                    draftText = ""
+                                    isTypingMode = false
+                                    onQuickQuery(trimmed)
+                                }
+                            }
+                            .semantics { contentDescription = "Send" },
                         contentAlignment = Alignment.Center
                     ) {
                         Box(
                             modifier = Modifier
                                 .size(40.dp)
-                                .pressScale(sendInteraction, 0.92f)
                                 .clip(CircleShape)
-                                .background(VoicePalette.BlueBright)
-                                .clickable(interactionSource = sendInteraction, indication = null, role = Role.Button) {
-                                    val trimmed = draftText.trim()
-                                    if (trimmed.isNotEmpty()) {
-                                        haptics.press()
-                                        draftText = ""
-                                        isTypingMode = false
-                                        onQuickQuery(trimmed)
-                                    }
-                                }
-                                .semantics { contentDescription = "Send" },
+                                .background(VoicePalette.BlueBright),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
@@ -720,7 +721,22 @@ fun VoiceOverlay(
                         label = "geminiMicPulse"
                     )
                     Box(
-                        modifier = Modifier.size(50.dp),
+                        modifier = Modifier
+                            .size(50.dp)
+                            .pressScale(micInteraction, 0.9f)
+                            .clip(CircleShape)
+                            .clickable(interactionSource = micInteraction, indication = null, role = Role.Button) {
+                                haptics.press()
+                                isTypingMode = false
+                                if (isSpeaking) onStopSpeech() else onMicClick()
+                            }
+                            .semantics {
+                                contentDescription = when {
+                                    isSpeaking -> "Stop speaking"
+                                    isListening -> "Pause listening"
+                                    else -> "Voice input"
+                                }
+                            },
                         contentAlignment = Alignment.Center
                     ) {
                         if (isListening || isSpeaking || isThinking) {
@@ -737,7 +753,6 @@ fun VoiceOverlay(
                                     scaleX = micScale
                                     scaleY = micScale
                                 }
-                                .pressScale(micInteraction, 0.9f)
                                 .clip(CircleShape)
                                 .background(
                                     when {
@@ -754,19 +769,7 @@ fun VoiceOverlay(
                                         VoicePalette.CyanAccent.copy(alpha = 0.16f)
                                     },
                                     shape = CircleShape
-                                )
-                                .clickable(interactionSource = micInteraction, indication = null, role = Role.Button) {
-                                    haptics.press()
-                                    isTypingMode = false
-                                    if (isSpeaking) onStopSpeech() else onMicClick()
-                                }
-                                .semantics {
-                                    contentDescription = when {
-                                        isSpeaking -> "Stop speaking"
-                                        isListening -> "Pause listening"
-                                        else -> "Voice input"
-                                    }
-                                },
+                                ),
                             contentAlignment = Alignment.Center
                         ) {
                             AnimatedContent(

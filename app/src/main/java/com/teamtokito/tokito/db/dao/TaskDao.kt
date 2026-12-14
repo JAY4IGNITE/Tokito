@@ -6,11 +6,11 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface TaskDao {
+    @Query("SELECT COUNT(*) FROM tasks")
+    fun observeCount(): Flow<Int>
+
     @Query("SELECT * FROM tasks ORDER BY priority DESC, createdAt DESC")
     fun getAllTasks(): Flow<List<Task>>
-
-    @Query("SELECT * FROM tasks WHERE status = 'pending' ORDER BY priority DESC, createdAt DESC")
-    fun getPendingTasks(): Flow<List<Task>>
 
     @Query("SELECT * FROM tasks WHERE id = :id")
     suspend fun getTaskById(id: Int): Task?

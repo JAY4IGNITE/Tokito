@@ -11,7 +11,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -104,13 +104,17 @@ fun LargeTitleScaffold(
     var bottomBarHeightPx by remember { mutableIntStateOf(0) }
     val bottomBarHeight: Dp = with(density) { bottomBarHeightPx.toDp() }
 
-    val progress by remember {
+    val progressState = remember(listState) {
         derivedStateOf {
             if (listState.firstVisibleItemIndex > 0) 1f
             else (listState.firstVisibleItemScrollOffset / titleHeightPx.toFloat()).coerceIn(0f, 1f)
         }
     }
+    val showHeaderGlass by remember(listState) {
+        derivedStateOf { progressState.value > 0.20f }
+    }
 
+    val simpleSurface = rememberReducedTransparency() || !com.teamtokito.tokito.ui.theme.LocalThemeConfig.current.glass.globalEnabled
     val parentGlass = LocalGlass.current
     val localHazeState = rememberHazeState()
     val localBackdrop = rememberLayerBackdrop()
@@ -120,32 +124,34 @@ fun LargeTitleScaffold(
     localGlass.suspended = parentGlass?.suspended == true
 
     // Always expand the floating tab pill cleanly when at the top of a screen.
-    LaunchedEffect(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset) {
-        if (listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset <= 4) {
+    val atTop by remember(listState) {
+        derivedStateOf { listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset <= 4 }
+    }
+    LaunchedEffect(atTop, tabScrollConnection) {
+        if (atTop) {
             tabScrollConnection?.expand()
         }
     }
 
-    Box(modifier = modifier.fillMaxSize().background(colors.background)) {
+    Box(modifier = modifier.fillMaxSize().background(colors.background).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
         // Screen-local backdrop layer so TopNavBar and bottomBar never collide across page transitions.
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .layerBackdrop(localBackdrop)
-                .hazeSource(localHazeState)
+                .then(if (simpleSurface) Modifier else Modifier.layerBackdrop(localBackdrop).hazeSource(localHazeState))
         ) {
-            ArchitecturalBackdrop(
+            if (!simpleSurface) ArchitecturalBackdrop(
                 topWash = colors.ambientPrimary,
                 secondaryWash = colors.ambientSecondary,
                 background = colors.background,
-                scrollProgressProvider = { progress },
+                scrollProgressProvider = { progressState.value },
                 scrollOffsetPxProvider = {
                     (listState.firstVisibleItemIndex * titleHeightPx + listState.firstVisibleItemScrollOffset).toFloat()
                 }
             )
             LazyColumn(
                 state = listState,
-                modifier = Modifier
+                modifier = Modifier.align(Alignment.TopCenter).widthIn(max = 760.dp)
                     .fillMaxSize()
                     .then(if (bottomBar == null) Modifier.imePadding() else Modifier)
                     .then(
@@ -162,7 +168,7 @@ fun LargeTitleScaffold(
                         modifier = Modifier
                             .fillMaxWidth()
                             .onSizeChanged { titleHeightPx = it.height.coerceAtLeast(1) }
-                            .graphicsLayer { alpha = 1f - smoothStep(0.35f, 0.78f, progress) }
+                            .graphicsLayer { alpha = 1f - smoothStep(0.35f, 0.78f, progressState.value) }
                             .padding(horizontal = Space.gutter)
                             .padding(top = Space.xs, bottom = Space.s)
                     ) {
@@ -195,16 +201,17 @@ fun LargeTitleScaffold(
             GlassSurface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(statusTop + NavBarHeight),
+                    .heightIn(min = statusTop + NavBarHeight),
                 edge = GlassEdge.Bottom,
-                progress = smoothStep(0.20f, 1f, progress),
+                progress = if (showHeaderGlass) 1f else 0f,
+                progressProvider = if (showHeaderGlass) ({ smoothStep(0.20f, 1f, progressState.value) }) else null,
                 component = GlassComponent.HEADER
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(top = statusTop)
-                        .height(NavBarHeight)
+                        .heightIn(min = NavBarHeight)
                         .padding(start = Space.gutter, end = 12.dp)
                 ) {
                     if (onBack != null) {
@@ -224,7 +231,7 @@ fun LargeTitleScaffold(
                             .align(Alignment.Center)
                             .padding(horizontal = 108.dp)
                             .clearAndSetSemantics { }
-                            .graphicsLayer { alpha = smoothStep(0.75f, 1f, progress) }
+                            .graphicsLayer { alpha = smoothStep(0.75f, 1f, progressState.value) }
                     )
                     Row(
                         modifier = Modifier.align(Alignment.CenterEnd),
@@ -296,6 +303,15 @@ private fun ArchitecturalBackdrop(
                     }
                 }
 
+                val washHeight = canvasH * 0.38f
+                val washBrush = Brush.verticalGradient(
+                    0f to topWash.copy(alpha = (topWash.alpha * 1.15f).coerceIn(0f, 0.35f)),
+                    0.55f to secondaryWash.copy(alpha = (secondaryWash.alpha * 0.65f).coerceIn(0f, 0.25f)),
+                    1f to Color.Transparent,
+                    startY = 0f,
+                    endY = washHeight
+                )
+
                 onDrawBehind {
                     val scrollProgress = scrollProgressProvider().coerceIn(0f, 1f)
                     val scrollPx = scrollOffsetPxProvider().coerceAtLeast(0f)
@@ -303,15 +319,9 @@ private fun ArchitecturalBackdrop(
                     drawRect(brush = baseBrush)
 
                     val washStrength = 1f - 0.45f * scrollProgress
-                    val washHeight = canvasH * (0.38f - 0.10f * scrollProgress)
                     drawRect(
-                        brush = Brush.verticalGradient(
-                            0f to topWash.copy(alpha = (topWash.alpha * 1.15f * washStrength).coerceIn(0f, 0.35f)),
-                            0.55f to secondaryWash.copy(alpha = (secondaryWash.alpha * 0.65f * washStrength).coerceIn(0f, 0.25f)),
-                            1f to Color.Transparent,
-                            startY = 0f,
-                            endY = washHeight
-                        ),
+                        brush = washBrush,
+                        alpha = washStrength,
                         size = androidx.compose.ui.geometry.Size(canvasW, washHeight)
                     )
 
@@ -349,7 +359,7 @@ fun NavBarBackButton(
 
     Row(
         modifier = modifier
-            .height(44.dp)
+            .sizeIn(minHeight = Space.touch, minWidth = Space.touch)
             .pressScale(interaction, pressed = 0.94f)
             .clip(CircleShape)
             .clickable(

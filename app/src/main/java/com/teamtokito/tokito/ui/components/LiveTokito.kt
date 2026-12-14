@@ -1,5 +1,7 @@
 package com.teamtokito.tokito.ui.components
 
+import androidx.lifecycle.repeatOnLifecycle
+
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.FloatState
 import androidx.compose.runtime.LaunchedEffect
@@ -14,9 +16,13 @@ private val TokitoEpoch = System.nanoTime()
 @Composable
 fun rememberTokitoClock(running: Boolean = true): FloatState {
     val clock = remember { mutableFloatStateOf(tokitoNow()) }
-    LaunchedEffect(running) {
-        if (!running) return@LaunchedEffect
-        while (isActive) withFrameNanos { clock.floatValue = tokitoNow() }
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    val active = running && !rememberReducedMotion()
+    LaunchedEffect(active, lifecycle) {
+        if (!active) return@LaunchedEffect
+        lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
+            while (isActive) withFrameNanos { clock.floatValue = tokitoNow() }
+        }
     }
     return clock
 }
