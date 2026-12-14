@@ -236,7 +236,12 @@ fun GlassSurface(
         .then(
             when {
                 useLiquidGlass -> {
-                    val blur = if (overlay) glassConfig.blurRadius * PLAYER_BLUR_MULTIPLIER else glassConfig.blurRadius.coerceAtLeast(depth.blur.value * 0.65f)
+                    val isHeader = component == GlassComponent.HEADER
+                    val blur = when {
+                        overlay -> glassConfig.blurRadius * PLAYER_BLUR_MULTIPLIER
+                        isHeader -> maxOf(glassConfig.blurRadius * 2.2f, 28f)
+                        else -> glassConfig.blurRadius.coerceAtLeast(depth.blur.value * 0.65f)
+                    }
                     Modifier
                         .liquidGlass(
                             config = glassConfig,
@@ -245,6 +250,18 @@ fun GlassSurface(
                             blurRadiusDp = blur,
                             progress = 1f,
                             overlay = overlay
+                        )
+                        .then(
+                            if (isHeader) {
+                                Modifier.background(
+                                    Brush.verticalGradient(
+                                        0f to colors.background.copy(alpha = 0.88f),
+                                        0.65f to colors.background.copy(alpha = 0.74f),
+                                        1f to colors.background.copy(alpha = 0.60f)
+                                    ),
+                                    shape
+                                )
+                            } else Modifier
                         )
                         .then(
                             if (edge == GlassEdge.Bottom) {
