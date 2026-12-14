@@ -338,43 +338,6 @@ class ExtractionEngine(
      */
     suspend fun extract(text: String): ExtractedData? {
         val startTime = System.currentTimeMillis()
-        val activeId = com.teamtokito.tokito.models.ModelCatalog.getActiveModelId(context)
-
-        // LAYA Fast Decision Gating if LAYA is the active model
-        if (activeId == com.teamtokito.tokito.models.ModelCatalog.ID_LAYA && activeModelPath.isNullOrBlank()) {
-            val baseResult = ruleBased(text)
-            val app = context.applicationContext as? com.teamtokito.tokito.TokitoApp
-            val engine = app?.layaDecisionEngine
-            if (engine != null && baseResult != null) {
-                val questions = listOf(
-                    com.teamtokito.tokito.models.laya.LayaQuestion(
-                        id = "category",
-                        instructions = "Classify message category",
-                        options = listOf("Personal", "Work", "Academic", "Finance", "Social"),
-                        type = com.teamtokito.tokito.models.laya.QuestionType.CHOICE
-                    ),
-                    com.teamtokito.tokito.models.laya.LayaQuestion(
-                        id = "urgency",
-                        instructions = "Determine priority level",
-                        options = listOf("High", "Medium", "Low"),
-                        type = com.teamtokito.tokito.models.laya.QuestionType.SCORE
-                    )
-                )
-                val decisions = engine.decide(text, questions)
-                val layaCat = decisions["category"]?.choice?.replaceFirstChar { it.uppercase() }
-                val layaUrg = decisions["urgency"]?.choice?.replaceFirstChar { it.uppercase() }
-                val conf = decisions["category"]?.confidence ?: baseResult.confidence.toFloat()
-                val latency = System.currentTimeMillis() - startTime
-                lastInferenceLatencyMs = latency
-                lastInferenceMode = "LAYA Decision Engine (<5ms)"
-                return baseResult.copy(
-                    category = layaCat ?: baseResult.category,
-                    urgency = layaUrg ?: baseResult.urgency,
-                    confidence = conf.toDouble()
-                )
-            }
-        }
-
         val llm = getOrLoadLlm()
 
         if (llm != null) {
@@ -431,6 +394,38 @@ class ExtractionEngine(
         }
 
         val result = ruleBased(text)
+        if (result != null && ModelCatalog.isLayaEnabled(context)) {
+            val app = context.applicationContext as? com.teamtokito.tokito.TokitoApp
+            val engine = app?.layaDecisionEngine
+            if (engine != null) {
+                val questions = listOf(
+                    com.teamtokito.tokito.models.laya.LayaQuestion(
+                        id = "category",
+                        instructions = "Classify message category",
+                        options = listOf("Personal", "Work", "Academic", "Finance", "Social"),
+                        type = com.teamtokito.tokito.models.laya.QuestionType.CHOICE
+                    ),
+                    com.teamtokito.tokito.models.laya.LayaQuestion(
+                        id = "urgency",
+                        instructions = "Determine priority level",
+                        options = listOf("High", "Medium", "Low"),
+                        type = com.teamtokito.tokito.models.laya.QuestionType.SCORE
+                    )
+                )
+                val decisions = engine.decide(text, questions)
+                val layaCat = decisions["category"]?.choice?.replaceFirstChar { it.uppercase() }
+                val layaUrg = decisions["urgency"]?.choice?.replaceFirstChar { it.uppercase() }
+                val conf = decisions["category"]?.confidence ?: result.confidence.toFloat()
+                val latency = System.currentTimeMillis() - startTime
+                lastInferenceLatencyMs = latency
+                lastInferenceMode = "LAYA Decision Engine (<5ms)"
+                return result.copy(
+                    category = layaCat ?: result.category,
+                    urgency = layaUrg ?: result.urgency,
+                    confidence = conf.toDouble()
+                )
+            }
+        }
         val latency = System.currentTimeMillis() - startTime
         lastInferenceLatencyMs = latency
         lastInferenceMode = "Rule-based Regex"
@@ -559,9 +554,8 @@ class ExtractionEngine(
         contextEvents: List<CapturedEvent> = emptyList(),
         memoryFacts: List<Pair<String, String>> = emptyList()
     ): String? {
-        val activeId = com.teamtokito.tokito.models.ModelCatalog.getActiveModelId(context)
-
-        if (activeId == com.teamtokito.tokito.models.ModelCatalog.ID_LAYA && activeModelPath.isNullOrBlank()) {
+        val llm = getOrLoadLlm()
+        if (llm == null && ModelCatalog.isLayaEnabled(context)) {
             val app = context.applicationContext as? com.teamtokito.tokito.TokitoApp
             val engine = app?.layaDecisionEngine
             val safeQuery = clamp(query, MAX_QUERY_CHARS)
@@ -606,7 +600,7 @@ class ExtractionEngine(
             }
         }
 
-        val llm = getOrLoadLlm() ?: return null
+        if (llm == null) return null
         try {
             val safeQuery = clamp(query, MAX_QUERY_CHARS)
             if (safeQuery.isBlank()) return null

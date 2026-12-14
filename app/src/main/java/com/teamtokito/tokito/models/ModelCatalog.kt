@@ -55,6 +55,9 @@ object ModelCatalog {
 
     private const val PREFS = "tokito_models"
     private const val KEY_ACTIVE = "active_model_id"
+    private const val KEY_LAYA_ENABLED = "laya_enabled"
+    private const val KEY_MIRAGE_ENABLED = "mirage_vlm_enabled"
+    private const val KEY_WHISTLE_ENABLED = "whistle_stt_enabled"
     private const val LEGACY_PATH = "/data/local/tmp/gemma.bin"
 
     private val installedCache = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
@@ -305,14 +308,56 @@ object ModelCatalog {
     fun isLlmModel(model: ModelItem): Boolean =
         !model.isRuleBased && model.id != ID_MIRAGE_VLM && model.id != ID_WHISTLE_STT
 
+    fun isCoRunningEngine(id: String): Boolean =
+        id == ID_LAYA || id == ID_MIRAGE_VLM || id == ID_WHISTLE_STT
+
+    fun isLayaEnabled(context: Context): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getBoolean(KEY_LAYA_ENABLED, true)
+
+    fun isMirageEnabled(context: Context): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getBoolean(KEY_MIRAGE_ENABLED, true) && isInstalled(context, ID_MIRAGE_VLM)
+
+    fun isWhistleEnabled(context: Context): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getBoolean(KEY_WHISTLE_ENABLED, true) && isInstalled(context, ID_WHISTLE_STT)
+
+    fun setCoRunningEnabled(context: Context, id: String, enabled: Boolean) {
+        val key = when (id) {
+            ID_LAYA -> KEY_LAYA_ENABLED
+            ID_MIRAGE_VLM -> KEY_MIRAGE_ENABLED
+            ID_WHISTLE_STT -> KEY_WHISTLE_ENABLED
+            else -> return
+        }
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(key, enabled)
+            .apply()
+    }
+
+    fun isModelActive(context: Context, id: String): Boolean = when (id) {
+        ID_LAYA -> isLayaEnabled(context)
+        ID_MIRAGE_VLM -> isMirageEnabled(context)
+        ID_WHISTLE_STT -> isWhistleEnabled(context)
+        else -> getActiveModelId(context) == id
+    }
+
     fun getActiveModelId(context: Context): String {
         cachedActiveModelId?.let { cached ->
-            if (cached !in SENTRY_BUNDLE_IDS && isInstalled(context, cached)) return cached
+            if (!isCoRunningEngine(cached) && isInstalled(context, cached)) return cached
         }
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val saved = prefs.getString(KEY_ACTIVE, null)
+        // Migrate legacy selection if LAYA or a Sentry/Cactus model was previously stored in KEY_ACTIVE.
+        if (saved == ID_LAYA) {
+            setCoRunningEnabled(context, ID_LAYA, true)
+            val fallbackLlm = models.firstOrNull { isLlmModel(it) && isInstalled(context, it.id) }?.id ?: ID_RULE_BASED
+            setActiveModelId(context, fallbackLlm)
+            return fallbackLlm
+        }
         val resolved = when {
-            !saved.isNullOrBlank() && saved !in SENTRY_BUNDLE_IDS && isInstalled(context, saved) -> saved
+            !saved.isNullOrBlank() && !isCoRunningEngine(saved) && isInstalled(context, saved) -> saved
             else -> ID_RULE_BASED
         }
         cachedActiveModelId = resolved
@@ -320,7 +365,10 @@ object ModelCatalog {
     }
 
     fun setActiveModelId(context: Context, id: String) {
-        require(id !in SENTRY_BUNDLE_IDS)
+        if (isCoRunningEngine(id)) {
+            setCoRunningEnabled(context, id, true)
+            return
+        }
         cachedActiveModelId = id
         installedCache.remove(id)
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)

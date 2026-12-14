@@ -21,9 +21,11 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
+import androidx.camera.core.FocusMeteringAction
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
+import androidx.camera.core.SurfaceOrientedMeteringPointFactory
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.Image
@@ -99,6 +101,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * ScanGuard Scanner: scans QR codes from camera or gallery (plus web link inspection),
@@ -468,14 +472,69 @@ private fun QrCameraViewport(
     val lifecycleOwner = LocalLifecycleOwner.current
     val colors = Tokito.colors
     var camera by remember { mutableStateOf<Camera?>(null) }
+    var previewView by remember { mutableStateOf<PreviewView?>(null) }
     val analysisExecutor = remember { Executors.newSingleThreadExecutor() }
+    val detectedGuard = remember { AtomicBoolean(false) }
 
     DisposableEffect(Unit) {
-        onDispose { analysisExecutor.shutdown() }
+        onDispose {
+            runCatching { ProcessCameraProvider.getInstance(context).get().unbindAll() }
+            analysisExecutor.shutdown()
+        }
     }
 
     LaunchedEffect(camera, torchEnabled) {
         runCatching { camera?.cameraControl?.enableTorch(torchEnabled) }
+    }
+
+    LaunchedEffect(previewView, lifecycleOwner) {
+        val pv = previewView ?: return@LaunchedEffect
+        val providerFuture = ProcessCameraProvider.getInstance(context)
+        providerFuture.addListener({
+            val provider = runCatching { providerFuture.get() }.getOrNull() ?: return@addListener
+            val preview = Preview.Builder().build().also {
+                it.surfaceProvider = pv.surfaceProvider
+            }
+            @Suppress("DEPRECATION")
+            val analysis = ImageAnalysis.Builder()
+                .setTargetResolution(Size(960, 720))
+                .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                .build()
+            analysis.setAnalyzer(analysisExecutor) { image ->
+                if (detectedGuard.get()) {
+                    image.close()
+                    return@setAnalyzer
+                }
+                val decoded = decodeImageProxyQr(image)
+                image.close()
+                if (!decoded.isNullOrBlank() && detectedGuard.compareAndSet(false, true)) {
+                    ContextCompat.getMainExecutor(context).execute {
+                        onQrDetected(decoded)
+                    }
+                }
+            }
+            runCatching {
+                provider.unbindAll()
+                val boundCamera = provider.bindToLifecycle(
+                    lifecycleOwner,
+                    CameraSelector.DEFAULT_BACK_CAMERA,
+                    preview,
+                    analysis
+                )
+                camera = boundCamera
+                boundCamera.cameraControl.enableTorch(torchEnabled)
+                // Lock continuous center autofocus so QR modules stay crisp immediately.
+                val factory = SurfaceOrientedMeteringPointFactory(1f, 1f)
+                val centerPoint = factory.createPoint(0.5f, 0.5f)
+                val focusAction = FocusMeteringAction.Builder(
+                    centerPoint,
+                    FocusMeteringAction.FLAG_AF or FocusMeteringAction.FLAG_AE
+                )
+                    .setAutoCancelDuration(3, TimeUnit.SECONDS)
+                    .build()
+                boundCamera.cameraControl.startFocusAndMetering(focusAction)
+            }
+        }, ContextCompat.getMainExecutor(context))
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -488,39 +547,8 @@ private fun QrCameraViewport(
                         ViewGroup.LayoutParams.MATCH_PARENT
                     )
                     scaleType = PreviewView.ScaleType.FILL_CENTER
-                }
-            },
-            update = { previewView ->
-                val providerFuture = ProcessCameraProvider.getInstance(context)
-                providerFuture.addListener({
-                    val provider = runCatching { providerFuture.get() }.getOrNull() ?: return@addListener
-                    val preview = Preview.Builder().build().also {
-                        it.surfaceProvider = previewView.surfaceProvider
-                    }
-                    val analysis = ImageAnalysis.Builder()
-                        .setTargetResolution(Size(1280, 720))
-                        .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-                        .build()
-                    analysis.setAnalyzer(analysisExecutor) { image ->
-                        val decoded = decodeImageProxyQr(image)
-                        image.close()
-                        if (!decoded.isNullOrBlank()) {
-                            ContextCompat.getMainExecutor(context).execute {
-                                onQrDetected(decoded)
-                            }
-                        }
-                    }
-                    runCatching {
-                        provider.unbindAll()
-                        camera = provider.bindToLifecycle(
-                            lifecycleOwner,
-                            CameraSelector.DEFAULT_BACK_CAMERA,
-                            preview,
-                            analysis
-                        )
-                        camera?.cameraControl?.enableTorch(torchEnabled)
-                    }
-                }, ContextCompat.getMainExecutor(context))
+                    implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+                }.also { previewView = it }
             }
         )
 
@@ -792,6 +820,9 @@ private fun BlockedWarningCard(
     }
 }
 
+private val yBufferHolder = ThreadLocal<ByteArray>()
+private val rowBufferHolder = ThreadLocal<ByteArray>()
+
 private fun decodeImageProxyQr(image: ImageProxy): String? {
     val plane = image.planes.firstOrNull() ?: return null
     val width = image.width
@@ -799,18 +830,35 @@ private fun decodeImageProxyQr(image: ImageProxy): String? {
     val rowStride = plane.rowStride
     val pixelStride = plane.pixelStride
     val buffer = plane.buffer
-    val yBytes = ByteArray(width * height)
+    buffer.rewind()
+
+    val needed = width * height
+    var yBytes = yBufferHolder.get()
+    if (yBytes == null || yBytes.size < needed) {
+        yBytes = ByteArray(needed)
+        yBufferHolder.set(yBytes)
+    }
+
     if (pixelStride == 1 && rowStride == width) {
-        buffer.get(yBytes)
+        buffer.get(yBytes, 0, needed)
     } else {
-        val row = ByteArray(rowStride)
+        var row = rowBufferHolder.get()
+        if (row == null || row.size < rowStride) {
+            row = ByteArray(rowStride)
+            rowBufferHolder.set(row)
+        }
         for (r in 0 until height) {
             val remaining = buffer.remaining()
             if (remaining <= 0) break
             val toRead = minOf(rowStride, remaining)
             buffer.get(row, 0, toRead)
-            for (c in 0 until width) {
-                yBytes[r * width + c] = row[c * pixelStride]
+            if (pixelStride == 1) {
+                System.arraycopy(row, 0, yBytes, r * width, minOf(width, toRead))
+            } else {
+                val dstOffset = r * width
+                for (c in 0 until width) {
+                    yBytes[dstOffset + c] = row[c * pixelStride]
+                }
             }
         }
     }

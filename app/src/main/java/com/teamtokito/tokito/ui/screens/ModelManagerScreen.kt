@@ -58,14 +58,16 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun ModelManagerScreen(onBack: () -> Unit) {
-    val availableModels = remember { ModelCatalog.models.filterNot { it.id in ModelCatalog.SENTRY_BUNDLE_IDS } }
+    val availableModels = remember { ModelCatalog.models }
     val context = LocalContext.current
     val app = context.applicationContext as? TokitoApp
     val colors = Tokito.colors
     val scope = rememberCoroutineScope()
 
     val downloadState by ModelDownloadManager.downloadState.collectAsState()
-    var activeModelId by remember { mutableStateOf(ModelCatalog.getActiveModelId(context)) }
+    var activeModelIds by remember {
+        mutableStateOf(availableModels.filter { ModelCatalog.isModelActive(context, it.id) }.map { it.id }.toSet())
+    }
     var installedIds by remember {
         mutableStateOf(availableModels.filter { ModelCatalog.isInstalled(context, it.id) }.map { it.id }.toSet())
     }
@@ -74,7 +76,7 @@ fun ModelManagerScreen(onBack: () -> Unit) {
 
     fun refreshInstalled() {
         installedIds = availableModels.filter { ModelCatalog.isInstalled(context, it.id) }.map { it.id }.toSet()
-        activeModelId = ModelCatalog.getActiveModelId(context)
+        activeModelIds = availableModels.filter { ModelCatalog.isModelActive(context, it.id) }.map { it.id }.toSet()
     }
 
     var initializing by remember { mutableStateOf<String?>(null) }
@@ -222,8 +224,9 @@ fun ModelManagerScreen(onBack: () -> Unit) {
         ) { index ->
             val model = availableModels[index]
             val isInstalled = installedIds.contains(model.id)
-            val isActive = activeModelId == model.id
-            val isLoadedInMemory = isActive && !model.isRuleBased && app?.extractionEngine?.isLlmLoaded() == true
+            val isActive = activeModelIds.contains(model.id)
+            val isCoRunning = ModelCatalog.isCoRunningEngine(model.id)
+            val isLoadedInMemory = isActive && !model.isRuleBased && !isCoRunning && app?.extractionEngine?.isLlmLoaded() == true
             val isDownloadingThis = downloadState is DownloadState.Downloading &&
                 (downloadState as DownloadState.Downloading).modelId == model.id
             val actionBlocked = initializing != null || busyAction != null
@@ -232,6 +235,7 @@ fun ModelManagerScreen(onBack: () -> Unit) {
                 model = model,
                 isInstalled = isInstalled,
                 isActive = isActive,
+                isCoRunning = isCoRunning,
                 isLoadedInMemory = isLoadedInMemory,
                 actionEnabled = !actionBlocked,
                 downloading = isDownloadingThis,
@@ -252,26 +256,39 @@ fun ModelManagerScreen(onBack: () -> Unit) {
                 },
                 onActivate = {
                     if (!actionBlocked) {
-                        val (hasHeadroom, headroomMsg) = ModelDownloadManager.verifyMemoryHeadroom(context, model)
-                        if (!hasHeadroom) {
-                            statusNotice = "RAM warning: $headroomMsg"
-                        }
-                        scope.launch {
-                            val path = if (model.isRuleBased) null else ModelCatalog.getModelFile(context, model.id).absolutePath
-                            initializing = model.name
-                            loadError = null
-                            statusNotice = null
-                            val success = try {
-                                app?.extractionEngine?.switchModel(path, model.name) ?: model.isRuleBased
-                            } finally { initializing = null }
-                            if (success) {
-                                ModelCatalog.setActiveModelId(context, model.id)
-                                activeModelId = model.id
-                                statusNotice = "${model.name} activated."
-                            } else {
-                                loadError = "Could not load ${model.name}. Check available memory or download it again."
+                        loadError = null
+                        statusNotice = null
+                        if (isCoRunning) {
+                            ModelCatalog.setCoRunningEnabled(context, model.id, true)
+                            refreshInstalled()
+                            statusNotice = "${model.name} activated (runs alongside your active LLM)."
+                        } else {
+                            val (hasHeadroom, headroomMsg) = ModelDownloadManager.verifyMemoryHeadroom(context, model)
+                            if (!hasHeadroom) {
+                                statusNotice = "RAM warning: $headroomMsg"
+                            }
+                            scope.launch {
+                                val path = if (model.isRuleBased) null else ModelCatalog.getModelFile(context, model.id).absolutePath
+                                initializing = model.name
+                                val success = try {
+                                    app?.extractionEngine?.switchModel(path, model.name) ?: model.isRuleBased
+                                } finally { initializing = null }
+                                if (success) {
+                                    ModelCatalog.setActiveModelId(context, model.id)
+                                    refreshInstalled()
+                                    statusNotice = "${model.name} activated."
+                                } else {
+                                    loadError = "Could not load ${model.name}. Check available memory or download it again."
+                                }
                             }
                         }
+                    }
+                },
+                onDeactivate = {
+                    if (!actionBlocked && isCoRunning) {
+                        ModelCatalog.setCoRunningEnabled(context, model.id, false)
+                        refreshInstalled()
+                        statusNotice = "${model.name} deactivated."
                     }
                 },
                 onDelete = {
@@ -299,7 +316,9 @@ fun ModelManagerScreen(onBack: () -> Unit) {
                             busyAction = "Removing ${model.name}…"
                             loadError = null
                             try {
-                                if (activeModelId == model.id || app?.extractionEngine?.activeModelLabel == model.name) {
+                                if (!ModelCatalog.isCoRunningEngine(model.id) &&
+                                    (activeModelIds.contains(model.id) || app?.extractionEngine?.activeModelLabel == model.name)
+                                ) {
                                     app?.extractionEngine?.switchModel(null, "Rule-based Regex")
                                 }
                                 ModelDownloadManager.deleteModel(context, model.id)
@@ -357,6 +376,7 @@ private fun ModelCard(
     model: ModelItem,
     isInstalled: Boolean,
     isActive: Boolean,
+    isCoRunning: Boolean,
     isLoadedInMemory: Boolean,
     actionEnabled: Boolean,
     downloading: Boolean,
@@ -364,6 +384,7 @@ private fun ModelCard(
     onDownload: () -> Unit,
     onCancelDownload: () -> Unit,
     onActivate: () -> Unit,
+    onDeactivate: () -> Unit,
     onDelete: () -> Unit
 ) {
     val colors = Tokito.colors
@@ -527,6 +548,7 @@ private fun ModelCard(
                             Spacer(Modifier.width(6.dp))
                             Text(
                                 when {
+                                    isCoRunning -> "Active · Co-running"
                                     model.isRuleBased -> "Selected"
                                     isLoadedInMemory -> "Loaded in memory"
                                     else -> "Selected · loads on demand"
@@ -535,6 +557,13 @@ private fun ModelCard(
                                 color = colors.accent,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        if (isCoRunning) {
+                            SecondaryButton(
+                                text = "Disable",
+                                onClick = onDeactivate,
+                                enabled = actionEnabled
                             )
                         }
                         if (!model.isRuleBased) {
