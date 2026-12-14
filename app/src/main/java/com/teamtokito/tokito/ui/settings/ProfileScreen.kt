@@ -78,6 +78,7 @@ import com.teamtokito.tokito.security.AppLock
 import com.teamtokito.tokito.security.SecureScreen
 import com.teamtokito.tokito.security.findActivity
 import com.teamtokito.tokito.ui.components.AppleSymbols
+import com.teamtokito.tokito.ui.components.AvatarPicker
 import com.teamtokito.tokito.ui.components.BarIconButton
 import com.teamtokito.tokito.ui.components.TokitoTextField
 import com.teamtokito.tokito.ui.components.Inset
@@ -379,6 +380,23 @@ private fun PersonalDetailsContent(
                         .semantics { liveRegion = LiveRegionMode.Polite }
                 )
             }
+        }
+
+        item(key = "profile-avatar-picker") {
+            val prefs = remember { context.getSharedPreferences("tokito_prefs", 0) }
+            var selectedAvatarId by remember {
+                mutableStateOf(prefs.getString("profile_avatar_id", "tokito") ?: "tokito")
+            }
+            AvatarPicker(
+                selectedId = selectedAvatarId,
+                onSelect = { option ->
+                    selectedAvatarId = option.id
+                    prefs.edit().putString("profile_avatar_id", option.id).apply()
+                },
+                modifier = Modifier
+                    .padding(horizontal = Space.gutter)
+                    .padding(top = Space.xs, bottom = Space.s)
+            )
         }
 
 
