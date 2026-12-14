@@ -1,7 +1,9 @@
 package com.teamtokito.tokito.ui
 
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -27,10 +29,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -145,10 +150,24 @@ fun TokitoTabBar(
     Box(
         modifier = modifier
             .fillMaxWidth()
+            .background(
+                Brush.verticalGradient(
+                    0f to Color.Transparent,
+                    0.34f to colors.background.copy(alpha = 0.72f),
+                    0.72f to colors.background.copy(alpha = 0.94f),
+                    1f to colors.background
+                )
+            )
             .navigationBarsPadding()
             .padding(horizontal = Space.gutter, vertical = Space.s),
         contentAlignment = Alignment.BottomCenter
     ) {
+        val latestSelected by rememberUpdatedState(selected)
+        val latestOnSelect by rememberUpdatedState(onSelect)
+        val latestOnScan by rememberUpdatedState(onScan)
+        val latestOnMic by rememberUpdatedState(onMic)
+        val latestOnMicLongPress by rememberUpdatedState(onMicLongPress)
+
         FloatingTabBar(
             selectedTabKey = selected.route,
             scrollConnection = scrollConnection,
@@ -164,7 +183,6 @@ fun TokitoTabBar(
                 FloatingTabBarDefaults.elevations(inlineElevation = 6.dp, expandedElevation = 10.dp)
             },
             contentKey = listOf(
-                selected.route,
                 showLabels,
                 onScan != null,
                 useLiquidGlass,
@@ -175,12 +193,12 @@ fun TokitoTabBar(
             )
         ) {
             Tab.entries.forEach { tab ->
-                val isSelected = tab == selected
-                val targetTint = if (isSelected) selectedColor else unselectedColor
                 tab(
                     key = tab.route,
                     title = {
-                        val tint by animateColorAsState(targetTint, Motion.snappy(), label = "tabLabelTint")
+                        val isSelected = tab == latestSelected
+                        val targetTint = if (isSelected) selectedColor else unselectedColor
+                        val tint by animateColorAsState(targetTint, Motion.standard(), label = "tabLabelTint")
                         if (showLabels) Text(
                             text = tab.label,
                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp, lineHeight = 12.sp),
@@ -191,20 +209,39 @@ fun TokitoTabBar(
                         )
                     },
                     icon = {
-                        val tint by animateColorAsState(targetTint, Motion.snappy(), label = "tabIconTint")
-                        Icon(
-                            imageVector = if (isSelected) tab.activeIcon else tab.icon,
-                            contentDescription = if (showLabels) null else tab.label,
-                            tint = tint,
-                            modifier = Modifier.size(21.dp)
+                        val isSelected = tab == latestSelected
+                        val targetTint = if (isSelected) selectedColor else unselectedColor
+                        val tint by animateColorAsState(targetTint, Motion.standard(), label = "tabIconTint")
+                        val emphasisScale by animateFloatAsState(
+                            targetValue = if (isSelected) 1.06f else 1f,
+                            animationSpec = Motion.standard(),
+                            label = "tabIconScale"
                         )
+                        Crossfade(
+                            targetState = isSelected,
+                            animationSpec = Motion.fade(180),
+                            label = "tabIconCrossfade"
+                        ) { active ->
+                            Icon(
+                                imageVector = if (active) tab.activeIcon else tab.icon,
+                                contentDescription = if (showLabels) null else tab.label,
+                                tint = tint,
+                                modifier = Modifier
+                                    .size(21.dp)
+                                    .graphicsLayer {
+                                        scaleX = emphasisScale
+                                        scaleY = emphasisScale
+                                    }
+                            )
+                        }
                     },
                     onClick = {
-                        if (!isSelected) {
+                        if (tab != latestSelected) {
                             haptics.tick()
-                            onSelect(tab)
+                            latestOnSelect(tab)
                         }
-                    }
+                    },
+                    indication = null
                 )
             }
 
@@ -231,8 +268,9 @@ fun TokitoTabBar(
                     },
                     onClick = {
                         haptics.press()
-                        onScan()
-                    }
+                        latestOnScan?.invoke()
+                    },
+                    indication = null
                 )
             }
 
@@ -256,14 +294,15 @@ fun TokitoTabBar(
                 },
                 onClick = {
                     haptics.press()
-                    onMic()
+                    latestOnMic()
                 },
-                onLongClick = onMicLongPress?.let { cb ->
+                onLongClick = onMicLongPress?.let {
                     {
                         haptics.confirm()
-                        cb()
+                        latestOnMicLongPress?.invoke()
                     }
-                }
+                },
+                indication = null
             )
         }
     }

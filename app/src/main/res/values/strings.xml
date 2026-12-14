@@ -2,4 +2,5 @@
 <resources>
     <string name="accessibility_service_description">Allows Tokito Assistant to type messages and interact with apps on your behalf.</string>
     <string name="scanguard_widget_desc">Scan QR codes safely, block malicious links, and open verified UPI apps</string>
+    <string name="tokito_widget_desc">Quick Ask bar, Voice assistant, and ScanGuard on your home screen</string>
 </resources>

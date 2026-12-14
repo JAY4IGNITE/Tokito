@@ -135,10 +135,15 @@ fun LargeTitleScaffold(
 
     Box(modifier = modifier.fillMaxSize().background(colors.background).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
         // Screen-local backdrop layer so TopNavBar and bottomBar never collide across page transitions.
+        val backdropMod = when {
+            simpleSurface -> Modifier
+            isGlassSupported() -> Modifier.layerBackdrop(localBackdrop)
+            else -> Modifier.layerBackdrop(localBackdrop).hazeSource(localHazeState)
+        }
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .then(if (simpleSurface) Modifier else Modifier.layerBackdrop(localBackdrop).hazeSource(localHazeState))
+                .then(backdropMod)
         ) {
             if (!simpleSurface) ArchitecturalBackdrop(
                 topWash = colors.ambientPrimary,

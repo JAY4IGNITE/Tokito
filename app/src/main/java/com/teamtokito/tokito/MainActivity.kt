@@ -19,9 +19,13 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
@@ -115,6 +119,7 @@ import com.teamtokito.tokito.ui.screens.PermissionsOnboardingScreen
 import com.teamtokito.tokito.ui.screens.SettingsScreen
 import com.teamtokito.tokito.ui.screens.StoredCounts
 import com.teamtokito.tokito.ui.screens.TodayScreen
+import com.teamtokito.tokito.ui.screens.UrgentScreen
 import com.teamtokito.tokito.automation.PermissionChecker
 import com.teamtokito.tokito.ui.settings.ProfileScreen
 import com.teamtokito.tokito.ui.theme.LocalThemeController
@@ -134,6 +139,7 @@ object Routes {
     const val ASK = "ask"
     const val LIBRARY = "library"
     const val HISTORY = "today/history"
+    const val URGENT = "today/urgent"
     const val SETTINGS = "settings"
     const val APPEARANCE = "settings/appearance"
     const val PROFILE = "settings/profile"
@@ -163,6 +169,7 @@ object Routes {
 class MainActivity : FragmentActivity() {
     private var ttsEngine: TtsEngine? = null
     private var sttManager: SpeechToTextManager? = null
+    private var widgetActionState by mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // The system starting window (brand-dark, no icon) hands over to TokitoSplash.
@@ -170,6 +177,7 @@ class MainActivity : FragmentActivity() {
         // Content draws behind the status and navigation bars; the glass bars sit over it.
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        widgetActionState = intent?.getStringExtra(TokitoWidgetProvider.EXTRA_WIDGET_ACTION)
 
 
         val tts = TtsEngine(this)
@@ -485,7 +493,7 @@ class MainActivity : FragmentActivity() {
 
                 val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
                 val rail = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 840
-                val bottomChrome = if (!rail && entryComplete && stepperOnboarded && onboarded) navInset + TabBarHeight + Space.m else navInset
+                val bottomChrome = if (!rail && entryComplete && stepperOnboarded && onboarded) navInset + TabBarHeight + Space.xxl else navInset
 
                 CompositionLocalProvider(
                     LocalGlass provides glass,
@@ -521,41 +529,65 @@ class MainActivity : FragmentActivity() {
                                 onboarded = true
                             })
                         } else {
+                            // Collect core streams once above NavHost so tab/subscreen transitions
+                            // never flash null-loading skeletons or jump layout height mid-animation.
+                            val allEventsOrNull by remember(db) { db.eventDao().getAllEvents() }
+                                .collectAsStateWithLifecycle(initialValue = null as List<com.teamtokito.tokito.db.CapturedEvent>?)
+                            val recentHistoryOrNull by remember(db) { db.automationHistoryDao().getRecentHistory(100) }
+                                .collectAsStateWithLifecycle(initialValue = null as List<com.teamtokito.tokito.db.entities.AutomationHistory>?)
+                            val allMemoriesOrNull by remember(db) { db.memoryDao().getAllMemories() }
+                                .collectAsStateWithLifecycle(initialValue = null as List<Memory>?)
+                            val memoryCategories by remember(db) { db.memoryDao().getCategories() }
+                                .collectAsStateWithLifecycle(initialValue = emptyList())
+                            val allNotificationsOrNull by remember(db) { db.notificationDao().getAllNotifications() }
+                                .collectAsStateWithLifecycle(initialValue = null as List<com.teamtokito.tokito.db.entities.NotificationEntity>?)
+                            val allChatHistory by remember(db) { db.chatHistoryDao().getAllMessages() }
+                                .collectAsStateWithLifecycle(initialValue = emptyList())
+
                             Box(modifier = Modifier.fillMaxSize().glassBackdrop()) {
                                 Box(Modifier.fillMaxSize().padding(start = if (rail) 88.dp else 0.dp)) {
                                 TokitoNavHost(navController = navController) {
                                 composable(Routes.TODAY) {
-                                    val eventsOrNull by remember { db.eventDao().getAllEvents() }.collectAsStateWithLifecycle(initialValue = null as List<com.teamtokito.tokito.db.CapturedEvent>?)
-                                    val historyOrNull by remember { db.automationHistoryDao().getRecentHistory(100) }.collectAsStateWithLifecycle(initialValue = null as List<com.teamtokito.tokito.db.entities.AutomationHistory>?)
                                     TodayScreen(
-                                        events = eventsOrNull.orEmpty(),
-                                        history = historyOrNull.orEmpty(),
-                                        loading = eventsOrNull == null,
+                                        events = allEventsOrNull.orEmpty(),
+                                        history = recentHistoryOrNull.orEmpty(),
+                                        loading = allEventsOrNull == null,
                                         onDone = { e -> scope.launch { db.eventDao().deleteEvent(e) } },
                                         onOpenHistory = { navController.navigate(Routes.HISTORY) { launchSingleTop = true } },
+                                        onOpenUrgent = { navController.navigate(Routes.URGENT) { launchSingleTop = true } },
                                         onOpenAsk = { navController.selectTab(Tab.Ask, Routes.TODAY) },
                                         onOpenSettings = { navController.navigate(Routes.SETTINGS) { launchSingleTop = true } }
                                     )
                                 }
+                                composable(Routes.URGENT) { entry ->
+                                    UrgentScreen(
+                                        events = allEventsOrNull.orEmpty(),
+                                        loading = allEventsOrNull == null,
+                                        onDone = { e -> scope.launch { db.eventDao().deleteEvent(e) } },
+                                        onMarkAllDone = { items ->
+                                            scope.launch {
+                                                items.forEach { db.eventDao().deleteEvent(it) }
+                                            }
+                                        },
+                                        onOpenAsk = { navController.selectTab(Tab.Ask, entry.destination.route) },
+                                        onOpenSettings = { navController.navigate(Routes.SETTINGS) { launchSingleTop = true } },
+                                        onBack = { navController.safePopFrom(entry) }
+                                    )
+                                }
                                 composable(Routes.HISTORY) { entry ->
-                                    val historyOrNull by remember { db.automationHistoryDao().getRecentHistory(100) }.collectAsStateWithLifecycle(initialValue = null as List<com.teamtokito.tokito.db.entities.AutomationHistory>?)
                                     HistoryScreen(
-                                        history = historyOrNull.orEmpty(),
-                                        loading = historyOrNull == null,
+                                        history = recentHistoryOrNull.orEmpty(),
+                                        loading = recentHistoryOrNull == null,
                                         onClearHistory = clearActions.did,
                                         onBack = { navController.safePopFrom(entry) }
                                     )
                                 }
                                 composable(Routes.ASK) {
-                                    val events by remember { db.eventDao().getAllEvents() }.collectAsStateWithLifecycle(initialValue = emptyList())
-                                    val notifications by remember { db.notificationDao().latest() }.collectAsStateWithLifecycle(initialValue = emptyList())
-                                    val chatHistory by remember { db.chatHistoryDao().getAllMessages() }.collectAsStateWithLifecycle(initialValue = emptyList())
-                                    val memories by remember { db.memoryDao().getAllMemories() }.collectAsStateWithLifecycle(initialValue = emptyList())
                                     AskScreen(
-                                        events = events,
-                                        notifications = notifications,
-                                        chatHistory = chatHistory,
-                                        memories = memories,
+                                        events = allEventsOrNull.orEmpty(),
+                                        notifications = allNotificationsOrNull.orEmpty(),
+                                        chatHistory = allChatHistory,
+                                        memories = allMemoriesOrNull.orEmpty(),
                                         dispatcher = dispatcher,
                                         onSaveMessage = { m -> scope.launch { app.writeMessageSync(m) } },
                                         onClearChatHistory = { scope.launch { app.clearChatHistorySync() } },
@@ -574,12 +606,9 @@ class MainActivity : FragmentActivity() {
                                     )
                                 }
                                 composable(Routes.LIBRARY) {
-                                    val memoriesOrNull by remember { db.memoryDao().getAllMemories() }.collectAsStateWithLifecycle(initialValue = null as List<Memory>?)
-                                    val memoryCategories by remember { db.memoryDao().getCategories() }.collectAsStateWithLifecycle(initialValue = emptyList())
-                                    val notificationsOrNull by remember { db.notificationDao().getAllNotifications() }.collectAsStateWithLifecycle(initialValue = null as List<com.teamtokito.tokito.db.entities.NotificationEntity>?)
                                     LibraryScreen(
-                                        notifications = notificationsOrNull.orEmpty(),
-                                        memories = memoriesOrNull.orEmpty(),
+                                        notifications = allNotificationsOrNull.orEmpty(),
+                                        memories = allMemoriesOrNull.orEmpty(),
                                         categories = memoryCategories,
                                         actions = libraryActions,
                                         onOpenFound = { navController.navigate(Routes.FOUND) { launchSingleTop = true } },
@@ -587,27 +616,24 @@ class MainActivity : FragmentActivity() {
                                         onOpenVault = { navController.navigate(Routes.PROFILE) { launchSingleTop = true } },
                                         onOpenEmail = { navController.navigate(Routes.EMAIL) { launchSingleTop = true } },
                                         onOpenScanGuard = { com.teamtokito.tokito.security.ScanGuardActivity.open(context) },
-                                        loading = notificationsOrNull == null || memoriesOrNull == null
+                                        loading = allNotificationsOrNull == null || allMemoriesOrNull == null
                                     )
                                 }
                                 composable(Routes.FOUND) { entry ->
-                                    val notificationsOrNull by remember { db.notificationDao().getAllNotifications() }.collectAsStateWithLifecycle(initialValue = null as List<com.teamtokito.tokito.db.entities.NotificationEntity>?)
                                     FoundScreen(
-                                        notifications = notificationsOrNull.orEmpty(),
+                                        notifications = allNotificationsOrNull.orEmpty(),
                                         actions = libraryActions,
-                                        loading = notificationsOrNull == null,
+                                        loading = allNotificationsOrNull == null,
                                         onClearAll = clearActions.found,
                                         onBack = { navController.safePopFrom(entry) }
                                     )
                                 }
                                 composable(Routes.KNOWS) { entry ->
-                                    val memoriesOrNull by remember { db.memoryDao().getAllMemories() }.collectAsStateWithLifecycle(initialValue = null as List<Memory>?)
-                                    val memoryCategories by remember { db.memoryDao().getCategories() }.collectAsStateWithLifecycle(initialValue = emptyList())
                                     KnowsScreen(
-                                        memories = memoriesOrNull.orEmpty(),
+                                        memories = allMemoriesOrNull.orEmpty(),
                                         categories = memoryCategories,
                                         actions = libraryActions,
-                                        loading = memoriesOrNull == null,
+                                        loading = allMemoriesOrNull == null,
                                         onBack = { navController.safePopFrom(entry) }
                                     )
                                 }
@@ -773,6 +799,19 @@ class MainActivity : FragmentActivity() {
                     }
                 }
 
+                LaunchedEffect(widgetActionState, showSplash, locked, contentReady, entryComplete, stepperOnboarded, onboarded) {
+                    val action = widgetActionState
+                    if (action != null && !showSplash && !locked && contentReady && entryComplete && stepperOnboarded && onboarded) {
+                        widgetActionState = null
+                        when (action) {
+                            TokitoWidgetProvider.VALUE_ASK -> {
+                                navController.selectTab(Tab.Ask, navController.currentBackStackEntry?.destination?.route)
+                            }
+                            TokitoWidgetProvider.VALUE_VOICE -> startVoiceInput()
+                        }
+                    }
+                }
+
                 // Leaving the app mid-sentence stops the microphone rather than listening in the background.
                 val lifecycleOwner = LocalLifecycleOwner.current
                 DisposableEffect(lifecycleOwner) {
@@ -790,6 +829,12 @@ class MainActivity : FragmentActivity() {
             }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        widgetActionState = intent.getStringExtra(TokitoWidgetProvider.EXTRA_WIDGET_ACTION)
     }
 
     override fun onDestroy() {
@@ -878,11 +923,12 @@ private fun TokitoNavHost(
 ) {
     val reduce = rememberReducedMotion()
     val tabOrder = remember { listOf(Routes.TODAY, Routes.ASK, Routes.LIBRARY) }
-    val slideEasing = remember { CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
-    val tabSlideSpec = remember(slideEasing) { tween<IntOffset>(240, easing = slideEasing) }
-    val screenSlideSpec = remember(slideEasing) { tween<IntOffset>(290, easing = slideEasing) }
-    val tabFadeInSpec = remember { tween<Float>(200, easing = FastOutSlowInEasing) }
-    val tabFadeOutSpec = remember { tween<Float>(160, easing = FastOutSlowInEasing) }
+    val appleEase = remember { CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
+    val appleNavSpring = remember { spring<IntOffset>(dampingRatio = 1f, stiffness = 380f) }
+    val tabSlideSpring = remember { spring<IntOffset>(dampingRatio = 1f, stiffness = 420f) }
+    val tabScaleSpring = remember { spring<Float>(dampingRatio = 1f, stiffness = 420f) }
+    val gestureSlideSpec = remember { tween<IntOffset>(300, easing = LinearEasing) }
+    val gestureFloatSpec = remember { tween<Float>(300, easing = LinearEasing) }
 
     val enter: AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition = {
         val fromIdx = tabOrder.indexOf(initialState.destination.route)
@@ -891,10 +937,12 @@ private fun TokitoNavHost(
             reduce -> fadeIn(Motion.fade(130))
             fromIdx >= 0 && toIdx >= 0 -> {
                 val dir = if (toIdx >= fromIdx) 1 else -1
-                slideInHorizontally(tabSlideSpec) { dir * it / 10 } + fadeIn(tabFadeInSpec)
+                fadeIn(tween(210, easing = appleEase)) +
+                    slideInHorizontally(tabSlideSpring) { dir * it / 20 } +
+                    scaleIn(initialScale = 0.985f, animationSpec = tabScaleSpring)
             }
-            isRoot(targetState) -> fadeIn(tabFadeInSpec)
-            else -> slideInHorizontally(screenSlideSpec) { it } + fadeIn(tween(180, easing = FastOutSlowInEasing), initialAlpha = 0.92f)
+            isRoot(targetState) -> fadeIn(tween(210, easing = appleEase))
+            else -> slideInHorizontally(appleNavSpring) { it }
         }
     }
     val exit: AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition = {
@@ -904,10 +952,13 @@ private fun TokitoNavHost(
             reduce -> fadeOut(Motion.fade(100))
             fromIdx >= 0 && toIdx >= 0 -> {
                 val dir = if (toIdx >= fromIdx) -1 else 1
-                slideOutHorizontally(tabSlideSpec) { dir * it / 10 } + fadeOut(tabFadeOutSpec)
+                // Keep exiting tab 100% opaque while the entering tab dissolves over it
+                // so Porter-Duff compositing never dips through the black backdrop.
+                fadeOut(tween(1, delayMillis = 220)) +
+                    slideOutHorizontally(tabSlideSpring) { dir * it / 40 }
             }
-            isRoot(targetState) -> fadeOut(tabFadeOutSpec)
-            else -> slideOutHorizontally(screenSlideSpec) { -it / 4 } + fadeOut(tween(260, easing = FastOutSlowInEasing), targetAlpha = 0.72f)
+            isRoot(targetState) -> fadeOut(tween(1, delayMillis = 220))
+            else -> slideOutHorizontally(appleNavSpring) { -it / 4 }
         }
     }
     val popEnter: AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition = {
@@ -917,9 +968,10 @@ private fun TokitoNavHost(
             reduce -> fadeIn(Motion.fade(130))
             fromIdx >= 0 && toIdx >= 0 -> {
                 val dir = if (toIdx >= fromIdx) 1 else -1
-                slideInHorizontally(tabSlideSpec) { dir * it / 10 } + fadeIn(tabFadeInSpec)
+                // Destination sits underneath popExit; keep it 100% opaque on frame 0.
+                slideInHorizontally(tabSlideSpring) { dir * it / 40 }
             }
-            else -> slideInHorizontally(screenSlideSpec) { -it / 4 } + fadeIn(tween(260, easing = FastOutSlowInEasing), initialAlpha = 0.72f)
+            else -> slideInHorizontally(appleNavSpring) { -it / 4 }
         }
     }
     val popExit: AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition = {
@@ -929,9 +981,35 @@ private fun TokitoNavHost(
             reduce -> fadeOut(Motion.fade(100))
             fromIdx >= 0 && toIdx >= 0 -> {
                 val dir = if (toIdx >= fromIdx) -1 else 1
-                slideOutHorizontally(tabSlideSpec) { dir * it / 10 } + fadeOut(tabFadeOutSpec)
+                fadeOut(tween(200, easing = FastOutSlowInEasing)) +
+                    slideOutHorizontally(tabSlideSpring) { dir * it / 20 } +
+                    scaleOut(targetScale = 0.985f, animationSpec = tween(200, easing = FastOutSlowInEasing))
             }
-            else -> slideOutHorizontally(screenSlideSpec) { it } + fadeOut(tween(250, delayMillis = 40, easing = FastOutSlowInEasing), targetAlpha = 0.94f)
+            else -> slideOutHorizontally(appleNavSpring) { it }
+        }
+    }
+    val predictivePopEnter: AnimatedContentTransitionScope<NavBackStackEntry>.(Int) -> EnterTransition = { edge ->
+        val fromIdx = tabOrder.indexOf(initialState.destination.route)
+        val toIdx = tabOrder.indexOf(targetState.destination.route)
+        val underSign = if (edge == 1) 1 else -1
+        when {
+            reduce -> fadeIn(Motion.fade(130))
+            fromIdx >= 0 && toIdx >= 0 -> slideInHorizontally(gestureSlideSpec) { underSign * it / 8 }
+            else -> slideInHorizontally(gestureSlideSpec) { underSign * it / 4 }
+        }
+    }
+    val predictivePopExit: AnimatedContentTransitionScope<NavBackStackEntry>.(Int) -> ExitTransition = { edge ->
+        val fromIdx = tabOrder.indexOf(initialState.destination.route)
+        val toIdx = tabOrder.indexOf(targetState.destination.route)
+        val dragSign = if (edge == 1) -1 else 1
+        when {
+            reduce -> fadeOut(Motion.fade(100))
+            fromIdx >= 0 && toIdx >= 0 -> {
+                fadeOut(gestureFloatSpec) +
+                    slideOutHorizontally(gestureSlideSpec) { dragSign * it / 2 } +
+                    scaleOut(targetScale = 0.94f, animationSpec = gestureFloatSpec)
+            }
+            else -> slideOutHorizontally(gestureSlideSpec) { dragSign * it }
         }
     }
     NavHost(
@@ -942,8 +1020,8 @@ private fun TokitoNavHost(
         exitTransition = exit,
         popEnterTransition = popEnter,
         popExitTransition = popExit,
-        predictivePopEnterTransition = { popEnter() },
-        predictivePopExitTransition = { popExit() },
+        predictivePopEnterTransition = predictivePopEnter,
+        predictivePopExitTransition = predictivePopExit,
         sizeTransform = { null },
         builder = builder
     )

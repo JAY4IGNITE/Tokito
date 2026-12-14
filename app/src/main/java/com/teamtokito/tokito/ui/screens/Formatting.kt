@@ -8,6 +8,7 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 
 /*
  * Text shared by several screens, so a time, an app name or an action reads the same everywhere.
@@ -48,13 +49,22 @@ private fun Calendar.startOfDay() {
     set(Calendar.MILLISECOND, 0)
 }
 
+private val appLabelCache = ConcurrentHashMap<String, String>()
+
+fun cachedAppLabel(packageName: String): String? = appLabelCache[packageName]
+
 /** The app's real name from the package manager; falls back to the last package segment. */
 @Suppress("DEPRECATION") // the flags overload is API 33+; minSdk is 26
-fun appLabel(context: Context, packageName: String): String = try {
-    val info = context.packageManager.getApplicationInfo(packageName, 0)
-    context.packageManager.getApplicationLabel(info).toString()
-} catch (e: Exception) {
-    packageName.substringAfterLast('.').ifBlank { packageName }.replaceFirstChar { it.uppercase() }
+fun appLabel(context: Context, packageName: String): String {
+    appLabelCache[packageName]?.let { return it }
+    val resolved = try {
+        val info = context.packageManager.getApplicationInfo(packageName, 0)
+        context.packageManager.getApplicationLabel(info).toString()
+    } catch (e: Exception) {
+        packageName.substringAfterLast('.').ifBlank { packageName }.replaceFirstChar { it.uppercase() }
+    }
+    appLabelCache[packageName] = resolved
+    return resolved
 }
 
 private val ACRONYMS = setOf("sms", "url", "otp", "api", "id", "ui", "gps", "qr", "pdf")

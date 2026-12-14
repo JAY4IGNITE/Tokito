@@ -225,18 +225,28 @@ fun EmptyState(
     icon: ImageVector,
     title: String,
     message: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    compact: Boolean = false
 ) {
     val colors = Tokito.colors
+    val padH = if (compact) Space.l else Space.xxxl
+    val padV = if (compact) Space.l else Space.xxxl
+    val iconSize = if (compact) 26.dp else 34.dp
+    val iconGap = if (compact) Space.s else Space.m
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = Space.xxxl, vertical = Space.xxxl),
+            .padding(horizontal = padH, vertical = padV),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Icon(icon, contentDescription = null, tint = colors.textLow, modifier = Modifier.size(34.dp))
-        Spacer(Modifier.height(Space.m))
-        Text(title, style = MaterialTheme.typography.titleLarge, color = colors.textHigh, textAlign = TextAlign.Center)
+        Icon(icon, contentDescription = null, tint = colors.textLow, modifier = Modifier.size(iconSize))
+        Spacer(Modifier.height(iconGap))
+        Text(
+            title,
+            style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
+            color = colors.textHigh,
+            textAlign = TextAlign.Center
+        )
         Spacer(Modifier.height(Space.xs))
         Text(message, style = MaterialTheme.typography.bodyMedium, color = colors.textMid, textAlign = TextAlign.Center)
     }

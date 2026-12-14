@@ -11,6 +11,7 @@ import android.view.autofill.AutofillValue
 import android.widget.RemoteViews
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
+import com.teamtokito.tokito.R
 import com.teamtokito.tokito.db.AppDatabase
 import com.teamtokito.tokito.documents.IdentityStore
 import com.teamtokito.tokito.security.AppLock
@@ -50,8 +51,8 @@ class AutofillUnlockActivity : FragmentActivity() {
             }
             val profile = AppDatabase.getDatabase(applicationContext).userProfileDao().getUserProfileSync()
             val identity = IdentityStore.load(applicationContext)
-            val presentation = RemoteViews(packageName, android.R.layout.simple_list_item_1).apply {
-                setTextViewText(android.R.id.text1, "Tokito")
+            val presentation = RemoteViews(packageName, R.layout.autofill_chip_row).apply {
+                setTextViewText(R.id.autofill_label, "Tokito")
             }
             @Suppress("DEPRECATION") // the Presentations overload needs API 33; minSdk is 26
             val builder = Dataset.Builder(presentation)

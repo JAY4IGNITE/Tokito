@@ -198,7 +198,8 @@ fun LibraryScreen(
                         EmptyState(
                             icon = AppleSymbols.Tray,
                             title = "Nothing yet",
-                            message = "Notifications from your apps collect here once Tokito has access."
+                            message = "Notifications from your apps collect here once Tokito has access.",
+                            compact = true
                         )
                     }
                 } else {
@@ -221,7 +222,8 @@ fun LibraryScreen(
                         EmptyState(
                             icon = AppleSymbols.Bookmark,
                             title = "Nothing yet",
-                            message = "Tap + to tell Tokito your branch, your college, the people you work with."
+                            message = "Tap + to tell Tokito your branch, your college, the people you work with.",
+                            compact = true
                         )
                     }
                 } else {
