@@ -112,22 +112,6 @@ fun AppearanceScreen(onBack: () -> Unit) {
                     )
                 }
             }
-            row("pure-black", Inset.iconInset) {
-                InsetRow(
-                    title = "Pure Black (OLED)",
-                    subtitle = "True black background in dark theme",
-                    icon = AppleSymbols.Appearance,
-                    iconTint = colors.accent,
-                    trailing = {
-                        SquishSwitch(
-                            checked = config.pureBlack,
-                            onCheckedChange = { on ->
-                                controller?.update { it.copy(pureBlack = on) }
-                            }
-                        )
-                    }
-                )
-            }
         }
 
         // Typography
@@ -151,6 +135,10 @@ fun AppearanceScreen(onBack: () -> Unit) {
                         onSelect = { _, index ->
                             controller?.update { it.copy(fontPreset = FontPreset.entries[index]) }
                         },
+                        swell = 0.04f,
+                        barge = 2.dp,
+                        jelly = 0f,
+                        bounce = 0.08f,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -497,11 +485,10 @@ private fun AppearancePreviewCard(modifier: Modifier = Modifier) {
                     modifier = Modifier
                         .size(32.dp)
                         .clip(CircleShape)
-                        .background(colors.accentWash)
-                        .border(0.5.dp, colors.accent.copy(alpha = 0.45f), CircleShape),
+                        .background(colors.accentFill),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(AppleSymbols.Mic, contentDescription = null, tint = colors.accent, modifier = Modifier.size(16.dp))
+                    Icon(AppleSymbols.Mic, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
                 }
             }
         }

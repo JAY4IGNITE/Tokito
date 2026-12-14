@@ -1,12 +1,14 @@
 package com.teamtokito.tokito.ui.components
 
-import androidx.compose.animation.core.Spring
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,6 +38,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -72,6 +75,7 @@ fun AppleActivityCard(
     onClick: (() -> Unit)? = null
 ) {
     val colors = Tokito.colors
+    val haptics = rememberHaptics()
     var appeared by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { appeared = true }
 
@@ -79,8 +83,8 @@ fun AppleActivityCard(
         val progress by animateFloatAsState(
             targetValue = if (appeared) metric.progress else 0f,
             animationSpec = spring(
-                dampingRatio = 0.72f,
-                stiffness = Spring.StiffnessLow
+                dampingRatio = 0.86f,
+                stiffness = 280f
             ),
             label = "activityRing_$index"
         )
@@ -88,13 +92,39 @@ fun AppleActivityCard(
     }
 
     val shape = RoundedCornerShape(Space.cardRadius)
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val cardBg by animateColorAsState(
+        targetValue = if (pressed && onClick != null) colors.fill else colors.cardTranslucent,
+        animationSpec = Motion.snappy(),
+        label = "activityCardBg"
+    )
+    val borderBrush = Brush.verticalGradient(
+        0f to colors.specular.copy(alpha = if (colors.isDark) 0.22f else 0.85f),
+        0.45f to colors.cardBorder,
+        1f to colors.cardBorder
+    )
     Column(
         modifier = modifier
             .fillMaxWidth()
+            .then(if (onClick != null) Modifier.pressScale(interaction, 0.97f) else Modifier)
             .clip(shape)
-            .background(colors.cardTranslucent)
-            .border(0.5.dp, colors.cardBorder, shape)
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .background(cardBg)
+            .border(0.75.dp, borderBrush, shape)
+            .then(
+                if (onClick != null) {
+                    Modifier.clickable(
+                        interactionSource = interaction,
+                        indication = null,
+                        role = Role.Button
+                    ) {
+                        haptics.tick()
+                        onClick()
+                    }
+                } else {
+                    Modifier
+                }
+            )
             .padding(Space.m)
     ) {
         Row(

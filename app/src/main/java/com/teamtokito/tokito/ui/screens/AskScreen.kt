@@ -211,7 +211,9 @@ fun AskScreen(
     var showContextSheet by remember { mutableStateOf(false) }
     var switchingModel by remember { mutableStateOf(false) }
     val activeModel = remember(activeModelId) {
-        ModelCatalog.getModelById(activeModelId) ?: ModelCatalog.models.first()
+        ModelCatalog.getModelById(activeModelId)
+            ?: ModelCatalog.getModelById(ModelCatalog.ID_RULE_BASED)
+            ?: ModelCatalog.models.first()
     }
 
     var activeThreadId by remember(Unit) {
@@ -778,7 +780,7 @@ fun AskScreen(
                                 return@launch
                             }
                             ModelCatalog.setActiveModelId(context, model.id)
-                            activeModelId = model.id
+                            activeModelId = ModelCatalog.getActiveModelId(context)
                             haptics.confirm()
                             inlineStatus = "Active mode: ${model.displayLabel()}" to false
                         } finally {
@@ -1237,11 +1239,16 @@ private fun ComposerBannerChip(
             modifier = Modifier.widthIn(max = 220.dp)
         )
         if (onClear != null) {
+            val clearInteraction = remember { MutableInteractionSource() }
             Icon(
                 imageVector = AppleSymbols.ClearCircle,
                 contentDescription = "Remove",
                 tint = colors.textLow,
-                modifier = Modifier.size(15.dp).clickable(onClick = onClear)
+                modifier = Modifier
+                    .size(16.dp)
+                    .pressScale(clearInteraction, 0.9f)
+                    .clip(CircleShape)
+                    .clickable(interactionSource = clearInteraction, indication = null, role = Role.Button, onClick = onClear)
             )
         }
     }
@@ -1398,6 +1405,7 @@ private fun Bubble(
                 }
             }
         } else if (msg.isUser && onEditUserMessage != null) {
+            val editInteraction = remember { MutableInteractionSource() }
             Row(
                 modifier = Modifier.padding(top = 3.dp, end = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -1407,7 +1415,11 @@ private fun Bubble(
                     text = "Tap to edit",
                     style = MaterialTheme.typography.labelSmall,
                     color = colors.textLow,
-                    modifier = Modifier.clickable(onClick = onEditUserMessage)
+                    modifier = Modifier
+                        .pressScale(editInteraction, 0.95f)
+                        .clip(CircleShape)
+                        .clickable(interactionSource = editInteraction, indication = null, role = Role.Button, onClick = onEditUserMessage)
+                        .padding(horizontal = 4.dp, vertical = 2.dp)
                 )
             }
         }
@@ -1421,11 +1433,17 @@ private fun MessageActionIcon(
     tint: Color,
     onClick: () -> Unit
 ) {
+    val interaction = remember { MutableInteractionSource() }
+    val haptics = rememberHaptics()
     Row(
         modifier = Modifier
+            .pressScale(interaction, 0.94f)
             .clip(CircleShape)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 6.dp, vertical = 3.dp),
+            .clickable(interactionSource = interaction, indication = null, role = Role.Button) {
+                haptics.tick()
+                onClick()
+            }
+            .padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {

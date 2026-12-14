@@ -1,6 +1,7 @@
 package com.teamtokito.tokito.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -79,7 +80,8 @@ fun LockScreen(onUnlocked: () -> Unit) {
             modifier = Modifier
                 .size(80.dp)
                 .clip(CircleShape)
-                .background(colors.fill),
+                .background(colors.cardTranslucent)
+                .border(0.75.dp, colors.cardBorder, CircleShape),
             contentAlignment = Alignment.Center
         ) {
             Icon(

@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -63,6 +64,8 @@ import com.teamtokito.tokito.ui.components.AppleSymbols
 import com.teamtokito.tokito.ui.components.BarIconButton
 import com.teamtokito.tokito.ui.components.ChipButton
 import com.teamtokito.tokito.ui.components.EmptyState
+import com.teamtokito.tokito.ui.components.pressScale
+import com.teamtokito.tokito.ui.components.rememberHaptics
 import com.teamtokito.tokito.ui.components.Inset
 import com.teamtokito.tokito.ui.components.InsetRow
 import com.teamtokito.tokito.ui.components.LargeTitleScaffold
@@ -257,14 +260,26 @@ fun EmailHubScreen(onBack: (() -> Unit)? = null) {
                         horizontalArrangement = Arrangement.spacedBy(Space.xs)
                     ) {
                         accounts.forEach { acc ->
+                            val disconnectInteraction = remember { MutableInteractionSource() }
+                            val haptics = rememberHaptics()
                             Text(
                                 text = "Disconnect ${acc.emailAddress}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = colors.textMid,
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable(role = Role.Button) { confirmDisconnect = acc }
-                                    .padding(horizontal = 6.dp, vertical = 4.dp)
+                                    .pressScale(disconnectInteraction, 0.95f)
+                                    .clip(CircleShape)
+                                    .background(colors.fill)
+                                    .border(0.5.dp, colors.cardBorder, CircleShape)
+                                    .clickable(
+                                        interactionSource = disconnectInteraction,
+                                        indication = null,
+                                        role = Role.Button
+                                    ) {
+                                        haptics.tick()
+                                        confirmDisconnect = acc
+                                    }
+                                    .padding(horizontal = 10.dp, vertical = 5.dp)
                             )
                         }
                     }

@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -42,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -62,6 +64,8 @@ import com.teamtokito.tokito.ui.components.Space
 import com.teamtokito.tokito.ui.components.StatusPill
 import com.teamtokito.tokito.ui.components.TokitoTextField
 import com.teamtokito.tokito.ui.components.TranslucentCard
+import com.teamtokito.tokito.ui.components.pressScale
+import com.teamtokito.tokito.ui.components.rememberHaptics
 import com.teamtokito.tokito.ui.theme.Tokito
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -141,7 +145,7 @@ fun ModelSwitcherSheet(
                 verticalArrangement = Arrangement.spacedBy(Space.s)
             ) {
                 ModelCatalog.models
-                    .filter { it.isRuleBased || ModelCatalog.isLlmModel(it) }
+                    .filter(ModelCatalog::isSelectableAssistantMode)
                     .forEach { model ->
                         val isCurrent = model.id == activeModelId
                         val isInstalled = ModelCatalog.isInstalled(context, model.id)
@@ -639,12 +643,23 @@ private fun SheetActionPill(
     modifier: Modifier = Modifier
 ) {
     val colors = Tokito.colors
+    val interaction = remember { MutableInteractionSource() }
+    val haptics = rememberHaptics()
     Box(
         modifier = modifier
+            .pressScale(interaction, 0.95f)
             .clip(RoundedCornerShape(14.dp))
             .background(colors.fill.copy(alpha = if (enabled) 1f else 0.45f))
             .border(0.5.dp, colors.cardBorder, RoundedCornerShape(14.dp))
-            .clickable(enabled = enabled, onClick = onClick)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                enabled = enabled,
+                role = Role.Button
+            ) {
+                haptics.tick()
+                onClick()
+            }
             .padding(vertical = 10.dp, horizontal = 12.dp),
         contentAlignment = Alignment.Center
     ) {

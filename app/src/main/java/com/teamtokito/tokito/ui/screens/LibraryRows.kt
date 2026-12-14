@@ -61,6 +61,7 @@ import com.teamtokito.tokito.ui.components.PrimaryButton
 import com.teamtokito.tokito.ui.components.Space
 import com.teamtokito.tokito.ui.components.SwipeAction
 import com.teamtokito.tokito.ui.components.SwipeActionBox
+import com.teamtokito.tokito.ui.components.pressScale
 import com.teamtokito.tokito.ui.components.rememberHaptics
 import com.teamtokito.tokito.ui.theme.Tokito
 import com.teamtokito.tokito.ui.theme.category
@@ -277,12 +278,18 @@ fun MemoryEditor(
 @Composable
 fun ChoiceCapsule(label: String, selected: Boolean, onClick: () -> Unit) {
     val colors = Tokito.colors
+    val haptics = rememberHaptics()
+    val interaction = remember { MutableInteractionSource() }
     val bg by animateColorAsState(if (selected) colors.accentWash else colors.fill, Motion.standard(), label = "choiceBg")
     val fg by animateColorAsState(if (selected) colors.accent else colors.textHigh, Motion.standard(), label = "choiceFg")
     Box(
         modifier = Modifier
             .heightIn(min = 48.dp)
-            .clickable(role = Role.Tab, onClick = onClick)
+            .pressScale(interaction, 0.95f)
+            .clickable(interactionSource = interaction, indication = null, role = Role.Tab) {
+                haptics.tick()
+                onClick()
+            }
             .semantics { this.selected = selected },
         contentAlignment = Alignment.Center
     ) {

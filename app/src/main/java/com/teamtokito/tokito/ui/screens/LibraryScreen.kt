@@ -5,6 +5,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -25,11 +28,13 @@ import com.teamtokito.tokito.ui.components.JellyRadio
 import com.teamtokito.tokito.ui.components.JellyRadioItem
 import com.teamtokito.tokito.ui.components.LargeTitleScaffold
 import com.teamtokito.tokito.ui.components.LargeTitleSubtitle
+import com.teamtokito.tokito.ui.components.LinkButton
 import com.teamtokito.tokito.ui.components.SearchField
 import com.teamtokito.tokito.ui.components.SegmentedTabs
 import com.teamtokito.tokito.ui.components.ShortcutPillTile
 import com.teamtokito.tokito.ui.components.Space
 import com.teamtokito.tokito.ui.components.insetSection
+import com.teamtokito.tokito.ui.components.rememberHaptics
 import com.teamtokito.tokito.ui.components.skeletonSection
 import com.teamtokito.tokito.ui.theme.Tokito
 
@@ -243,8 +248,17 @@ fun LibraryScreen(
 private val FoundFilters = listOf("All", "New", "Handled")
 
 @Composable
-fun FoundScreen(notifications: List<NotificationEntity>, actions: LibraryActions, loading: Boolean = false, onBack: (() -> Unit)? = null) {
+fun FoundScreen(
+    notifications: List<NotificationEntity>,
+    actions: LibraryActions,
+    loading: Boolean = false,
+    onClearAll: () -> Unit = {},
+    onBack: (() -> Unit)? = null
+) {
+    val colors = Tokito.colors
+    val haptics = rememberHaptics()
     var filter by rememberSaveable { mutableIntStateOf(0) }
+    var confirmClear by remember { mutableStateOf(false) }
     val shown = when (filter) {
         1 -> notifications.filter { !it.processed }
         2 -> notifications.filter { it.processed }
@@ -257,6 +271,18 @@ fun FoundScreen(notifications: List<NotificationEntity>, actions: LibraryActions
     LargeTitleScaffold(
         title = "What Tokito found",
         subtitle = { LargeTitleSubtitle(if (newCount == 0) "You've dealt with everything" else "$newCount you haven't dealt with") },
+        actions = {
+            if (notifications.isNotEmpty()) {
+                LinkButton(
+                    text = "Clear all",
+                    color = colors.danger,
+                    onClick = {
+                        haptics.tick()
+                        confirmClear = true
+                    }
+                )
+            }
+        },
         onBack = onBack
     ) {
         item(key = "filter") {
@@ -289,6 +315,30 @@ fun FoundScreen(notifications: List<NotificationEntity>, actions: LibraryActions
                 rows(items, key = { it.id }, separatorInset = Inset.iconInset) { NotificationRow(it, actions, removesWhenHandled = filter == 1) }
             }
         }
+    }
+
+    if (confirmClear) {
+        AlertDialog(
+            onDismissRequest = { confirmClear = false },
+            shape = MaterialTheme.shapes.extraLarge,
+            containerColor = colors.surface,
+            title = { Text("Clear everything Tokito found?") },
+            text = { Text("This removes all ${notifications.size} captured notifications.") },
+            confirmButton = {
+                LinkButton(
+                    text = "Clear all",
+                    color = colors.danger,
+                    onClick = {
+                        confirmClear = false
+                        haptics.confirm()
+                        onClearAll()
+                    }
+                )
+            },
+            dismissButton = {
+                LinkButton(text = "Cancel", onClick = { confirmClear = false })
+            }
+        )
     }
 }
 

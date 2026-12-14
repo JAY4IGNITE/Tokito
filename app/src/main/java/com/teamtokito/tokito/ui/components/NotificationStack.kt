@@ -1,6 +1,7 @@
 package com.teamtokito.tokito.ui.components
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -10,6 +11,8 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,15 +32,18 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -118,18 +124,12 @@ fun NotificationStack(
             }
 
             if (items.size > 1) {
-                Text(
+                LinkButton(
                     text = if (expanded) "Show less" else "Expand",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Medium,
-                    color = colors.accent,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable {
-                            haptics.tick()
-                            expanded = !expanded
-                        }
-                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                    onClick = {
+                        haptics.tick()
+                        expanded = !expanded
+                    }
                 )
             }
         }
@@ -198,16 +198,37 @@ private fun NotificationStackCard(
     onClick: () -> Unit
 ) {
     val colors = Tokito.colors
+    val haptics = rememberHaptics()
     val tint = item.accentColor ?: colors.accent
     val shape = RoundedCornerShape(Space.cardRadius)
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val cardBg by animateColorAsState(
+        targetValue = if (pressed) colors.fill else colors.cardTranslucent,
+        animationSpec = Motion.snappy(),
+        label = "stackCardBg"
+    )
+    val borderBrush = Brush.verticalGradient(
+        0f to colors.specular.copy(alpha = if (colors.isDark) 0.22f else 0.85f),
+        0.45f to colors.cardBorder,
+        1f to colors.cardBorder
+    )
 
     Row(
         modifier = modifier
             .fillMaxWidth()
+            .pressScale(interaction, 0.97f)
             .clip(shape)
-            .background(colors.cardTranslucent)
-            .border(0.5.dp, colors.cardBorder, shape)
-            .clickable(onClick = onClick)
+            .background(cardBg)
+            .border(0.75.dp, borderBrush, shape)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                role = Role.Button
+            ) {
+                haptics.tick()
+                onClick()
+            }
             .padding(Space.m),
         verticalAlignment = Alignment.CenterVertically
     ) {
