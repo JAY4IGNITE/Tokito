@@ -1,12 +1,17 @@
 package com.teamtokito.tokito.ui.screens
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -17,9 +22,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import com.teamtokito.tokito.db.CapturedEvent
 import com.teamtokito.tokito.db.entities.AutomationHistory
 import com.teamtokito.tokito.ui.components.ActivityRingMetric
@@ -33,11 +41,10 @@ import com.teamtokito.tokito.ui.components.EmptyState
 import com.teamtokito.tokito.ui.components.HeaderStyle
 import com.teamtokito.tokito.ui.components.Inset
 import com.teamtokito.tokito.ui.components.InsetRow
-import com.teamtokito.tokito.ui.components.JellyRadio
-import com.teamtokito.tokito.ui.components.JellyRadioItem
 import com.teamtokito.tokito.ui.components.LargeTitleScaffold
 import com.teamtokito.tokito.ui.components.NotificationStack
 import com.teamtokito.tokito.ui.components.NotificationStackItem
+import com.teamtokito.tokito.ui.components.SegmentedTabs
 import com.teamtokito.tokito.ui.components.ShortcutPillTile
 import com.teamtokito.tokito.ui.components.Space
 import com.teamtokito.tokito.ui.components.SwipeAction
@@ -173,12 +180,11 @@ fun TodayScreen(
 
         if (events.isNotEmpty() && urgent.isNotEmpty() && rest.isNotEmpty()) {
             item(key = "today-filter") {
-                JellyRadio(
-                    items = remember { TodayFilters.map { JellyRadioItem(it) } },
-                    selectedValue = TodayFilters.getOrElse(filterIndex) { TodayFilters.first() },
-                    onSelect = { _, index -> filterIndex = index },
+                SegmentedTabs(
+                    options = TodayFilters,
+                    selectedIndex = filterIndex,
+                    onSelect = { filterIndex = it },
                     modifier = Modifier
-                        .fillMaxWidth()
                         .padding(horizontal = Space.gutter)
                         .padding(top = Space.s)
                 )
@@ -187,31 +193,45 @@ fun TodayScreen(
 
         if (!capture || !access || events.isEmpty() || (filterIndex == 1 && urgent.isEmpty())) {
             item(key = "empty") {
-                androidx.compose.material3.Surface(
-                    modifier = Modifier.fillMaxWidth().padding(Space.gutter),
-                    shape = androidx.compose.foundation.shape.RoundedCornerShape(Space.cardRadius),
-                    color = colors.surface
+                val cardShape = RoundedCornerShape(Space.cardRadius)
+                val borderBrush = Brush.verticalGradient(
+                    0f to colors.specular.copy(alpha = if (colors.isDark) 0.22f else 0.85f),
+                    0.45f to colors.cardBorder,
+                    1f to colors.cardBorder
+                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(Space.gutter)
+                        .clip(cardShape)
+                        .background(colors.cardTranslucent)
+                        .border(0.75.dp, borderBrush, cardShape)
+                        .padding(bottom = Space.m),
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    androidx.compose.foundation.layout.Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
-                        EmptyState(
-                            icon = if (!capture || !access) AppleSymbols.Bell else AppleSymbols.CheckCircle,
-                            title = when {
-                                !capture -> "Resume commitments"
-                                !access -> "Find deadlines in notifications"
-                                filterIndex == 1 -> "No urgent commitments"
-                                else -> "Nothing needs you"
-                            },
-                            message = when {
-                                !capture -> "Turn on Find commitments in Settings to collect new items."
-                                !access -> "Allow notification access to see new commitments here. You can still use Ask."
-                                else -> "New commitments will appear here as they arrive."
-                            }
+                    EmptyState(
+                        icon = if (!capture || !access) AppleSymbols.Bell else AppleSymbols.CheckCircle,
+                        title = when {
+                            !capture -> "Resume commitments"
+                            !access -> "Find deadlines in notifications"
+                            filterIndex == 1 -> "No urgent commitments"
+                            else -> "Nothing needs you"
+                        },
+                        message = when {
+                            !capture -> "Turn on Find commitments in Settings to collect new items."
+                            !access -> "Allow notification access to see new commitments here. You can still use Ask."
+                            else -> "New commitments will appear here as they arrive."
+                        }
+                    )
+                    if (!capture || !access) {
+                        com.teamtokito.tokito.ui.components.PrimaryButton(
+                            "Open settings",
+                            onOpenSettings,
+                            Modifier.padding(horizontal = Space.l)
                         )
-                        if (!capture || !access) com.teamtokito.tokito.ui.components.PrimaryButton(
-                            "Open settings", onOpenSettings, Modifier.padding(horizontal = Space.l)
-                        )
-                        com.teamtokito.tokito.ui.components.LinkButton("Ask Tokito", onOpenAsk)
+                        Spacer(Modifier.height(Space.xs))
                     }
+                    com.teamtokito.tokito.ui.components.LinkButton("Ask Tokito", onOpenAsk)
                 }
             }
         }

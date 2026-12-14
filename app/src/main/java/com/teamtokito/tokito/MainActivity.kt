@@ -596,6 +596,7 @@ class MainActivity : FragmentActivity() {
                                         notifications = notificationsOrNull.orEmpty(),
                                         actions = libraryActions,
                                         loading = notificationsOrNull == null,
+                                        onClearAll = clearActions.found,
                                         onBack = { navController.safePopFrom(entry) }
                                     )
                                 }

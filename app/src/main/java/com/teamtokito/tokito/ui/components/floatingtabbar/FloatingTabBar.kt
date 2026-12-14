@@ -732,26 +732,14 @@ private fun SharedTransitionScope.ExpandedTabs(
     animateDpAsState(
       targetValue = targetWidth,
       label = "width",
-      animationSpec = spring(stiffness = 420f, dampingRatio = 0.62f),
+      animationSpec = spring(stiffness = 460f, dampingRatio = 0.88f),
     )
   val animatedOffset by
     animateDpAsState(
       targetValue = targetOffset,
       label = "offset",
-      animationSpec = spring(stiffness = 380f, dampingRatio = 0.56f),
+      animationSpec = spring(stiffness = 460f, dampingRatio = 0.88f),
     )
-
-  // Jelly landing squash-and-stretch impulse whenever the selected tab changes.
-  val jellyImpulse = remember { Animatable(0f) }
-  LaunchedEffect(selectedTabKey) {
-    if (measuredOnce) {
-      jellyImpulse.snapTo(1f)
-      jellyImpulse.animateTo(
-        targetValue = 0f,
-        animationSpec = spring(dampingRatio = 0.42f, stiffness = 460f),
-      )
-    }
-  }
 
   Box(
     contentAlignment = Alignment.CenterStart,
@@ -772,22 +760,9 @@ private fun SharedTransitionScope.ExpandedTabs(
     if (targetWidth > 0.dp) {
       val indicatorOffsetPx = with(density) { (if (measuredOnce) animatedOffset else targetOffset).toPx() }
       val indicatorWidth = if (measuredOnce) animatedWidth else targetWidth
-      val travelFraction = if (measuredOnce && targetWidth > 0.dp) {
-        (kotlin.math.abs((targetOffset - animatedOffset).value) / targetWidth.value).coerceIn(0f, 1.5f)
-      } else {
-        0f
-      }
-      val impulse = jellyImpulse.value
-      val jellyScaleX = 1f + (travelFraction * 0.26f) + (impulse * 0.08f)
-      val jellyScaleY = (1f - (travelFraction * 0.14f) - (impulse * 0.06f)).coerceAtLeast(0.78f)
       Box(
         Modifier
-          .graphicsLayer {
-            translationX = indicatorOffsetPx
-            scaleX = jellyScaleX
-            scaleY = jellyScaleY
-            transformOrigin = TransformOrigin.Center
-          }
+          .graphicsLayer { translationX = indicatorOffsetPx }
           .width(indicatorWidth)
           .height(50.dp)
           .clip(shapes.tabShape)

@@ -308,6 +308,10 @@ object ModelCatalog {
     fun isLlmModel(model: ModelItem): Boolean =
         !model.isRuleBased && model.id != ID_MIRAGE_VLM && model.id != ID_WHISTLE_STT
 
+    /** Primary assistant conversation modes shown in Ask mode switcher (excludes co-running engines like LAYA). */
+    fun isSelectableAssistantMode(model: ModelItem): Boolean =
+        !isCoRunningEngine(model.id) && (model.id == ID_RULE_BASED || isLlmModel(model))
+
     fun isCoRunningEngine(id: String): Boolean =
         id == ID_LAYA || id == ID_MIRAGE_VLM || id == ID_WHISTLE_STT
 

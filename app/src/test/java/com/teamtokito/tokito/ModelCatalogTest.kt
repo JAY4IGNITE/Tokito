@@ -51,4 +51,13 @@ class ModelCatalogTest {
             fakeDir.deleteRecursively()
         }
     }
+
+    @Test
+    fun testSelectableAssistantModesHaveSingleInstantMode() {
+        val selectable = ModelCatalog.models.filter(ModelCatalog::isSelectableAssistantMode)
+        val ruleBasedCount = selectable.count { it.isRuleBased }
+        assertEquals("Ask selector must expose exactly one Instant Mode entry", 1, ruleBasedCount)
+        assertEquals(ModelCatalog.ID_RULE_BASED, selectable.first { it.isRuleBased }.id)
+        assertFalse(selectable.any { ModelCatalog.isCoRunningEngine(it.id) })
+    }
 }
