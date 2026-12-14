@@ -22,7 +22,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import com.teamtokito.tokito.db.CapturedEvent
 import com.teamtokito.tokito.db.entities.AutomationHistory
+import com.teamtokito.tokito.ui.components.ActivityRingMetric
 import com.teamtokito.tokito.ui.components.AppMenuButton
+import com.teamtokito.tokito.ui.components.AppleActivityCard
 import com.teamtokito.tokito.ui.components.AppleSymbols
 import com.teamtokito.tokito.ui.components.BarIconButton
 import com.teamtokito.tokito.ui.components.CommitmentRow
@@ -34,6 +36,8 @@ import com.teamtokito.tokito.ui.components.InsetRow
 import com.teamtokito.tokito.ui.components.JellyRadio
 import com.teamtokito.tokito.ui.components.JellyRadioItem
 import com.teamtokito.tokito.ui.components.LargeTitleScaffold
+import com.teamtokito.tokito.ui.components.NotificationStack
+import com.teamtokito.tokito.ui.components.NotificationStackItem
 import com.teamtokito.tokito.ui.components.ShortcutPillTile
 import com.teamtokito.tokito.ui.components.Space
 import com.teamtokito.tokito.ui.components.SwipeAction
@@ -135,6 +139,38 @@ fun TodayScreen(
             }
         }
 
+        item(key = "activity-rings") {
+            val totalPool = maxOf(history.size + events.size, 5)
+            AppleActivityCard(
+                title = "Today's Activity",
+                subtitle = "${history.size} handled",
+                metrics = listOf(
+                    ActivityRingMetric(
+                        label = "Handled",
+                        current = history.size,
+                        target = totalPool,
+                        color = colors.success
+                    ),
+                    ActivityRingMetric(
+                        label = "Pending",
+                        current = events.size,
+                        target = totalPool,
+                        color = colors.accent
+                    ),
+                    ActivityRingMetric(
+                        label = "Urgent",
+                        current = urgent.size,
+                        target = maxOf(events.size, 3),
+                        color = colors.danger
+                    )
+                ),
+                onClick = onOpenHistory,
+                modifier = Modifier
+                    .padding(horizontal = Space.gutter)
+                    .padding(top = Space.s)
+            )
+        }
+
         if (events.isNotEmpty() && urgent.isNotEmpty() && rest.isNotEmpty()) {
             item(key = "today-filter") {
                 JellyRadio(
@@ -197,16 +233,27 @@ fun TodayScreen(
         }
 
         if (history.isNotEmpty()) {
-            val recent = history.take(3)
-            insetSection(
-                key = "did",
-                header = "Recent activity",
-                headerStyle = HeaderStyle.Prominent,
-                headerAction = "See all" to onOpenHistory
-            ) {
-                rows(recent, key = { it.id }, separatorInset = Inset.iconInset) { item ->
-                    ActionRow(item, colors)
-                }
+            val recent = history.take(5)
+            item(key = "recent-activity-stack") {
+                NotificationStack(
+                    title = "Recent activity",
+                    items = recent.map { item ->
+                        val (icon, tint, label) = outcomeLook(outcomeOf(item.result), colors)
+                        NotificationStackItem(
+                            id = item.id,
+                            title = humaniseAction(item.actionType),
+                            subtitle = actionDetail(item) ?: if (item.userConfirmed) "Confirmed action" else "Completed",
+                            timestamp = relativeTime(item.executedAt),
+                            badge = label,
+                            accentColor = tint,
+                            icon = icon
+                        )
+                    },
+                    onItemClick = { onOpenHistory() },
+                    modifier = Modifier
+                        .padding(horizontal = Space.gutter)
+                        .padding(top = Space.m, bottom = Space.s)
+                )
             }
         }
     }

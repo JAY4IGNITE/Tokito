@@ -1,0 +1,222 @@
+package com.teamtokito.tokito.ui.components
+
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.teamtokito.tokito.ui.theme.Tokito
+import com.teamtokito.tokito.ui.theme.metricNumber
+
+/**
+ * Single ring metric displayed in [AppleActivityCard].
+ */
+data class ActivityRingMetric(
+    val label: String,
+    val current: Int,
+    val target: Int,
+    val unit: String = "",
+    val color: Color,
+    val trackColor: Color = color.copy(alpha = 0.18f)
+) {
+    val progress: Float
+        get() = if (target <= 0) 0f else (current.toFloat() / target.toFloat()).coerceIn(0f, 1.5f)
+}
+
+/**
+ * Native Jetpack Compose equivalent of Kokonut UI's `apple-activity-card`:
+ * concentric Apple Watch-style animated activity rings paired with live metric readouts.
+ */
+@Composable
+fun AppleActivityCard(
+    metrics: List<ActivityRingMetric>,
+    modifier: Modifier = Modifier,
+    title: String = "Activity",
+    subtitle: String? = null,
+    ringSize: Dp = 116.dp,
+    onClick: (() -> Unit)? = null
+) {
+    val colors = Tokito.colors
+    var appeared by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { appeared = true }
+
+    val animatedProgress = metrics.mapIndexed { index, metric ->
+        val progress by animateFloatAsState(
+            targetValue = if (appeared) metric.progress else 0f,
+            animationSpec = spring(
+                dampingRatio = 0.72f,
+                stiffness = Spring.StiffnessLow
+            ),
+            label = "activityRing_$index"
+        )
+        progress
+    }
+
+    val shape = RoundedCornerShape(Space.cardRadius)
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(colors.cardTranslucent)
+            .border(0.5.dp, colors.cardBorder, shape)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(Space.m)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = colors.textHigh
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = colors.textMid
+                )
+            }
+        }
+
+        Spacer(Modifier.height(Space.m))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Canvas(modifier = Modifier.size(ringSize)) {
+                val count = metrics.size.coerceAtMost(4)
+                if (count == 0) return@Canvas
+                val strokePx = (size.minDimension / (count * 3.1f)).coerceIn(8.dp.toPx(), 14.dp.toPx())
+                val gapPx = 4.dp.toPx()
+
+                for (i in 0 until count) {
+                    val metric = metrics[i]
+                    val sweep = (animatedProgress[i].coerceIn(0f, 1f)) * 360f
+                    val inset = (strokePx / 2f) + i * (strokePx + gapPx)
+                    val arcSize = Size(
+                        width = (size.width - inset * 2f).coerceAtLeast(1f),
+                        height = (size.height - inset * 2f).coerceAtLeast(1f)
+                    )
+                    val topLeft = Offset(inset, inset)
+
+                    drawArc(
+                        color = metric.trackColor,
+                        startAngle = -90f,
+                        sweepAngle = 360f,
+                        useCenter = false,
+                        topLeft = topLeft,
+                        size = arcSize,
+                        style = Stroke(width = strokePx, cap = StrokeCap.Round)
+                    )
+
+                    if (sweep > 0.5f) {
+                        drawArc(
+                            brush = Brush.sweepGradient(
+                                colors = listOf(
+                                    metric.color.copy(alpha = 0.85f),
+                                    metric.color,
+                                    metric.color
+                                ),
+                                center = center
+                            ),
+                            startAngle = -90f,
+                            sweepAngle = sweep,
+                            useCenter = false,
+                            topLeft = topLeft,
+                            size = arcSize,
+                            style = Stroke(width = strokePx, cap = StrokeCap.Round)
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.width(Space.m))
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(Space.s)
+            ) {
+                metrics.forEachIndexed { index, metric ->
+                    val pct = (metric.progress * 100).toInt().coerceAtMost(999)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(9.dp)
+                                .clip(CircleShape)
+                                .background(metric.color)
+                        )
+                        Spacer(Modifier.width(Space.s))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = metric.label,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.textMid,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            val unitSuffix = if (metric.unit.isNotBlank()) " ${metric.unit}" else ""
+                            Text(
+                                text = "${metric.current}/${metric.target}$unitSuffix",
+                                style = MaterialTheme.typography.titleSmall.metricNumber(),
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.textHigh
+                            )
+                        }
+                        Text(
+                            text = "$pct%",
+                            style = MaterialTheme.typography.labelSmall.metricNumber(),
+                            fontWeight = FontWeight.SemiBold,
+                            color = metric.color
+                        )
+                    }
+                    if (index < metrics.lastIndex) {
+                        Spacer(Modifier.height(1.dp))
+                    }
+                }
+            }
+        }
+    }
+}
