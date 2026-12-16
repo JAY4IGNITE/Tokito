@@ -7,6 +7,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -33,6 +34,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
@@ -42,6 +44,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -188,6 +192,7 @@ fun TokitoTabBar(
             } else {
                 FloatingTabBarDefaults.elevations(inlineElevation = 6.dp, expandedElevation = 10.dp)
             },
+            swipeableTabCount = Tab.entries.size,
             contentKey = listOf(
                 showLabels,
                 onScan != null,
@@ -324,6 +329,10 @@ private fun DockedGlassTabBar(
 ) {
     val colors = Tokito.colors
     val haptics = rememberHaptics()
+    val density = LocalDensity.current
+    val flickThresholdPx = with(density) { 36.dp.toPx() }
+    val latestSelected by rememberUpdatedState(selected)
+    val latestOnSelect by rememberUpdatedState(onSelect)
     Column(modifier = modifier.fillMaxWidth()) {
         Box(
             modifier = Modifier
@@ -341,7 +350,27 @@ private fun DockedGlassTabBar(
                     .fillMaxWidth()
                     .navigationBarsPadding()
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-                    .height(54.dp),
+                    .height(54.dp)
+                    .pointerInput(Unit) {
+                        var dragTotalPx = 0f
+                        detectHorizontalDragGestures(
+                            onDragStart = { dragTotalPx = 0f },
+                            onHorizontalDrag = { change, dragAmount ->
+                                change.consume()
+                                dragTotalPx += dragAmount
+                            },
+                            onDragEnd = {
+                                if (kotlin.math.abs(dragTotalPx) > flickThresholdPx) {
+                                    val idx = Tab.entries.indexOf(latestSelected)
+                                    val nextIdx = (idx + if (dragTotalPx > 0f) 1 else -1).coerceIn(0, Tab.entries.lastIndex)
+                                    if (nextIdx != idx) {
+                                        haptics.tick()
+                                        latestOnSelect(Tab.entries[nextIdx])
+                                    }
+                                }
+                            }
+                        )
+                    },
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceAround
             ) {

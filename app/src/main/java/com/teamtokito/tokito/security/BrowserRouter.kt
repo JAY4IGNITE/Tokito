@@ -95,24 +95,18 @@ object BrowserRouter {
                 null
             }
         }
-        val browser = preferredBrowser(context)
-        if (browser != null) {
+        val candidates = buildList {
+            preferredBrowser(context)?.let { add(it) }
+            installedBrowsers(context).forEach { b -> if (none { it.packageName == b.packageName }) add(b) }
+        }
+        for (browser in candidates) {
             try {
                 context.startActivity(Intent(view).addCategory(Intent.CATEGORY_BROWSABLE).setPackage(browser.packageName))
                 return browser.label
-            } catch (e: ActivityNotFoundException) {
-                // Browser was uninstalled between lookup and launch; fall through to the chooser.
+            } catch (_: ActivityNotFoundException) {
+                // Try the next installed external browser.
             }
         }
-        return try {
-            context.startActivity(
-                Intent.createChooser(view, "Open with")
-                    .putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(ComponentName(context, LinkGuardActivity::class.java)))
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            )
-            ""
-        } catch (e: ActivityNotFoundException) {
-            null
-        }
+        return null
     }
 }

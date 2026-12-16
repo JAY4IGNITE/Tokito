@@ -266,8 +266,9 @@ fun AskScreen(
     var speechRecognizer by remember { mutableStateOf<SpeechRecognizer?>(null) }
 
     val liveReport = remember(threadEntities, input, activeModelId, chatSettings, pendingAttachment, measuredReport, thinking) {
-        if (thinking && measuredReport != null) {
-            measuredReport!!
+        val measured = measuredReport
+        if (thinking && measured != null) {
+            measured
         } else {
             ChatContextManager.estimateThreadUsage(
                 history = threadEntities,

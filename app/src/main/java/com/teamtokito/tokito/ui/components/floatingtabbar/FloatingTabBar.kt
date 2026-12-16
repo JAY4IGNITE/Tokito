@@ -42,6 +42,7 @@ import androidx.compose.foundation.Indication
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -67,9 +68,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -83,11 +88,14 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
@@ -129,6 +137,7 @@ fun FloatingTabBar(
   sizes: FloatingTabBarSizes = FloatingTabBarDefaults.sizes(),
   elevations: FloatingTabBarElevations = FloatingTabBarDefaults.elevations(),
   contentKey: Any? = null,
+  swipeableTabCount: Int? = null,
   content: FloatingTabBarScope.() -> Unit,
 ) {
   val scrollConnection =
@@ -153,6 +162,7 @@ fun FloatingTabBar(
     sizes = sizes,
     elevations = elevations,
     contentKey = contentKey,
+    swipeableTabCount = swipeableTabCount,
     content = content,
   )
 }
@@ -196,16 +206,20 @@ fun FloatingTabBar(
   sizes: FloatingTabBarSizes = FloatingTabBarDefaults.sizes(),
   elevations: FloatingTabBarElevations = FloatingTabBarDefaults.elevations(),
   contentKey: Any? = null,
+  swipeableTabCount: Int? = null,
   content: FloatingTabBarScope.() -> Unit,
 ) {
   val scope = remember(contentKey) { FloatingTabBarScopeImpl().apply { content() } }
   val selectedIndex = scope.tabs.indexOfFirst { it.key == selectedTabKey }.takeIf { it >= 0 } ?: 0
   val indicatorIndexAnim = remember { Animatable(selectedIndex.toFloat()) }
-  LaunchedEffect(selectedIndex) {
-    indicatorIndexAnim.animateTo(
-      targetValue = selectedIndex.toFloat(),
-      animationSpec = spring(dampingRatio = 0.88f, stiffness = 520f),
-    )
+  var isDraggingTab by remember { mutableStateOf(false) }
+  LaunchedEffect(selectedIndex, isDraggingTab) {
+    if (!isDraggingTab) {
+      indicatorIndexAnim.animateTo(
+        targetValue = selectedIndex.toFloat(),
+        animationSpec = spring(dampingRatio = 0.88f, stiffness = 520f),
+      )
+    }
   }
 
   val isAccessoryShared = inlineAccessory != null && expandedAccessory != null
@@ -245,6 +259,8 @@ fun FloatingTabBar(
           sizes = sizes,
           elevations = elevations,
           tabBarContentModifier = tabBarContentModifier,
+          swipeableTabCount = swipeableTabCount,
+          onDraggingChange = { isDraggingTab = it },
           animatedVisibilityScope = this@AnimatedContent,
         )
       }
@@ -632,6 +648,8 @@ private fun SharedTransitionScope.ExpandedBar(
   sizes: FloatingTabBarSizes,
   elevations: FloatingTabBarElevations,
   tabBarContentModifier: Modifier,
+  swipeableTabCount: Int?,
+  onDraggingChange: (Boolean) -> Unit,
   animatedVisibilityScope: AnimatedVisibilityScope,
 ) {
   val standaloneTab = scope.standaloneTab
@@ -668,6 +686,8 @@ private fun SharedTransitionScope.ExpandedBar(
           scope = scope,
           selectedTabKey = selectedTabKey,
           indicatorIndexAnim = indicatorIndexAnim,
+          swipeableTabCount = swipeableTabCount,
+          onDraggingChange = onDraggingChange,
           shapes = shapes,
           sizes = sizes,
           colors = colors,
@@ -733,6 +753,8 @@ private fun SharedTransitionScope.ExpandedTabs(
   scope: FloatingTabBarScopeImpl,
   selectedTabKey: Any?,
   indicatorIndexAnim: Animatable<Float, *>,
+  swipeableTabCount: Int?,
+  onDraggingChange: (Boolean) -> Unit,
   shapes: FloatingTabBarShapes,
   sizes: FloatingTabBarSizes,
   colors: FloatingTabBarColors,
@@ -743,8 +765,14 @@ private fun SharedTransitionScope.ExpandedTabs(
 ) {
   val inlineTab = scope.getInlineTab(selectedTabKey)
   val density = LocalDensity.current
+  val coroutineScope = rememberCoroutineScope()
   val maxTabSlotWidth = 76.dp
   val tabCount = scope.tabs.size.coerceAtLeast(1)
+  val swipeCount = (swipeableTabCount ?: scope.tabs.size).coerceIn(1, tabCount)
+  val flickThresholdPx = with(density) { 24.dp.toPx() }
+  var stepPxState by remember { mutableFloatStateOf(with(density) { 64.dp.toPx() }) }
+  val latestScope by rememberUpdatedState(scope)
+  val latestSelectedKey by rememberUpdatedState(selectedTabKey)
   val maxPillWidth =
     maxTabSlotWidth * tabCount + sizes.tabSpacing * (tabCount - 1).coerceAtLeast(0) + 8.dp
   val maxPillWidthPx = with(density) { maxPillWidth.roundToPx() }
@@ -770,7 +798,51 @@ private fun SharedTransitionScope.ExpandedTabs(
         .padding(sizes.tabBarContentPadding),
   ) {
     Layout(
-      modifier = Modifier.fillMaxWidth().height(50.dp),
+      modifier = Modifier
+        .fillMaxWidth()
+        .height(50.dp)
+        .pointerInput(swipeCount) {
+          if (swipeCount <= 1) return@pointerInput
+          var dragStartIndex = 0f
+          var dragTotalPx = 0f
+          var lastDispatchedIndex = 0
+          detectHorizontalDragGestures(
+            onDragStart = {
+              onDraggingChange(true)
+              val currentIdx = latestScope.tabs.indexOfFirst { it.key == latestSelectedKey }
+                .takeIf { it >= 0 } ?: 0
+              dragStartIndex = indicatorIndexAnim.value.coerceIn(0f, (swipeCount - 1).toFloat())
+              dragTotalPx = 0f
+              lastDispatchedIndex = currentIdx.coerceIn(0, swipeCount - 1)
+            },
+            onHorizontalDrag = { change, dragAmount ->
+              change.consume()
+              dragTotalPx += dragAmount
+              val maxIdx = (swipeCount - 1).toFloat()
+              val target = (dragStartIndex + dragTotalPx / stepPxState).coerceIn(0f, maxIdx)
+              coroutineScope.launch { indicatorIndexAnim.snapTo(target) }
+              val nearest = target.roundToInt().coerceIn(0, swipeCount - 1)
+              if (nearest != lastDispatchedIndex) {
+                lastDispatchedIndex = nearest
+                latestScope.tabs.getOrNull(nearest)?.onClick?.invoke()
+              }
+            },
+            onDragEnd = {
+              val startRounded = dragStartIndex.roundToInt().coerceIn(0, swipeCount - 1)
+              if (lastDispatchedIndex == startRounded && abs(dragTotalPx) > flickThresholdPx) {
+                val dir = if (dragTotalPx > 0f) 1 else -1
+                val flickTarget = (startRounded + dir).coerceIn(0, swipeCount - 1)
+                if (flickTarget != startRounded) {
+                  latestScope.tabs.getOrNull(flickTarget)?.onClick?.invoke()
+                }
+              }
+              onDraggingChange(false)
+            },
+            onDragCancel = {
+              onDraggingChange(false)
+            },
+          )
+        },
       content = {
         if (hasTabs) {
           Box(
@@ -847,6 +919,7 @@ private fun SharedTransitionScope.ExpandedTabs(
       val indicatorPlaceable = indicatorMeasurable.measure(childConstraints)
       val tabPlaceables = tabMeasurables.map { it.measure(childConstraints) }
       val stepPx = tabWidth + tabSpacingPx
+      stepPxState = stepPx.toFloat().coerceAtLeast(1f)
       val indicatorX =
         (indicatorIndexAnim.value * stepPx)
           .roundToInt()

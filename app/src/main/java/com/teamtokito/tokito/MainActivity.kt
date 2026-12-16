@@ -1000,9 +1000,8 @@ private fun TokitoNavHost(
             reduce -> fadeIn(Motion.fade(130))
             fromIdx >= 0 && toIdx >= 0 -> {
                 val dir = if (toIdx >= fromIdx) 1 else -1
-                fadeIn(tween(210, easing = appleEase)) +
-                    slideInHorizontally(tabSlideSpring) { dir * it / 20 } +
-                    scaleIn(initialScale = 0.985f, animationSpec = tabScaleSpring)
+                slideInHorizontally(tabSlideSpring) { dir * it } +
+                    fadeIn(tween(180, easing = appleEase))
             }
             isRoot(targetState) -> fadeIn(tween(210, easing = appleEase))
             else -> slideInHorizontally(appleNavSpring) { it }
@@ -1015,10 +1014,8 @@ private fun TokitoNavHost(
             reduce -> fadeOut(Motion.fade(100))
             fromIdx >= 0 && toIdx >= 0 -> {
                 val dir = if (toIdx >= fromIdx) -1 else 1
-                // Keep exiting tab 100% opaque while the entering tab dissolves over it
-                // so Porter-Duff compositing never dips through the black backdrop.
-                fadeOut(tween(1, delayMillis = 220)) +
-                    slideOutHorizontally(tabSlideSpring) { dir * it / 40 }
+                slideOutHorizontally(tabSlideSpring) { dir * it } +
+                    fadeOut(tween(180, easing = appleEase))
             }
             isRoot(targetState) -> fadeOut(tween(1, delayMillis = 220))
             else -> slideOutHorizontally(appleNavSpring) { -it / 4 }
@@ -1031,8 +1028,8 @@ private fun TokitoNavHost(
             reduce -> fadeIn(Motion.fade(130))
             fromIdx >= 0 && toIdx >= 0 -> {
                 val dir = if (toIdx >= fromIdx) 1 else -1
-                // Destination sits underneath popExit; keep it 100% opaque on frame 0.
-                slideInHorizontally(tabSlideSpring) { dir * it / 40 }
+                slideInHorizontally(tabSlideSpring) { dir * it } +
+                    fadeIn(tween(180, easing = appleEase))
             }
             else -> slideInHorizontally(appleNavSpring) { -it / 4 }
         }
@@ -1044,9 +1041,8 @@ private fun TokitoNavHost(
             reduce -> fadeOut(Motion.fade(100))
             fromIdx >= 0 && toIdx >= 0 -> {
                 val dir = if (toIdx >= fromIdx) -1 else 1
-                fadeOut(tween(200, easing = FastOutSlowInEasing)) +
-                    slideOutHorizontally(tabSlideSpring) { dir * it / 20 } +
-                    scaleOut(targetScale = 0.985f, animationSpec = tween(200, easing = FastOutSlowInEasing))
+                slideOutHorizontally(tabSlideSpring) { dir * it } +
+                    fadeOut(tween(180, easing = appleEase))
             }
             else -> slideOutHorizontally(appleNavSpring) { it }
         }
