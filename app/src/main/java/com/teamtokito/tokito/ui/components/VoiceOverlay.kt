@@ -46,8 +46,10 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -275,8 +277,7 @@ fun VoiceOverlay(
                 .fillMaxSize()
                 .offset { IntOffset(0, (drag.value.coerceAtLeast(0f) + (1f - appear) * 38.dp.toPx()).roundToInt()) }
                 .graphicsLayer { alpha = presence }
-                .statusBarsPadding()
-                .navigationBarsPadding()
+                .safeDrawingPadding()
                 .imePadding(),
             verticalArrangement = Arrangement.Bottom,
             horizontalAlignment = Alignment.CenterHorizontally
@@ -284,6 +285,7 @@ fun VoiceOverlay(
             Column(
                 modifier = Modifier
                     .weight(1f, fill = false)
+                    .widthIn(max = 720.dp)
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.Bottom,

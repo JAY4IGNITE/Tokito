@@ -140,7 +140,7 @@ fun ModelSwitcherSheet(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 420.dp)
+                    .weight(1f, fill = false)
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(Space.s)
             ) {
@@ -527,6 +527,7 @@ fun ThreadedChatHistorySheet(
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .weight(1f, fill = false)
                         .heightIn(max = 460.dp)
                         .padding(horizontal = Space.gutter)
                 ) {

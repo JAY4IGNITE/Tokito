@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -109,6 +110,8 @@ fun PermissionsOnboardingScreen(
                 HorizontalDivider(thickness = 0.5.dp, color = colors.separator)
                 Column(
                     modifier = Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .widthIn(max = 760.dp)
                         .fillMaxWidth()
                         .navigationBarsPadding()
                         .padding(horizontal = Space.gutter)

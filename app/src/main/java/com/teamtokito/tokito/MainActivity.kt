@@ -30,6 +30,9 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.dp
 import com.teamtokito.tokito.db.entities.ChatHistoryEntity
 import androidx.compose.foundation.layout.WindowInsets
@@ -492,7 +495,10 @@ class MainActivity : FragmentActivity() {
                 )
 
                 val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+                val layoutDirection = LocalLayoutDirection.current
+                val startCutoutInset = WindowInsets.safeDrawing.only(WindowInsetsSides.Start).asPaddingValues().calculateStartPadding(layoutDirection)
                 val rail = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 840
+                val railWidth = 88.dp
                 val bottomChrome = if (!rail && entryComplete && stepperOnboarded && onboarded) navInset + TabBarHeight + Space.xxl else navInset
 
                 CompositionLocalProvider(
@@ -545,7 +551,7 @@ class MainActivity : FragmentActivity() {
                                 .collectAsStateWithLifecycle(initialValue = emptyList())
 
                             Box(modifier = Modifier.fillMaxSize().glassBackdrop()) {
-                                Box(Modifier.fillMaxSize().padding(start = if (rail) 88.dp else 0.dp)) {
+                                Box(Modifier.fillMaxSize().padding(start = if (rail) railWidth + startCutoutInset else 0.dp)) {
                                 TokitoNavHost(navController = navController) {
                                 composable(Routes.TODAY) {
                                     TodayScreen(
@@ -704,23 +710,80 @@ class MainActivity : FragmentActivity() {
                                 lastRootTab = currentRootTab
                             }
                             if (rail) {
-                                androidx.compose.material3.NavigationRail(Modifier.width(88.dp).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Start))) {
-                                    Tab.entries.forEach { tab ->
-                                        androidx.compose.material3.NavigationRailItem(
-                                            selected = lastRootTab == tab,
-                                            onClick = { navController.selectTab(tab, route) },
-                                            icon = { androidx.compose.material3.Icon(tab.icon, null) },
-                                            label = { androidx.compose.material3.Text(tab.label) }
+                                val railColors = Tokito.colors
+                                androidx.compose.material3.NavigationRail(
+                                    containerColor = railColors.surface,
+                                    contentColor = railColors.textHigh,
+                                    modifier = Modifier
+                                        .fillMaxHeight()
+                                        .background(railColors.surface)
+                                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Start))
+                                        .width(railWidth)
+                                ) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxHeight()
+                                            .verticalScroll(rememberScrollState())
+                                            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical))
+                                            .padding(vertical = Space.s),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        Tab.entries.forEach { tab ->
+                                            val isSelected = lastRootTab == tab
+                                            androidx.compose.material3.NavigationRailItem(
+                                                selected = isSelected,
+                                                onClick = { navController.selectTab(tab, route) },
+                                                icon = {
+                                                    androidx.compose.material3.Icon(
+                                                        if (isSelected) tab.activeIcon else tab.icon,
+                                                        contentDescription = null
+                                                    )
+                                                },
+                                                label = { androidx.compose.material3.Text(tab.label, maxLines = 1) },
+                                                colors = androidx.compose.material3.NavigationRailItemDefaults.colors(
+                                                    selectedIconColor = railColors.accent,
+                                                    selectedTextColor = railColors.accent,
+                                                    indicatorColor = railColors.accentWash,
+                                                    unselectedIconColor = railColors.textMid,
+                                                    unselectedTextColor = railColors.textMid
+                                                )
+                                            )
+                                        }
+                                        androidx.compose.material3.HorizontalDivider(
+                                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                                            color = railColors.separator
                                         )
-                                    }
-                                    androidx.compose.material3.TextButton(onClick = { com.teamtokito.tokito.security.ScanGuardActivity.open(context) }) {
-                                        androidx.compose.material3.Text("Scan")
-                                    }
-                                    androidx.compose.material3.TextButton(onClick = { startVoiceInput() }) {
-                                        androidx.compose.material3.Text("Voice")
-                                    }
-                                    androidx.compose.material3.TextButton(onClick = { openCameraSheet(forAsk = false) }) {
-                                        androidx.compose.material3.Text("Camera")
+                                        androidx.compose.material3.NavigationRailItem(
+                                            selected = false,
+                                            onClick = { com.teamtokito.tokito.security.ScanGuardActivity.open(context) },
+                                            icon = { androidx.compose.material3.Icon(com.teamtokito.tokito.ui.components.AppleSymbols.QrCode, null) },
+                                            label = { androidx.compose.material3.Text("Scan", maxLines = 1) },
+                                            colors = androidx.compose.material3.NavigationRailItemDefaults.colors(
+                                                unselectedIconColor = railColors.textMid,
+                                                unselectedTextColor = railColors.textMid
+                                            )
+                                        )
+                                        androidx.compose.material3.NavigationRailItem(
+                                            selected = false,
+                                            onClick = { startVoiceInput() },
+                                            icon = { androidx.compose.material3.Icon(com.teamtokito.tokito.ui.components.AppleSymbols.Mic, null) },
+                                            label = { androidx.compose.material3.Text("Voice", maxLines = 1) },
+                                            colors = androidx.compose.material3.NavigationRailItemDefaults.colors(
+                                                unselectedIconColor = railColors.accent,
+                                                unselectedTextColor = railColors.accent
+                                            )
+                                        )
+                                        androidx.compose.material3.NavigationRailItem(
+                                            selected = false,
+                                            onClick = { openCameraSheet(forAsk = false) },
+                                            icon = { androidx.compose.material3.Icon(com.teamtokito.tokito.ui.components.AppleSymbols.Camera, null) },
+                                            label = { androidx.compose.material3.Text("Camera", maxLines = 1) },
+                                            colors = androidx.compose.material3.NavigationRailItemDefaults.colors(
+                                                unselectedIconColor = railColors.textMid,
+                                                unselectedTextColor = railColors.textMid
+                                            )
+                                        )
                                     }
                                 }
                             } else TokitoTabBar(

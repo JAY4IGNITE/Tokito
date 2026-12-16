@@ -607,20 +607,21 @@ fun AskScreen(
                 val info = listState.layoutInfo
                 (info.visibleItemsInfo.lastOrNull()?.index ?: info.totalItemsCount) < info.totalItemsCount - 3
             } }
-            Column(modifier = Modifier.fillMaxWidth()) {
-                if (away && displayMessages.isNotEmpty()) {
-                    androidx.compose.material3.TextButton(
-                        onClick = {
-                            scope.launch {
-                                listState.animateScrollToItem((listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0))
-                            }
-                        },
-                        modifier = Modifier.padding(horizontal = Space.gutter)
-                    ) {
-                        Text("Jump to latest")
+            Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
+                Column(modifier = Modifier.widthIn(max = 760.dp).fillMaxWidth()) {
+                    if (away && displayMessages.isNotEmpty()) {
+                        androidx.compose.material3.TextButton(
+                            onClick = {
+                                scope.launch {
+                                    listState.animateScrollToItem((listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0))
+                                }
+                            },
+                            modifier = Modifier.padding(horizontal = Space.gutter)
+                        ) {
+                            Text("Jump to latest")
+                        }
                     }
-                }
-                Composer(
+                    Composer(
                     value = input,
                     onValueChange = { input = it },
                     canSend = (input.isNotBlank() || pendingCameraFrame != null || pendingAttachment != null) && !thinking,
@@ -674,6 +675,7 @@ fun AskScreen(
                         stopDictation(clearPartial = reason == VoicePillStopReason.Cancel)
                     }
                 )
+                }
             }
         }
     ) {

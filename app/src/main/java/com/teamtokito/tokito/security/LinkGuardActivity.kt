@@ -21,8 +21,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -165,8 +167,7 @@ private fun LinkGuardScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.background)
-            .statusBarsPadding()
-            .navigationBarsPadding()
+            .safeDrawingPadding()
     ) {
         AnimatedContent(
             targetState = verdict,
@@ -230,12 +231,14 @@ private fun Result(
     }
     val safe = v.level == LinkScanner.RiskLevel.SAFE
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(top = Space.xxxl, bottom = Space.xl)
-    ) {
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        Column(
+            modifier = Modifier
+                .widthIn(max = 760.dp)
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(top = Space.xxxl, bottom = Space.xl)
+        ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = Space.xxl),
             horizontalAlignment = Alignment.CenterHorizontally
@@ -347,6 +350,7 @@ private fun Result(
                 }
             }
         }
+    }
     }
 }
 
