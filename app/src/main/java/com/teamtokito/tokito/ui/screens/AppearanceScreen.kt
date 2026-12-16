@@ -26,11 +26,15 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -72,6 +76,7 @@ fun AppearanceScreen(onBack: () -> Unit) {
     val controller = LocalThemeController.current
     val haptics = rememberHaptics()
     val glassSupported = isGlassSupported()
+    var showGlassTuning by remember { mutableStateOf(false) }
 
     LargeTitleScaffold(
         title = "Appearance",
@@ -226,6 +231,26 @@ fun AppearanceScreen(onBack: () -> Unit) {
                 )
             }
             if (glassSupported && config.glass.globalEnabled) {
+                row("glass-tune-toggle", Inset.iconInset) {
+                    InsetRow(
+                        title = "Fine-tune glass effects",
+                        subtitle = if (showGlassTuning) "Hide blur, tint & refraction sliders" else "Blur, tint & refraction",
+                        icon = AppleSymbols.Sparkles,
+                        iconTint = colors.textMid,
+                        trailing = {
+                            Icon(
+                                imageVector = AppleSymbols.ChevronDown,
+                                contentDescription = null,
+                                tint = colors.textMid,
+                                modifier = Modifier
+                                    .size(16.dp)
+                                    .graphicsLayer { rotationZ = if (showGlassTuning) 180f else 0f }
+                            )
+                        },
+                        onClick = { showGlassTuning = !showGlassTuning }
+                    )
+                }
+                if (showGlassTuning) {
                 row("glass-blur") {
                     GlassSliderRow(
                         title = "Blur Radius",
@@ -297,6 +322,7 @@ fun AppearanceScreen(onBack: () -> Unit) {
                             )
                         }
                     )
+                }
                 }
             }
         }

@@ -202,11 +202,11 @@ object ChatContextManager {
         val groundingTokens = if (groundingBlock.isBlank()) 0 else countTokens(groundingBlock)
 
         // 3. Budget remaining for conversation history & query
-        val useCompletionStyle = modelId == ModelCatalog.ID_GEMMA_1_1 || modelId == ModelCatalog.ID_GEMMA_2B
-        val currentTurnOverhead = if (useCompletionStyle) {
-            countTokens("User: $cleanQuery\nAssistant:")
-        } else {
-            countTokens("<start_of_turn>user\n$cleanQuery<end_of_turn>\n<start_of_turn>model\n")
+        val promptFormat = promptFormatFor(modelId)
+        val currentTurnOverhead = when (promptFormat) {
+            PromptFormat.COMPLETION -> countTokens("User: $cleanQuery\nAssistant:")
+            PromptFormat.CHATML -> countTokens("<|im_start|>user\n$cleanQuery<|im_end|>\n<|im_start|>assistant\n")
+            PromptFormat.GEMMA -> countTokens("<start_of_turn>user\n$cleanQuery<end_of_turn>\n<start_of_turn>model\n")
         }
 
         val availableHistoryTokens = (maxPromptTokens - systemTokens - groundingTokens - currentTurnOverhead - 24).coerceAtLeast(0)
@@ -215,7 +215,7 @@ object ChatContextManager {
         val keptReverse = mutableListOf<ChatHistoryEntity>()
         var historyTokens = 0
         for (turn in priorTurns.asReversed()) {
-            val formattedTurn = formatTurn(turn, useCompletionStyle)
+            val formattedTurn = formatTurn(turn, promptFormat)
             val turnTokens = countTokens(formattedTurn) + 2
             val minSummaryReserve = if (settings.compactOlderTurnsAutomatically && keptReverse.size < priorTurns.size) 72 else 0
             if (historyTokens + turnTokens <= (availableHistoryTokens - minSummaryReserve).coerceAtLeast(0)) {
@@ -258,26 +258,26 @@ object ChatContextManager {
         // Assemble final prompt & enforce hard ceiling against MediaPipe RET_CHECK
         val mutableKept = keptTurns.toMutableList()
         var finalSummary = summaryBlock
-        var prompt = assemblePrompt(systemBlock, groundingBlock, finalSummary, mutableKept, cleanQuery, useCompletionStyle)
+        var prompt = assemblePrompt(systemBlock, groundingBlock, finalSummary, mutableKept, cleanQuery, promptFormat)
         var measuredPromptTokens = countTokens(prompt)
 
         while (measuredPromptTokens > maxPromptTokens && mutableKept.isNotEmpty()) {
             mutableKept.removeAt(0)
-            prompt = assemblePrompt(systemBlock, groundingBlock, finalSummary, mutableKept, cleanQuery, useCompletionStyle)
+            prompt = assemblePrompt(systemBlock, groundingBlock, finalSummary, mutableKept, cleanQuery, promptFormat)
             measuredPromptTokens = countTokens(prompt)
         }
         if (measuredPromptTokens > maxPromptTokens && finalSummary != null) {
             finalSummary = null
-            prompt = assemblePrompt(systemBlock, groundingBlock, null, mutableKept, cleanQuery, useCompletionStyle)
+            prompt = assemblePrompt(systemBlock, groundingBlock, null, mutableKept, cleanQuery, promptFormat)
             measuredPromptTokens = countTokens(prompt)
         }
         if (measuredPromptTokens > maxPromptTokens && groundingBlock.isNotBlank()) {
             groundingBlock = ""
-            prompt = assemblePrompt(systemBlock, "", null, mutableKept, cleanQuery, useCompletionStyle)
+            prompt = assemblePrompt(systemBlock, "", null, mutableKept, cleanQuery, promptFormat)
             measuredPromptTokens = countTokens(prompt)
         }
 
-        val finalHistoryTokens = mutableKept.sumOf { countTokens(formatTurn(it, useCompletionStyle)) }
+        val finalHistoryTokens = mutableKept.sumOf { countTokens(formatTurn(it, promptFormat)) }
         val finalSummaryTokens = finalSummary?.let { countTokens(it) } ?: 0
         val finalGroundingTokens = if (groundingBlock.isBlank()) 0 else countTokens(groundingBlock)
         val compactedCount = priorTurns.size - mutableKept.size
@@ -422,14 +422,33 @@ object ChatContextManager {
         }
     }.trim()
 
-    private fun formatTurn(turn: ChatHistoryEntity, useCompletionStyle: Boolean): String {
+    private enum class PromptFormat {
+        COMPLETION,
+        CHATML,
+        GEMMA
+    }
+
+    private fun promptFormatFor(modelId: String?): PromptFormat = when (modelId) {
+        ModelCatalog.ID_GEMMA_1_1, ModelCatalog.ID_GEMMA_2B -> PromptFormat.COMPLETION
+        ModelCatalog.ID_QWEN_0_5B -> PromptFormat.CHATML
+        else -> PromptFormat.GEMMA
+    }
+
+    private fun formatTurn(turn: ChatHistoryEntity, format: PromptFormat): String {
         val msg = clampText(turn.message, 420)
-        return if (useCompletionStyle) {
-            val speaker = if (turn.role == "user") "User" else "Assistant"
-            "$speaker: $msg"
-        } else {
-            val role = if (turn.role == "user") "user" else "model"
-            "<start_of_turn>$role\n$msg<end_of_turn>"
+        return when (format) {
+            PromptFormat.COMPLETION -> {
+                val speaker = if (turn.role == "user") "User" else "Assistant"
+                "$speaker: $msg"
+            }
+            PromptFormat.CHATML -> {
+                val role = if (turn.role == "user") "user" else "assistant"
+                "<|im_start|>$role\n$msg<|im_end|>"
+            }
+            PromptFormat.GEMMA -> {
+                val role = if (turn.role == "user") "user" else "model"
+                "<start_of_turn>$role\n$msg<end_of_turn>"
+            }
         }
     }
 
@@ -439,27 +458,40 @@ object ChatContextManager {
         summaryBlock: String?,
         keptTurns: List<ChatHistoryEntity>,
         currentQuery: String,
-        useCompletionStyle: Boolean
+        format: PromptFormat
     ): String = buildString {
-        if (useCompletionStyle) {
-            append("Q: What is the capital of Japan?\nA: Tokyo.\n\n")
-            append("System: ").append(systemBlock).append("\n")
-            if (groundingBlock.isNotBlank()) append(groundingBlock).append("\n")
-            if (!summaryBlock.isNullOrBlank()) append(summaryBlock).append("\n")
-            if (keptTurns.isNotEmpty()) {
-                append("Conversation:\n")
-                keptTurns.forEach { append(formatTurn(it, useCompletionStyle = true)).append("\n") }
+        when (format) {
+            PromptFormat.COMPLETION -> {
+                append("Q: What is the capital of Japan?\nA: Tokyo.\n\n")
+                append("System: ").append(systemBlock).append("\n")
+                if (groundingBlock.isNotBlank()) append(groundingBlock).append("\n")
+                if (!summaryBlock.isNullOrBlank()) append(summaryBlock).append("\n")
+                if (keptTurns.isNotEmpty()) {
+                    append("Conversation:\n")
+                    keptTurns.forEach { append(formatTurn(it, PromptFormat.COMPLETION)).append("\n") }
+                }
+                append("User: ").append(currentQuery).append("\nAssistant:")
             }
-            append("User: ").append(currentQuery).append("\nAssistant:")
-        } else {
-            append("<start_of_turn>system\n")
-            append(systemBlock)
-            if (groundingBlock.isNotBlank()) append("\n\n").append(groundingBlock)
-            if (!summaryBlock.isNullOrBlank()) append("\n\n").append(summaryBlock)
-            append("<end_of_turn>\n")
-            keptTurns.forEach { append(formatTurn(it, useCompletionStyle = false)).append("\n") }
-            append("<start_of_turn>user\n").append(currentQuery).append("<end_of_turn>\n")
-            append("<start_of_turn>model\n")
+            PromptFormat.CHATML -> {
+                append("<|im_start|>system\n")
+                append(systemBlock)
+                if (groundingBlock.isNotBlank()) append("\n\n").append(groundingBlock)
+                if (!summaryBlock.isNullOrBlank()) append("\n\n").append(summaryBlock)
+                append("<|im_end|>\n")
+                keptTurns.forEach { append(formatTurn(it, PromptFormat.CHATML)).append("\n") }
+                append("<|im_start|>user\n").append(currentQuery).append("<|im_end|>\n")
+                append("<|im_start|>assistant\n")
+            }
+            PromptFormat.GEMMA -> {
+                append("<start_of_turn>system\n")
+                append(systemBlock)
+                if (groundingBlock.isNotBlank()) append("\n\n").append(groundingBlock)
+                if (!summaryBlock.isNullOrBlank()) append("\n\n").append(summaryBlock)
+                append("<end_of_turn>\n")
+                keptTurns.forEach { append(formatTurn(it, PromptFormat.GEMMA)).append("\n") }
+                append("<start_of_turn>user\n").append(currentQuery).append("<end_of_turn>\n")
+                append("<start_of_turn>model\n")
+            }
         }
     }
 }

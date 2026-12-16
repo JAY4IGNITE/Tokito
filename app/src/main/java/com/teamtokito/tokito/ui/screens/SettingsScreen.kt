@@ -158,6 +158,7 @@ fun SettingsScreen(
         com.teamtokito.tokito.models.ModelCatalog.getModelById(activeId)?.name ?: "Rule-Based Regex"
     }
     var pickingBrowser by remember { mutableStateOf(false) }
+    var showStoredDetails by remember { mutableStateOf(false) }
     val roleLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { refresh++ }
 
     fun openAppInfo() {
@@ -479,8 +480,8 @@ fun SettingsScreen(
             ) {
                 row("llm", Inset.iconInset) {
                     InsetRow(
-                        title = "Language model",
-                        subtitle = "Tap to switch or install offline models",
+                        title = "AI models",
+                        subtitle = "Choose or download offline models",
                         icon = AppleSymbols.Cpu,
                         iconTint = colors.accent,
                         value = activeModelName,
@@ -490,8 +491,8 @@ fun SettingsScreen(
                 }
                 row("emails-hub", Inset.iconInset) {
                     InsetRow(
-                        title = "Connected emails (Gmail & Outlook)",
-                        subtitle = "Read, draft, send, and delete locally with Vault tokens",
+                        title = "Connected emails",
+                        subtitle = "Gmail & Outlook on this phone",
                         icon = AppleSymbols.Envelope,
                         iconTint = colors.accent,
                         chevron = true,
@@ -509,7 +510,7 @@ fun SettingsScreen(
                 }
                 row("tts", Inset.iconInset) {
                     InsetRow(
-                        title = "Speaking Voice",
+                        title = "Assistant voice",
                         subtitle = "${activeVoice.name} · ${activeVoice.persona}",
                         icon = AppleSymbols.Speaker,
                         iconTint = colors.success,
@@ -522,16 +523,26 @@ fun SettingsScreen(
         }
 
         if (showStored) {
+            val totalStored = counts.commitments + counts.tasks + counts.found + counts.known + counts.did + counts.messages
             insetSection(
                 key = "stored",
-                header = "Stored on this phone"
+                header = "Data & storage"
             ) {
-                row("commitments") { InsetRow(title = "Things that need you", value = "${counts.commitments}") }
-                row("tasks") { InsetRow(title = "Tasks and reminders", value = "${counts.tasks}") }
-                row("found") { StoredRow("What Tokito found", counts.found) { confirm = "Clear what Tokito found?" to clear.found } }
-                row("known") { StoredRow("What Tokito knows", counts.known) { confirm = "Clear what Tokito knows?" to clear.known } }
-                row("did") { StoredRow("What Tokito did", counts.did) { confirm = "Clear what Tokito did?" to clear.did } }
-                row("messages") { StoredRow("Conversation", counts.messages) { confirm = "Clear the conversation?" to clear.messages } }
+                row("stored-summary") {
+                    InsetRow(
+                        title = "Stored on this phone",
+                        subtitle = if (showStoredDetails) "Tap a row to clear" else "$totalStored saved items",
+                        onClick = { showStoredDetails = !showStoredDetails }
+                    )
+                }
+                if (showStoredDetails) {
+                    row("commitments") { InsetRow(title = "Things that need you", value = "${counts.commitments}") }
+                    row("tasks") { InsetRow(title = "Tasks and reminders", value = "${counts.tasks}") }
+                    row("found") { StoredRow("Notifications found", counts.found) { confirm = "Clear notifications found?" to clear.found } }
+                    row("known") { StoredRow("Saved memories", counts.known) { confirm = "Clear saved memories?" to clear.known } }
+                    row("did") { StoredRow("Action history", counts.did) { confirm = "Clear action history?" to clear.did } }
+                    row("messages") { StoredRow("Conversations", counts.messages) { confirm = "Clear conversations?" to clear.messages } }
+                }
             }
         }
 

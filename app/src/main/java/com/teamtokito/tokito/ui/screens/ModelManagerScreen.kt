@@ -179,13 +179,13 @@ fun ModelManagerScreen(onBack: () -> Unit) {
                         Spacer(Modifier.width(Space.m))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                "Device Free Space: $usableSpace",
+                                "Free space: $usableSpace",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = colors.textHigh
                             )
                             Spacer(Modifier.height(2.dp))
                             Text(
-                                "Tokito Models Storage: $modelsSpace",
+                                "Models using $modelsSpace",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colors.textMid
                             )
@@ -195,7 +195,7 @@ fun ModelManagerScreen(onBack: () -> Unit) {
                     if (modelsUsedBytes > 0L) {
                         Spacer(Modifier.height(Space.s))
                         DangerButton(
-                            text = "Purge All Models & Clear RAM ($modelsSpace)",
+                            text = "Remove all models ($modelsSpace)",
                             onClick = { if (initializing == null && busyAction == null) confirmPurgeAll = true },
                             enabled = initializing == null && busyAction == null,
                             fill = true
@@ -303,7 +303,7 @@ fun ModelManagerScreen(onBack: () -> Unit) {
     modelToDelete?.let { model ->
         AlertDialog(
             onDismissRequest = { modelToDelete = null },
-            title = { Text("Delete ${model.name} & Clear RAM?") },
+            title = { Text("Delete ${model.name}?") },
             text = { Text("This will unload the model from memory, free up device RAM, and remove ${model.formattedSize} of storage.") },
             confirmButton = {
                 LinkButton(
@@ -340,7 +340,7 @@ fun ModelManagerScreen(onBack: () -> Unit) {
     if (confirmPurgeAll) {
         AlertDialog(
             onDismissRequest = { confirmPurgeAll = false },
-            title = { Text("Delete All Models & Clear RAM?") },
+            title = { Text("Remove all models?") },
             text = { Text("This will unload any active model, completely release device RAM, and delete all offline model weights ($modelsSpace). Tokito will run in zero-overhead Rule-Based mode.") },
             confirmButton = {
                 LinkButton(

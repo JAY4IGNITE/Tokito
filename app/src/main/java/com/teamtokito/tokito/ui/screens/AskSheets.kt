@@ -41,6 +41,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
@@ -249,9 +250,9 @@ fun ContextWindowSheet(
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     IconWell(icon = AppleSymbols.Sparkles, tint = barTint, size = 36.dp)
                     Column {
-                        Text("Context Window & Controls", style = MaterialTheme.typography.headlineSmall, color = colors.textHigh)
+                        Text("Chat Controls", style = MaterialTheme.typography.headlineSmall, color = colors.textHigh)
                         Text(
-                            text = if (report.exactTokenCounted) "Exact model tokenizer active" else "Token estimator active",
+                            text = "Memory & reply style",
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.textMid
                         )
@@ -260,7 +261,9 @@ fun ContextWindowSheet(
                 StatusPill(text = "${report.utilizationPercent}%", tint = barTint)
             }
 
-            // Live Context Window Usage Meter
+            var showAdvanced by remember { mutableStateOf(false) }
+
+            // Clean Memory Usage Meter
             TranslucentCard(
                 containerColor = colors.surfaceRaised,
                 borderColor = colors.cardBorder,
@@ -274,12 +277,12 @@ fun ContextWindowSheet(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "${report.usedPromptTokens} / ${report.maxPromptTokens} prompt tokens",
+                            text = "Conversation memory",
                             style = MaterialTheme.typography.titleSmall,
                             color = colors.textHigh
                         )
                         Text(
-                            text = "${report.totalWindowTokens}t total (${report.outputReserveTokens}t reply reserve)",
+                            text = "${report.includedTurns} of ${report.totalTurns} turns",
                             style = MaterialTheme.typography.labelSmall,
                             color = colors.textMid
                         )
@@ -289,7 +292,7 @@ fun ContextWindowSheet(
                             .fillMaxWidth()
                             .height(8.dp)
                             .clip(CircleShape)
-                            .background(colors.fill)
+                            .background(colors.surface)
                     ) {
                         Box(
                             modifier = Modifier
@@ -299,28 +302,12 @@ fun ContextWindowSheet(
                                 .background(barTint)
                         )
                     }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        TokenStatBadge("System", "${report.systemTokens}t")
-                        TokenStatBadge("Grounding", "${report.groundingTokens}t")
-                        TokenStatBadge("Summary", "${report.summaryTokens}t")
-                        TokenStatBadge("Turns", "${report.includedTurns}/${report.totalTurns}")
-                    }
-                    if (report.compactedTurns > 0) {
-                        Text(
-                            text = "${report.compactedTurns} older turn(s) compacted to stay safely inside the KV cache.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.warning
-                        )
-                    }
                     if (!compactedSummary.isNullOrBlank()) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(colors.fill)
+                                .background(colors.surface)
                                 .padding(10.dp)
                         ) {
                             Text(
@@ -337,7 +324,7 @@ fun ContextWindowSheet(
                         horizontalArrangement = Arrangement.spacedBy(Space.s)
                     ) {
                         SheetActionPill(
-                            label = "Compact Older Turns",
+                            label = "Summarize",
                             tint = colors.accentText,
                             enabled = hasTurnsToCompact,
                             onClick = onCompactNow,
@@ -359,68 +346,98 @@ fun ContextWindowSheet(
 
             // Response Style
             PresetSelectorRow(
-                title = "Response Style",
+                title = "Reply style",
                 options = ResponseStyle.entries.map { it.label to (settings.responseStyle == it) },
                 onSelect = { idx -> onUpdateSettings(settings.copy(responseStyle = ResponseStyle.entries[idx])) }
             )
 
-            // Creativity / Temperature
-            PresetSelectorRow(
-                title = "Creativity (Temperature)",
-                options = TemperaturePreset.entries.map { "${it.label} (${it.value})" to (settings.temperaturePreset == it) },
-                onSelect = { idx -> onUpdateSettings(settings.copy(temperaturePreset = TemperaturePreset.entries[idx])) }
-            )
-
-            // Context Budget
-            PresetSelectorRow(
-                title = "Context Window Limit",
-                options = ContextBudgetPreset.entries.map { it.label to (settings.contextBudget == it) },
-                onSelect = { idx -> onUpdateSettings(settings.copy(contextBudget = ContextBudgetPreset.entries[idx])) }
-            )
-
-            // Custom System Instructions
-            Column(verticalArrangement = Arrangement.spacedBy(Space.xs)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("Custom Instructions", style = MaterialTheme.typography.labelLarge, color = colors.textHigh)
-                    if (draftPrompt != settings.systemPrompt) {
-                        LinkButton(
-                            text = "Save",
-                            color = colors.accentText,
-                            onClick = { onUpdateSettings(settings.copy(systemPrompt = draftPrompt.trim())) }
-                        )
-                    }
-                }
-                TokitoTextField(
-                    value = draftPrompt,
-                    onValueChange = { draftPrompt = it },
-                    placeholder = "e.g. Answer concisely in bullet points or explain step by step…",
-                    singleLine = false,
-                    imeAction = ImeAction.Done,
-                    onImeAction = { onUpdateSettings(settings.copy(systemPrompt = draftPrompt.trim())) }
-                )
-            }
-
-            // Grounding & Compaction Toggles
+            // Personal Context Grounding
             TranslucentCard(
                 containerColor = colors.surfaceRaised,
                 borderColor = colors.cardBorder,
                 shape = RoundedCornerShape(20.dp),
                 padding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SettingSwitchRow(
-                        title = "Personal Context Grounding",
-                        subtitle = "Include relevant saved notes and pending tasks",
-                        checked = settings.autoIncludePersonalContext,
-                        onCheckedChange = { onUpdateSettings(settings.copy(autoIncludePersonalContext = it)) }
+                SettingSwitchRow(
+                    title = "Use saved notes & tasks",
+                    subtitle = "Include relevant memories when answering",
+                    checked = settings.autoIncludePersonalContext,
+                    onCheckedChange = { onUpdateSettings(settings.copy(autoIncludePersonalContext = it)) }
+                )
+            }
+
+            // Collapsible Advanced Controls
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .clickable { showAdvanced = !showAdvanced }
+                    .padding(horizontal = 4.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "Advanced settings",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = colors.textMid
+                )
+                Icon(
+                    imageVector = AppleSymbols.ChevronDown,
+                    contentDescription = if (showAdvanced) "Hide advanced settings" else "Show advanced settings",
+                    tint = colors.textMid,
+                    modifier = Modifier
+                        .size(16.dp)
+                        .graphicsLayer { rotationZ = if (showAdvanced) 180f else 0f }
+                )
+            }
+
+            if (showAdvanced) {
+                PresetSelectorRow(
+                    title = "Creativity",
+                    options = TemperaturePreset.entries.map { it.label to (settings.temperaturePreset == it) },
+                    onSelect = { idx -> onUpdateSettings(settings.copy(temperaturePreset = TemperaturePreset.entries[idx])) }
+                )
+
+                PresetSelectorRow(
+                    title = "Memory limit",
+                    options = ContextBudgetPreset.entries.map { it.label to (settings.contextBudget == it) },
+                    onSelect = { idx -> onUpdateSettings(settings.copy(contextBudget = ContextBudgetPreset.entries[idx])) }
+                )
+
+                Column(verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Custom instructions", style = MaterialTheme.typography.labelLarge, color = colors.textHigh)
+                        if (draftPrompt != settings.systemPrompt) {
+                            LinkButton(
+                                text = "Save",
+                                color = colors.accentText,
+                                onClick = { onUpdateSettings(settings.copy(systemPrompt = draftPrompt.trim())) }
+                            )
+                        }
+                    }
+                    TokitoTextField(
+                        value = draftPrompt,
+                        onValueChange = { draftPrompt = it },
+                        placeholder = "e.g. Answer in bullet points…",
+                        singleLine = false,
+                        imeAction = ImeAction.Done,
+                        onImeAction = { onUpdateSettings(settings.copy(systemPrompt = draftPrompt.trim())) }
                     )
+                }
+
+                TranslucentCard(
+                    containerColor = colors.surfaceRaised,
+                    borderColor = colors.cardBorder,
+                    shape = RoundedCornerShape(20.dp),
+                    padding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
+                ) {
                     SettingSwitchRow(
-                        title = "Auto-Compact Long Chats",
-                        subtitle = "Summarize overflowing turns instead of dropping them",
+                        title = "Auto-summarize long chats",
+                        subtitle = "Summarize older turns instead of dropping them",
                         checked = settings.compactOlderTurnsAutomatically,
                         onCheckedChange = { onUpdateSettings(settings.copy(compactOlderTurnsAutomatically = it)) }
                     )
@@ -650,8 +667,8 @@ private fun SheetActionPill(
         modifier = modifier
             .pressScale(interaction, 0.95f)
             .clip(RoundedCornerShape(14.dp))
-            .background(colors.fill.copy(alpha = if (enabled) 1f else 0.45f))
-            .border(0.5.dp, colors.cardBorder, RoundedCornerShape(14.dp))
+            .background(colors.surface.copy(alpha = if (enabled) 1f else 0.55f))
+            .border(0.75.dp, colors.cardBorder, RoundedCornerShape(14.dp))
             .clickable(
                 interactionSource = interaction,
                 indication = null,

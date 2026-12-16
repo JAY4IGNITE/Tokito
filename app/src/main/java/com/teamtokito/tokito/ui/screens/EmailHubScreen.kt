@@ -162,34 +162,28 @@ fun EmailHubScreen(onBack: (() -> Unit)? = null) {
         },
         onBack = onBack,
         actions = {
-            BarIconButton(
-                icon = AppleSymbols.Key,
-                contentDescription = "Configure OAuth Client IDs",
-                tint = colors.textHigh,
-                onClick = { showClientIdConfig = true }
-            )
-            BarIconButton(
-                icon = AppleSymbols.ArrowCounterClockwise,
-                contentDescription = "Sync all email accounts",
-                tint = colors.textHigh,
-                onClick = {
-                    if (busy || accounts.isEmpty()) return@BarIconButton
-                    busy = true
-                    statusBanner = null
-                    scope.launch {
-                        val (count, errors) = EmailRepository.syncAllAccounts(context, activeFolder)
-                        busy = false
-                        if (errors.isEmpty()) {
-                            haptics.confirm()
-                            statusBanner = "Synced $count ${activeFolder.label.lowercase()} messages" to false
-                        } else {
-                            haptics.reject()
-                            statusBanner = errors.first() to true
+            if (accounts.isNotEmpty()) {
+                BarIconButton(
+                    icon = AppleSymbols.ArrowCounterClockwise,
+                    contentDescription = "Sync emails",
+                    tint = colors.textHigh,
+                    onClick = {
+                        if (busy) return@BarIconButton
+                        busy = true
+                        statusBanner = null
+                        scope.launch {
+                            val (count, errors) = EmailRepository.syncAllAccounts(context, activeFolder)
+                            busy = false
+                            if (errors.isEmpty()) {
+                                haptics.confirm()
+                                statusBanner = "Synced $count ${activeFolder.label.lowercase()} messages" to false
+                            } else {
+                                haptics.reject()
+                                statusBanner = errors.first() to true
+                            }
                         }
                     }
-                }
-            )
-            if (accounts.isNotEmpty()) {
+                )
                 BarIconButton(
                     icon = AppleSymbols.Plus,
                     contentDescription = "Compose email",

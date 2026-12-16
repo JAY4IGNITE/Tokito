@@ -118,7 +118,10 @@ import com.teamtokito.tokito.ui.components.LocalBottomChrome
 import com.teamtokito.tokito.ui.components.LocalGlass
 import com.teamtokito.tokito.ui.components.MarkdownMessageText
 import com.teamtokito.tokito.ui.components.Motion
+import com.teamtokito.tokito.ui.components.OrbState
+import com.teamtokito.tokito.ui.components.OrbVariant
 import com.teamtokito.tokito.ui.components.Space
+import com.teamtokito.tokito.ui.components.ThinkingOrb
 import com.teamtokito.tokito.ui.components.TokitoAddActionMenu
 import com.teamtokito.tokito.ui.components.VoicePill
 import com.teamtokito.tokito.ui.components.VoicePillMode
@@ -592,7 +595,7 @@ fun AskScreen(
 
     LargeTitleScaffold(
         title = "Ask",
-        subtitle = { LargeTitleSubtitle("Multi-turn AI · Context-managed · On-device") },
+        subtitle = { LargeTitleSubtitle("On-device AI assistant") },
         listState = listState,
         actions = {
             BarIconButton(
@@ -685,6 +688,8 @@ fun AskScreen(
                 activeModel = activeModel,
                 report = liveReport,
                 hasMessages = displayMessages.isNotEmpty() || !pinnedSummary.isNullOrBlank(),
+                isThinking = thinking,
+                isScanning = isScanningAttachment,
                 onOpenModelSwitcher = {
                     haptics.tick()
                     showModelSwitcherSheet = true
@@ -860,6 +865,8 @@ private fun ChatbotHeaderControls(
     activeModel: ModelItem,
     report: ContextWindowReport,
     hasMessages: Boolean,
+    isThinking: Boolean,
+    isScanning: Boolean,
     onOpenModelSwitcher: () -> Unit,
     onOpenContextInspector: () -> Unit,
     onNewChat: () -> Unit
@@ -892,12 +899,21 @@ private fun ChatbotHeaderControls(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Icon(
-                imageVector = if (activeModel.isRuleBased) AppleSymbols.Bolt else AppleSymbols.Cpu,
-                contentDescription = null,
-                tint = colors.accent,
-                modifier = Modifier.size(15.dp)
-            )
+            if (isThinking || isScanning) {
+                ThinkingOrb(
+                    state = if (isScanning) OrbState.SEARCHING else OrbState.WORKING,
+                    variant = OrbVariant.DEFAULT,
+                    size = 16.dp,
+                    tint = colors.accent
+                )
+            } else {
+                Icon(
+                    imageVector = if (activeModel.isRuleBased) AppleSymbols.Bolt else AppleSymbols.Cpu,
+                    contentDescription = null,
+                    tint = colors.accent,
+                    modifier = Modifier.size(15.dp)
+                )
+            }
             Text(
                 text = activeModel.displayLabel(),
                 style = MaterialTheme.typography.labelLarge,
@@ -927,7 +943,7 @@ private fun ChatbotHeaderControls(
         ) {
             Box(Modifier.size(7.dp).clip(CircleShape).background(contextDotColor))
             Text(
-                text = "${report.utilizationPercent}% · ${report.usedPromptTokens}/${report.totalWindowTokens}t",
+                text = "${report.utilizationPercent}% memory",
                 style = MaterialTheme.typography.labelMedium,
                 color = colors.textMid,
                 maxLines = 1
@@ -1458,25 +1474,6 @@ private fun MessageActionIcon(
 @Composable
 private fun AppleTypingIndicator(modifier: Modifier = Modifier) {
     val colors = Tokito.colors
-    if (rememberReducedMotion()) {
-        Box(
-            modifier = modifier
-                .fillMaxWidth()
-                .padding(horizontal = Space.gutter, vertical = Space.xs),
-            contentAlignment = Alignment.CenterStart
-        ) {
-            Text(
-                text = "Thinking…",
-                style = MaterialTheme.typography.bodyMedium,
-                color = colors.textMid
-            )
-        }
-        return
-    }
-    val transition = rememberInfiniteTransition(label = "dotsTransition")
-    val dot1 by transition.animateFloat(0.25f, 1f, infiniteRepeatable(tween(550, 0), RepeatMode.Reverse), label = "dot1")
-    val dot2 by transition.animateFloat(0.25f, 1f, infiniteRepeatable(tween(550, 180), RepeatMode.Reverse), label = "dot2")
-    val dot3 by transition.animateFloat(0.25f, 1f, infiniteRepeatable(tween(550, 360), RepeatMode.Reverse), label = "dot3")
     val shape = RoundedCornerShape(20.dp, 20.dp, 20.dp, 6.dp)
 
     Box(
@@ -1490,13 +1487,21 @@ private fun AppleTypingIndicator(modifier: Modifier = Modifier) {
                 .clip(shape)
                 .background(colors.cardTranslucent)
                 .border(0.5.dp, colors.cardBorder, shape)
-                .padding(horizontal = 16.dp, vertical = 13.dp),
+                .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Box(Modifier.size(7.dp).clip(CircleShape).background(colors.textMid.copy(alpha = dot1)))
-            Box(Modifier.size(7.dp).clip(CircleShape).background(colors.textMid.copy(alpha = dot2)))
-            Box(Modifier.size(7.dp).clip(CircleShape).background(colors.textMid.copy(alpha = dot3)))
+            ThinkingOrb(
+                state = OrbState.REASONING,
+                variant = OrbVariant.TWINS,
+                size = 24.dp,
+                tint = colors.accent
+            )
+            Text(
+                text = "Thinking…",
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.textMid
+            )
         }
     }
 }

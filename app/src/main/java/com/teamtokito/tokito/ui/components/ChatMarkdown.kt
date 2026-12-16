@@ -210,6 +210,13 @@ fun MarkdownMessageText(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
+        if (blocks.isEmpty() && text.isNotBlank()) {
+            Text(
+                text = text,
+                color = textColor,
+                style = style
+            )
+        }
         blocks.forEach { block ->
             when (block) {
                 is MdBlock.TextBlock -> {
