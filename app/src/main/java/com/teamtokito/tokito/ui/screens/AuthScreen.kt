@@ -66,14 +66,14 @@ fun AuthScreen(
 ) {
     val context = LocalContext.current
     val colors = Tokito.colors
-    val auth = SessionManager.auth
+    val configured = SessionManager.isConfigured
     val mode = vm.mode
     val busy = vm.busy
     val notice = vm.notice.ifEmpty { bannerMessage.orEmpty() }
     val failed = vm.failed || (vm.notice.isEmpty() && !bannerMessage.isNullOrBlank())
 
     LargeTitleScaffold(
-        title = if (auth == null) "Welcome to Tokito" else mode.title,
+        title = if (!configured) "Welcome to Tokito" else mode.title,
         modifier = Modifier.imePadding(),
         onBack = if (!busy && mode != AuthMode.Login) ({ vm.switchMode(AuthMode.Login) }) else null
     ) {
@@ -97,7 +97,7 @@ fun AuthScreen(
                 contentAlignment = Alignment.Center
             ) {
                 AnimatedContent(
-                    targetState = if (auth == null) null else mode,
+                    targetState = if (!configured) null else mode,
                     transitionSpec = { fadeIn(Motion.fade(200)) togetherWith fadeOut(Motion.fade(140)) },
                     label = "authMode"
                 ) { currentMode ->
@@ -109,7 +109,7 @@ fun AuthScreen(
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(Space.m)) {
                             Text(
-                                text = if (auth == null) {
+                                text = if (!configured) {
                                     "Your assistant runs on this phone. Cloud accounts are unavailable in this build."
                                 } else {
                                     "Use a verified account for encrypted backups. Local data stays on this phone when you sign out."

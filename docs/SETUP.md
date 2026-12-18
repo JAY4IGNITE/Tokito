@@ -15,10 +15,9 @@ sdk.dir=C:\\Users\\<you>\\AppData\\Local\\Android\\Sdk
 # Optional: Backup server base URL (e.g. https://your-service.onrender.com)
 BACKEND_URL=
 
-# Android Firebase registration for com.teamtokito.tokito
-FIREBASE_APP_ID=
-FIREBASE_PROJECT_ID=
-FIREBASE_API_KEY=
+# Android Supabase Auth for com.teamtokito.tokito
+SUPABASE_URL=
+SUPABASE_PUBLISHABLE_KEY=
 # OAuth web client ID for Google sign-in
 GOOGLE_WEB_CLIENT_ID=
 
@@ -60,9 +59,10 @@ npm start
 See [backend/.env.example](../backend/.env.example) and [backend/render.yaml](../backend/render.yaml):
 
 - `MONGODB_URI`: MongoDB connection string (required for `npm start`).
-- `PORT`: HTTP port (defaults to `3000`).
+- `PORT`: HTTP port (defaults to `8080`).
 - `MAX_BACKUP_BYTES`: Maximum encrypted backup upload size.
-- `FIREBASE_PROJECT_ID`: Required by the server. Use the same Firebase project as the Android client.
+- `SUPABASE_URL` & `SUPABASE_PUBLISHABLE_KEY`: Preferred auth verification (must match the Android client's Supabase project).
+- `FIREBASE_PROJECT_ID`: Legacy fallback if `SUPABASE_URL` is not set.
 
 ### Running Backend Tests
 

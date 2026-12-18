@@ -14,7 +14,6 @@ import com.teamtokito.tokito.backup.BackupCrypto
 import com.teamtokito.tokito.backup.BackupManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.tasks.await
 
 private fun stageLabel(stage: BackupManager.Stage, progress: Float): String = when (stage) {
     BackupManager.Stage.Preparing -> "Preparing"
@@ -213,7 +212,7 @@ class BackupViewModel(application: Application) : AndroidViewModel(application) 
                 error = "Your session expired. Sign in again."
             }
             403 -> {
-                runCatching { SessionManager.auth?.currentUser?.reload()?.await() }
+                runCatching { SessionManager.reloadUser() }
                 if (!SessionManager.verified) {
                     BackupManager.signOut(appContext)
                     signedIn = false

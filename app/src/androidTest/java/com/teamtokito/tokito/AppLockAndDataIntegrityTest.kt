@@ -37,7 +37,7 @@ class AppLockAndDataIntegrityTest {
     @After
     fun tearDown() {
         BackupManager.ownerProvider = {
-            com.teamtokito.tokito.account.SessionManager.auth?.currentUser?.takeIf { it.isEmailVerified }?.uid
+            com.teamtokito.tokito.account.SessionManager.currentUser?.takeIf { it.isEmailVerified }?.uid
         }
         testDb.close()
     }
