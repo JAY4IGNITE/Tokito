@@ -108,9 +108,15 @@ object EmailRepository {
             // mail, so connecting an account does not replay old phishing as a burst of alerts.
             if (folder == EmailFolder.INBOX) {
                 val fresh = System.currentTimeMillis() - 48 * 3_600_000L
-                entities.filter {
-                    it.id !in known && it.isUnread && it.receivedAt > fresh && it.threatLevel == EmailThreatScanner.DANGER
-                }.take(5).forEach { EmailThreatNotifier.alert(context, it) }
+                val newUnread = entities.filter { it.id !in known && it.isUnread && it.receivedAt > fresh }
+                newUnread.filter { it.threatLevel == EmailThreatScanner.DANGER }
+                    .take(5)
+                    .forEach { EmailThreatNotifier.alert(context, it) }
+                EmailDeadlineExtractor.extractAndScheduleDeadlines(
+                    context = context,
+                    provider = provider,
+                    newSafeUnreadMessages = newUnread.filter { it.threatLevel != EmailThreatScanner.DANGER }
+                )
             }
             Result.success(entities.size)
         } catch (e: Exception) {
