@@ -201,7 +201,7 @@ fun SettingsScreen(
                     row("profile", separatorInset = Inset.iconInset) {
                         InsetRow(
                             title = profileName?.takeIf { it.isNotBlank() } ?: "Personal Profile",
-                            subtitle = com.teamtokito.tokito.account.SessionManager.auth?.currentUser?.takeIf { it.isEmailVerified }?.email ?: "Guest · On this phone",
+                            subtitle = com.teamtokito.tokito.account.SessionManager.currentUser?.takeIf { it.isEmailVerified }?.email ?: "Guest · On this phone",
                             leading = { Avatar(initial = profileName, size = 44.dp, fallback = AppleSymbols.Person) }
                         )
                     }

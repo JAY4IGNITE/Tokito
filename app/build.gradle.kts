@@ -51,6 +51,8 @@ android {
             "\"${localProperties.getProperty(key, default)}\""
         buildConfigField("String", "BACKEND_URL", local("BACKEND_URL"))
         for (key in listOf(
+            "SUPABASE_URL",
+            "SUPABASE_PUBLISHABLE_KEY",
             "FIREBASE_APP_ID",
             "FIREBASE_PROJECT_ID",
             "FIREBASE_API_KEY",
@@ -112,7 +114,6 @@ kotlin {
 }
 
 dependencies {
-    implementation("com.google.firebase:firebase-auth:23.2.0")
     implementation("androidx.credentials:credentials:1.5.0")
     implementation("androidx.credentials:credentials-play-services-auth:1.5.0")
     implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")

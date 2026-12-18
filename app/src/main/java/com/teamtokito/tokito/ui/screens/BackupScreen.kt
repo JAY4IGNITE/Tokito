@@ -64,7 +64,7 @@ fun BackupScreen(
     val haptics = rememberHaptics()
 
     val session = com.teamtokito.tokito.account.SessionManager
-    if (session.auth == null || !Backend.isConfigured) {
+    if (!session.isConfigured || !Backend.isConfigured) {
         LargeTitleScaffold(title = "Backup", onBack = onBack) {
             item {
                 Text("Cloud backup is unavailable in this build. Your local data is still on this phone.",

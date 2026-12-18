@@ -54,7 +54,7 @@ object BackupManager {
 
     @Volatile
     var ownerProvider: () -> String? = {
-        SessionManager.auth?.currentUser?.takeIf { it.isEmailVerified }?.uid
+        SessionManager.currentUser?.takeIf { it.isEmailVerified }?.uid
     }
 
     enum class Frequency { Off, Daily, Weekly }
@@ -123,7 +123,7 @@ object BackupManager {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val wifiOnly = prefs.getBoolean("wifi_only", true)
         setSchedule(context, Frequency.Off, wifiOnly)
-        SessionManager.auth?.signOut()
+        SessionManager.signOut()
     }
 
     // ---------------------------------------------------------------- backup
