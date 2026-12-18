@@ -54,6 +54,7 @@ local.properties
 *.pt
 *.safetensors
 *.gguf
+*.partial
 !app/src/main/assets/models/**/*.bin
 !app/src/main/assets/models/**/*.tflite
 
@@ -101,11 +102,15 @@ backend/.env
 backend/*.json.key
 **/service-account*.json
 google-services.json
-# The root rules above ignore package.json/package-lock.json; Render's `npm ci` needs the backend's.
+# The root rules above ignore package.json/package-lock.json; Render's `npm ci` needs the backend's,
+# and the Vite landing site needs website's.
 !backend/package.json
 !backend/package-lock.json
+!website/package.json
+!website/package-lock.json
 /demo-video/
 
 # The bundled language model (547 MB) is fetched by the fetchModel Gradle task, not committed.
 app/src/main/assets/models/*.task
 app/src/main/assets/models/*.litertlm
+app/src/main/assets/models/*.partial
