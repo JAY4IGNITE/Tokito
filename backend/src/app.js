@@ -12,7 +12,7 @@ import { HttpError } from './errors.js';
  *  - verifyToken(idToken) -> decoded Firebase token ({ uid, email, ... }); throws if invalid/revoked
  */
 export function createApp({ db, verifyToken, logger, maxBackupBytes = 52428800, limits = {} }) {
-  const { requestsPer15Min = 100, uploadsPerHour = 10 } = limits;
+  const { requestsPer15Min = 100, uploadsPerHour = 10, uploadsPerDay = 3 } = limits;
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', 1); // Render terminates TLS in one proxy hop in front of the service.
@@ -61,6 +61,8 @@ export function createApp({ db, verifyToken, logger, maxBackupBytes = 52428800, 
   });
   v1.use(limiter(15 * 60_000, requestsPer15Min, byUid));
   v1.put('/backup', limiter(60 * 60_000, uploadsPerHour, byUid));
+  // 50 MB each: a daily cap keeps one account (or script) from filling a small database.
+  v1.put('/backup', limiter(24 * 60 * 60_000, uploadsPerDay, byUid));
 
   const json = express.json({ limit: '10kb' });
   const users = db.collection('users');

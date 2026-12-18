@@ -19,6 +19,9 @@ class ThreatVectorClassifier(
         const val CATEGORY_ELECTRICITY_DISCONNECTION = "ELECTRICITY_DISCONNECTION"
         const val CATEGORY_PART_TIME_JOB_FRAUD = "PART_TIME_JOB_FRAUD"
         const val CATEGORY_MALICIOUS_APK_UPDATE = "MALICIOUS_APK_UPDATE"
+        const val CATEGORY_PARCEL_FINE = "PARCEL_FINE"
+        const val CATEGORY_LOTTERY_PRIZE = "LOTTERY_PRIZE"
+        const val CATEGORY_UPI_REFUND = "UPI_REFUND"
 
         const val DEFAULT_SIMILARITY_THRESHOLD = 0.65f
     }
@@ -40,6 +43,18 @@ class ThreatVectorClassifier(
 
         threatCentroids[CATEGORY_MALICIOUS_APK_UPDATE] = embedder.embed(
             "urgent bank account suspended update pan card kyc download install apk attachment support banking app update"
+        )
+
+        threatCentroids[CATEGORY_PARCEL_FINE] = embedder.embed(
+            "your parcel courier customs seized contains illegal drugs fake passports police case registered pay fine immediately avoid arrest"
+        )
+
+        threatCentroids[CATEGORY_LOTTERY_PRIZE] = embedder.embed(
+            "congratulations you have won lottery prize lakh rupees lucky draw winner claim your reward pay processing fee gift"
+        )
+
+        threatCentroids[CATEGORY_UPI_REFUND] = embedder.embed(
+            "refund pending scan this qr code enter your upi pin to receive money approve collect request cashback payment"
         )
     }
 

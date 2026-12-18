@@ -21,6 +21,29 @@ private const val TAG = "AttachmentExtractor"
 private const val MAX_TEXT_CHARS = 12_000
 private const val MAX_PDF_PAGES = 6
 
+/** Largest PDF read into memory; bigger files are refused instead of crashing with an out-of-memory error. */
+internal const val MAX_PDF_BYTES = 25 * 1024 * 1024
+
+/** Reads [uri] fully, or returns null if it is unreadable or larger than [maxBytes]. */
+internal fun readUriCapped(context: Context, uri: Uri, maxBytes: Int = MAX_PDF_BYTES): ByteArray? =
+    runCatching {
+        context.contentResolver.openInputStream(uri)?.use { input ->
+            val out = java.io.ByteArrayOutputStream()
+            val buf = ByteArray(64 * 1024)
+            while (true) {
+                val n = input.read(buf)
+                if (n < 0) break
+                if (out.size() + n > maxBytes) return@use null
+                out.write(buf, 0, n)
+            }
+            out.toByteArray()
+        }
+    }.getOrNull()
+
+/** Render scale for a PDF page: 2x for normal pages, less for huge ones, so a page bitmap never passes ~2400 px a side. */
+internal fun pdfRenderScale(pageWidth: Int, pageHeight: Int): Float =
+    minOf(2f, 2400f / maxOf(pageWidth, pageHeight, 1))
+
 /**
  * Extracts readable text and safety metadata from an uploaded image, PDF, or plain-text file.
  * Runs entirely on-device via ML Kit OCR, PdfRenderer, or UTF-8 stream decoding.
@@ -70,9 +93,7 @@ private fun extractTextAttachment(context: Context, uri: Uri, label: String): Ch
 }
 
 private suspend fun extractPdfAttachment(context: Context, uri: Uri, label: String): ChatAttachment? {
-    val bytes = runCatching {
-        context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-    }.getOrNull() ?: return null
+    val bytes = readUriCapped(context, uri) ?: return null
 
     val tmp = File.createTempFile("tokito_attach", ".pdf", context.cacheDir)
     return try {
@@ -83,8 +104,8 @@ private suspend fun extractPdfAttachment(context: Context, uri: Uri, label: Stri
             val pages = minOf(renderer.pageCount, MAX_PDF_PAGES)
             for (i in 0 until pages) {
                 renderer.openPage(i).use { page ->
-                    val scale = 2
-                    val bmp = Bitmap.createBitmap(page.width * scale, page.height * scale, Bitmap.Config.ARGB_8888)
+                    val scale = pdfRenderScale(page.width, page.height)
+                    val bmp = Bitmap.createBitmap((page.width * scale).toInt().coerceAtLeast(1), (page.height * scale).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
                     try {
                         bmp.eraseColor(Color.WHITE)
                         page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)

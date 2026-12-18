@@ -3,6 +3,7 @@ import { initializeApp, cert } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { pino } from 'pino';
 import { createApp } from './app.js';
+import { sweepOrphanBackups } from './backup.js';
 
 const logger = pino({ level: process.env.LOG_LEVEL ?? 'info' });
 
@@ -44,6 +45,12 @@ const db = client.db(process.env.MONGODB_DB || 'tokito');
 const app = createApp({ db, verifyToken, logger, maxBackupBytes });
 const server = app.listen(port, () => logger.info({ port }, 'tokito-backend listening'));
 server.requestTimeout = 15 * 60_000; // allow a 50 MB upload over a slow mobile link
+
+// Reclaims storage from uploads that crashed halfway; failures only mean it runs again next hour.
+const sweeper = setInterval(() => {
+  sweepOrphanBackups(db).then((n) => n && logger.info({ removed: n }, 'swept orphan backups')).catch((err) => logger.warn({ err }, 'orphan sweep failed'));
+}, 60 * 60_000);
+sweeper.unref();
 
 let shuttingDown = false;
 function shutdown(signal) {

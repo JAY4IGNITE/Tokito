@@ -100,9 +100,11 @@ class TokitoAutofillService : AutofillService() {
             return
         }
 
+        // Which app is asking, so the unlock prompt can show who would receive an ID number.
+        val source = structure.activityComponent?.packageName.orEmpty()
         scope.launch {
             val response = try {
-                buildResponse(fields)
+                buildResponse(fields, source)
             } catch (e: Exception) {
                 null
             }
@@ -110,7 +112,7 @@ class TokitoAutofillService : AutofillService() {
         }
     }
 
-    private suspend fun buildResponse(fields: Map<AutofillId, String>): FillResponse? {
+    private suspend fun buildResponse(fields: Map<AutofillId, String>, source: String): FillResponse? {
         val needsUnlock = fields.values.any { it in AutofillFields.SENSITIVE }
         val profile = AppDatabase.getDatabase(applicationContext).userProfileDao().getUserProfileSync()
 
@@ -121,6 +123,7 @@ class TokitoAutofillService : AutofillService() {
             val intent = Intent(this, AutofillUnlockActivity::class.java)
                 .putParcelableArrayListExtra(AutofillUnlockActivity.EXTRA_IDS, ArrayList(fields.keys))
                 .putStringArrayListExtra(AutofillUnlockActivity.EXTRA_KEYS, ArrayList(fields.values))
+                .putExtra(AutofillUnlockActivity.EXTRA_SOURCE, source)
             val sender = PendingIntent.getActivity(
                 this, fields.hashCode(), intent,
                 PendingIntent.FLAG_CANCEL_CURRENT or PendingIntent.FLAG_IMMUTABLE

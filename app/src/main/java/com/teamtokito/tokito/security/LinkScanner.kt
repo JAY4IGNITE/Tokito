@@ -71,6 +71,12 @@ object LinkScanner {
         "jio", "uidai", "aadhaar", "incometax"
     )
 
+    /** Brands where a sign-in or payment is likely, so an unencrypted link to the real domain is a warning. */
+    private val moneyBrands = setOf(
+        "sbi", "onlinesbi", "hdfc", "hdfcbank", "icici", "icicibank", "axisbank", "kotak",
+        "paytm", "phonepe", "gpay", "irctc", "uidai", "incometax", "npci"
+    )
+
     private val shortenerDomains = setOf(
         "bit.ly", "tinyurl.com", "t.co", "goo.gl", "cutt.ly", "is.gd", "rb.gy",
         "tiny.cc", "rebrand.ly", "shorturl.at", "lnkd.in", "s.id", "surl.li", "clck.ru"
@@ -170,7 +176,9 @@ object LinkScanner {
 
         // Trusted fast path — only if no hard red flag fired.
         val userContent = host in userContentHosts
-        if (score == 0 && !userContent && (registrable in trustedDomains || host in trustedDomains)) {
+        // A bank, payment or government site over plain http is never normal, so it is not waved through.
+        val plainHttpMoneySite = scheme == "http" && registrable.substringBefore('.') in moneyBrands
+        if (score == 0 && !userContent && !plainHttpMoneySite && (registrable in trustedDomains || host in trustedDomains)) {
             return LinkVerdict(trimmed, host, 0, RiskLevel.SAFE, listOf("Well-known verified domain"))
         }
 
@@ -204,7 +212,8 @@ object LinkScanner {
             }
             // Subdomain abuse: paytm.secure-verify.xyz — brand name buried under a stranger's domain.
             if (coreLabel != brand && subLabels.any { it == brand } && registrable !in trustedDomains) {
-                score += 40
+                // Shared platforms (github.io, netlify.app) let anyone pick a subdomain, so that stays a caution.
+                score += if (registrable in freeHostingDomains) 40 else 60
                 reasons += "'$brand' appears in the address, but the site actually belongs to '$registrable'"
                 break
             }
@@ -247,6 +256,10 @@ object LinkScanner {
         if (scheme == "http") {
             score += 15
             reasons += "Connection is not encrypted (http, not https)"
+            if (plainHttpMoneySite) {
+                score += 15
+                reasons += "The real '$coreLabel' site always uses https"
+            }
         }
 
         if (registrable in shortenerDomains) {

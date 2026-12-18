@@ -186,6 +186,15 @@ class AssistantIntentDispatcher(
             )
         }
 
+        // "Do you know who X is?" — contacts + mail + memory + messages, merged.
+        PersonLookup.parseName(cleaned)?.let { who ->
+            PersonLookup.lookup(context, who)?.let { resp ->
+                actionExecutor?.recordExternal(ActionId.QUERY_MEMORY, mapOf("person" to who), true, "Person lookup across local sources")
+                if (shouldSpeak) ttsEngine.speak(resp.spokenText)
+                return@withContext resp
+            }
+        }
+
         // Local Hermes-style Email Agent (Gmail & Outlook via on-device API tokens — zero cloud AI).
         com.teamtokito.tokito.email.EmailAgentController.handleQuery(context, cleaned, actionExecutor)?.let { emailResp ->
             if (shouldSpeak) ttsEngine.speak(emailResp.spokenText)
@@ -267,6 +276,14 @@ class AssistantIntentDispatcher(
                 label = "Calculator",
                 modelBadge = "Instant · Math"
             )
+        }
+
+        // Model-picked tools for phrasings the regex routes missed ("is there anything from John?").
+        if (engine != null && hasInstalledLlm) {
+            ToolRouter.route(context, engine, cleaned, actionExecutor)?.let { toolResp ->
+                if (shouldSpeak) ttsEngine.speak(toolResp.spokenText)
+                return@withContext toolResp
+            }
         }
 
         // Grounded multi-turn streaming LLM path when an on-device LLM is available (or LAYA active)

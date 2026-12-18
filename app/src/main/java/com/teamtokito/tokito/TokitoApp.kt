@@ -84,6 +84,13 @@ class TokitoApp : Application() {
         super.onCreate()
         com.teamtokito.tokito.account.SessionManager.initialize(this)
         appScope.launch { com.teamtokito.tokito.security.ThreatHostList.ensureLoaded(this@TokitoApp) }
+        // A killed backup or restore can leave decrypted copies behind; remove them on every start.
+        // Done before any worker can start, so it can never delete a live backup's files.
+        listOf("backup", "restore", "backup-plain.db").forEach { java.io.File(cacheDir, it).deleteRecursively() }
+        appScope.launch {
+            // Raw notification text (bank messages, OTPs) is kept 30 days, not forever.
+            runCatching { database.notificationDao().deleteOlderThan(System.currentTimeMillis() - 30L * 24 * 3_600_000) }
+        }
         // Resumes (or stops) the background mail check after every process start.
         appScope.launch { runCatching { com.teamtokito.tokito.email.EmailSyncWorker.refresh(this@TokitoApp) } }
         // Warm DB, model catalog cache, embedders, and active inference engine off the UI thread

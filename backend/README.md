@@ -54,7 +54,7 @@ Only after a successful upload is the user's backup pointer swapped (one atomic 
 previous file is deleted.
 
 **Limits**: 100 requests per 15 minutes per user on `/v1` (plus a looser per-IP limit before auth), and
-10 uploads per hour per user. JSON bodies are limited to 10 kB.
+10 uploads per hour and 3 per day per user. An hourly sweep deletes backup files no account points to. JSON bodies are limited to 10 kB.
 
 ## Security model
 

@@ -25,6 +25,14 @@ class EmailAgentTest {
     }
 
     @Test
+    fun readPhrasingsReadAndComposePhrasingsDoNot() {
+        listOf("check my mails and tell me the summary", "any new mail", "summarize my inbox", "what's the latest in my inbox")
+            .forEach { assertTrue(it, EmailAgentController.parseCommand(it) is EmailAgentCommand.ReadInbox) }
+        listOf("write a new email to my boss", "send a new email to bob", "show me how to write an email")
+            .forEach { assertEquals(it, null, EmailAgentController.parseCommand(it)) }
+    }
+
+    @Test
     fun parsesDraftAndSendAndDeleteCommandsWithSafetySeparation() {
         val draft = EmailAgentController.parseCommand("draft an email to alice@example.com about Standup saying I will be 5m late")
         assertTrue(draft is EmailAgentCommand.DraftEmail)

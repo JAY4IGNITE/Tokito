@@ -6,6 +6,8 @@ import { MongoClient } from 'mongodb';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import { pino } from 'pino';
 import { createApp } from '../src/app.js';
+import { sweepOrphanBackups } from '../src/backup.js';
+import { GridFSBucket } from 'mongodb';
 
 // Fake Firebase: token string -> decoded token. Anything else (e.g. "revoked") is rejected.
 const TOKENS = {
@@ -28,7 +30,7 @@ beforeAll(async () => {
   mongod = await MongoMemoryServer.create();
   client = await MongoClient.connect(mongod.getUri());
   db = client.db('tokito-test');
-  app = createApp({ db, verifyToken, logger: silent, maxBackupBytes: MAX, limits: { uploadsPerHour: 1000, requestsPer15Min: 1000 } });
+  app = createApp({ db, verifyToken, logger: silent, maxBackupBytes: MAX, limits: { uploadsPerHour: 1000, uploadsPerDay: 1000, requestsPer15Min: 1000 } });
 });
 
 afterAll(async () => {
@@ -338,7 +340,7 @@ describe('/v1/backup', () => {
   });
 
   it('rate-limits uploads per user', async () => {
-    const limited = createApp({ db, verifyToken, logger: silent, maxBackupBytes: MAX, limits: { uploadsPerHour: 2 } });
+    const limited = createApp({ db, verifyToken, logger: silent, maxBackupBytes: MAX, limits: { uploadsPerHour: 2, uploadsPerDay: 1000 } });
     const body = randomBytes(10);
     await upload(ALICE, body, {}, limited).expect(201);
     await upload(ALICE, body, {}, limited).expect(201);
@@ -347,6 +349,21 @@ describe('/v1/backup', () => {
     expect(res.body.error).toBe('rate_limited');
     await upload(BOB, body, {}, limited).expect(201); // other users are unaffected
   });
+});
+
+it('caps uploads per day per user', async () => {
+  const limited = createApp({ db, verifyToken, logger: silent, maxBackupBytes: MAX, limits: { uploadsPerHour: 1000, uploadsPerDay: 1 } });
+  await upload(ALICE, randomBytes(10), {}, limited).expect(201);
+  expect((await upload(ALICE, randomBytes(10), {}, limited)).status).toBe(429);
+});
+
+it('sweeps backup files nobody points to and keeps live ones', async () => {
+  const live = randomBytes(20);
+  await upload(ALICE, live).expect(201);
+  const orphan = new GridFSBucket(db, { bucketName: 'backups' }).openUploadStream('orphan');
+  await new Promise((resolve) => orphan.end(randomBytes(20), resolve));
+  expect(await sweepOrphanBackups(db, -1000)).toBe(1);
+  expect(Buffer.compare((await download(ALICE)).body, live)).toBe(0);
 });
 
 it('requires a verified email for every cloud backup operation', async () => {

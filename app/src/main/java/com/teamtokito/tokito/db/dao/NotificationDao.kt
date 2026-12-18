@@ -27,6 +27,9 @@ interface NotificationDao {
     @Delete
     suspend fun deleteNotification(notification: NotificationEntity)
 
+    @Query("DELETE FROM notifications WHERE postTime < :cutoff")
+    suspend fun deleteOlderThan(cutoff: Long): Int
+
     @Query("DELETE FROM notifications")
     suspend fun deleteAllNotifications()
 }

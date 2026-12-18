@@ -197,4 +197,17 @@ class LinkScannerHardeningTest {
         assertTrue(com.teamtokito.tokito.security.UpiQrParser.parse(uri) is com.teamtokito.tokito.security.UpiParseResult.Invalid)
         assertTrue(LinkScanner.scan(uri).score >= 70)
     }
+
+    @Test
+    fun brandUnderStrangersDomainIsDangerButSharedHostingStaysCaution() {
+        assertEquals(RiskLevel.DANGER, LinkScanner.scan("https://amazon.in.evil.com/").level)
+        assertEquals(RiskLevel.DANGER, LinkScanner.scan("https://uidai.gov.in.fake.in/").level)
+        assertEquals(RiskLevel.SAFE, LinkScanner.scan("https://github.io/").level)
+    }
+
+    @Test
+    fun plainHttpToABankIsACautionButHttpsIsSafe() {
+        assertEquals(RiskLevel.CAUTION, LinkScanner.scan("http://hdfcbank.com/").level)
+        assertEquals(RiskLevel.SAFE, LinkScanner.scan("https://hdfcbank.com/").level)
+    }
 }

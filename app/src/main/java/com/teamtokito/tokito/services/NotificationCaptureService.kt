@@ -149,6 +149,9 @@ class NotificationCaptureService : NotificationListenerService() {
                 ThreatVectorClassifier.CATEGORY_ELECTRICITY_DISCONNECTION -> "Electricity Disconnection Fraud"
                 ThreatVectorClassifier.CATEGORY_PART_TIME_JOB_FRAUD -> "Part-Time Job Scam"
                 ThreatVectorClassifier.CATEGORY_MALICIOUS_APK_UPDATE -> "Malicious APK/Banking Update"
+                ThreatVectorClassifier.CATEGORY_PARCEL_FINE -> "Fake Parcel / Police Fine Scam"
+                ThreatVectorClassifier.CATEGORY_LOTTERY_PRIZE -> "Lottery / Prize Scam"
+                ThreatVectorClassifier.CATEGORY_UPI_REFUND -> "UPI Refund / Collect-Request Scam"
                 else -> "Cyber Coercion Threat"
             }
             app.database.taskDao().insertTask(

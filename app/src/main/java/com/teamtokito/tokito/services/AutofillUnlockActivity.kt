@@ -27,6 +27,7 @@ class AutofillUnlockActivity : FragmentActivity() {
     companion object {
         const val EXTRA_IDS = "com.teamtokito.tokito.autofill.IDS"
         const val EXTRA_KEYS = "com.teamtokito.tokito.autofill.KEYS"
+        const val EXTRA_SOURCE = "com.teamtokito.tokito.autofill.SOURCE"
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -44,7 +45,7 @@ class AutofillUnlockActivity : FragmentActivity() {
         }
 
         lifecycleScope.launch {
-            val outcome = AppLock.authenticate(this@AutofillUnlockActivity, "Fill your ID details", "Tokito will fill Aadhaar, PAN or ration card numbers")
+            val outcome = AppLock.authenticate(this@AutofillUnlockActivity, "Fill your ID details", "Fill Aadhaar, PAN or ration card numbers into ${intent.getStringExtra(EXTRA_SOURCE).orEmpty().ifBlank { "this app" }}?")
             if (outcome != AppLock.Outcome.Unlocked) {
                 finishWith(null)
                 return@launch

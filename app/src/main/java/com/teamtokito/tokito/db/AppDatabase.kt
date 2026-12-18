@@ -168,12 +168,22 @@ abstract class AppDatabase : RoomDatabase() {
             return context.getDatabasePath(NAME)
         }
 
-        fun replaceDatabaseFiles(context: Context, dbBytes: ByteArray) {
+        /**
+         * Swaps in the restored database in one rename, under the same lock as [getDatabase] so no
+         * other thread can reopen the old file halfway. A failure leaves the old database in place.
+         */
+        fun replaceDatabaseFiles(context: Context, restored: java.io.File) = synchronized(this) {
             closeForRestore()
             val dbFile = context.getDatabasePath(NAME)
-            java.io.File(dbFile.path + "-wal").delete()
-            java.io.File(dbFile.path + "-shm").delete()
-            dbFile.writeBytes(dbBytes)
+            val tmp = java.io.File(dbFile.path + ".restore.tmp") // same folder, so the rename is atomic
+            try {
+                restored.copyTo(tmp, overwrite = true)
+                java.io.File(dbFile.path + "-wal").delete()
+                java.io.File(dbFile.path + "-shm").delete()
+                check(tmp.renameTo(dbFile)) { "Could not move the restored database into place" }
+            } finally {
+                tmp.delete()
+            }
         }
 
         fun getDatabase(context: Context): AppDatabase {

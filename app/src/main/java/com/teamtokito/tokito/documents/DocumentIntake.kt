@@ -79,11 +79,8 @@ object DocumentIntake {
     }
 
     suspend fun fromPdf(context: Context, uri: Uri, password: String? = null): IntakeResult = withContext(Dispatchers.IO) {
-        val bytes = try {
-            context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-        } catch (e: Exception) {
-            null
-        } ?: return@withContext IntakeResult.Failed("Couldn't open that PDF.")
+        val bytes = readUriCapped(context, uri)
+            ?: return@withContext IntakeResult.Failed("Couldn't open that PDF. It may be unreadable or larger than 25 MB.")
 
         // PdfRenderer needs a seekable file; use a private temp copy and delete it straight after.
         val tmp = File.createTempFile("intake", ".pdf", context.cacheDir)
@@ -109,8 +106,8 @@ object DocumentIntake {
                 val text = StringBuilder()
                 for (i in 0 until ocrPages) {
                     r.openPage(i).use { page ->
-                        val scale = 2
-                        val bmp = Bitmap.createBitmap(page.width * scale, page.height * scale, Bitmap.Config.ARGB_8888)
+                        val scale = pdfRenderScale(page.width, page.height)
+                        val bmp = Bitmap.createBitmap((page.width * scale).toInt().coerceAtLeast(1), (page.height * scale).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
                         try {
                             bmp.eraseColor(Color.WHITE)
                             page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)

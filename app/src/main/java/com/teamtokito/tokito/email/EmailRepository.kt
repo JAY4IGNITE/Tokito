@@ -188,6 +188,9 @@ object EmailRepository {
         ThreatVectorClassifier.CATEGORY_ELECTRICITY_DISCONNECTION -> "an electricity-disconnection fraud"
         ThreatVectorClassifier.CATEGORY_PART_TIME_JOB_FRAUD -> "a part-time job scam"
         ThreatVectorClassifier.CATEGORY_MALICIOUS_APK_UPDATE -> "a fake banking-app update"
+        ThreatVectorClassifier.CATEGORY_PARCEL_FINE -> "a fake parcel or police-fine scam"
+        ThreatVectorClassifier.CATEGORY_LOTTERY_PRIZE -> "a lottery or prize scam"
+        ThreatVectorClassifier.CATEGORY_UPI_REFUND -> "a fake UPI refund scam"
         else -> "a pressure or threat scam"
     }
 

@@ -172,6 +172,13 @@ class MainActivity : FragmentActivity() {
         widgetActionState = intent?.getStringExtra(TokitoWidgetProvider.EXTRA_WIDGET_ACTION)
 
 
+        // A lost Keystore key makes the vault, and so the database passphrase, unreadable. Offer a
+        // clean start instead of crashing on every launch.
+        if (runCatching { (application as TokitoApp).database }.isFailure) {
+            setContent { com.teamtokito.tokito.ui.screens.VaultRecoveryScreen(this) }
+            return
+        }
+
         val tts = TtsEngine(this)
         ttsEngine = tts
 

@@ -84,7 +84,7 @@ class AppDatabaseRestoreTest {
 
         val plainCopy = DbEncryption.exportPlainCopy(context)
         assertTrue(DbEncryption.isPlain(plainCopy))
-        com.teamtokito.tokito.db.AppDatabase.replaceDatabaseFiles(context, plainCopy.readBytes())
+        com.teamtokito.tokito.db.AppDatabase.replaceDatabaseFiles(context, plainCopy)
         plainCopy.delete()
         assertTrue(DbEncryption.isPlain(context.getDatabasePath(com.teamtokito.tokito.db.AppDatabase.NAME)))
 

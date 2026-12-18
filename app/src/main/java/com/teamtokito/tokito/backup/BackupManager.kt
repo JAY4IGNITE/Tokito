@@ -197,7 +197,7 @@ object BackupManager {
             // carries the plaintext, protected by the backup password instead. The backup key
             // itself is never included.
             for (name in Vault.list(context)) {
-                if (name == KEY_FILE || name == com.teamtokito.tokito.db.DbEncryption.KEY_FILE) continue
+                if (isLocalOnly(name)) continue // keys and mail sign-in tokens stay on this phone
                 val bytes = Vault.read(context, name) ?: continue
                 zip.putNextEntry(ZipEntry("vault/$name"))
                 zip.write(bytes)
@@ -232,30 +232,37 @@ object BackupManager {
                 }
 
                 onProgress(Stage.Restoring, 0f)
-                val entries = readZip(plain)
-                val dbBytes = entries[DB_ENTRY] ?: throw BackupCrypto.CorruptBackupException("Backup has no database")
+                // Entries are streamed to files, so a big backup never sits in memory.
+                val entries = readZip(plain, File(cache, "entries").apply { mkdirs() })
+                val dbFile = entries[DB_ENTRY] ?: throw BackupCrypto.CorruptBackupException("Backup has no database")
                 if (owner() != activeOwner) throw BackendException("Account changed. Restore cancelled.", 401)
 
-                AppDatabase.replaceDatabaseFiles(context, dbBytes)
-
-                for (name in Vault.list(context)) if (name != KEY_FILE && name != com.teamtokito.tokito.db.DbEncryption.KEY_FILE) Vault.delete(context, name)
-                entries.filterKeys { it.startsWith("vault/") }.forEach { (path, bytes) ->
-                    Vault.write(context, path.removePrefix("vault/"), bytes)
-                }
+                // Order matters: new vault files first (a failure here leaves the database untouched),
+                // then the database in one atomic rename, and only then the stale vault files.
+                val restored = entries.filterKeys { it.startsWith("vault/") }
+                    .mapKeys { it.key.removePrefix("vault/") }
+                    .filterKeys { !isLocalOnly(it) }
+                restored.forEach { (name, file) -> Vault.write(context, name, file.readBytes()) }
+                AppDatabase.replaceDatabaseFiles(context, dbFile)
+                for (name in Vault.list(context)) if (!isLocalOnly(name) && name !in restored) Vault.delete(context, name)
                 // Keep the key so this phone can keep backing up without asking for the password.
                 storeKey(context, activeOwner, key.first, key.second, key.third)
                 IdentityStore.invalidate()
             } finally {
-                sealed.delete()
-                plain.delete()
+                cache.deleteRecursively()
             }
         }
     }
 
     private const val MAX_RESTORE_BYTES = 128L * 1024L * 1024L
 
-    private fun readZip(file: File): Map<String, ByteArray> {
-        val out = mutableMapOf<String, ByteArray>()
+    /** Files that belong to this phone only and must never be backed up or overwritten by a restore. */
+    private fun isLocalOnly(name: String) =
+        name == KEY_FILE || name == com.teamtokito.tokito.db.DbEncryption.KEY_FILE || name.startsWith("email_tok_")
+
+    /** Streams the allowed zip entries into [dir], one file each, and returns entry name -> file. */
+    private fun readZip(file: File, dir: File): Map<String, File> {
+        val out = mutableMapOf<String, File>()
         var totalBytes = 0L
         val buf = ByteArray(16 * 1024)
         ZipInputStream(file.inputStream().buffered()).use { zip ->
@@ -266,17 +273,19 @@ object BackupManager {
                 val allowed = name == "manifest.json" || name == DB_ENTRY ||
                     (name.startsWith("vault/") && name.removePrefix("vault/").matches(Regex("[A-Za-z0-9._-]+")))
                 if (allowed && !entry.isDirectory) {
-                    val baos = java.io.ByteArrayOutputStream()
-                    while (true) {
-                        val n = zip.read(buf)
-                        if (n <= 0) break
-                        totalBytes += n
-                        if (totalBytes > MAX_RESTORE_BYTES) {
-                            throw BackupCrypto.CorruptBackupException("Backup exceeds maximum allowed restore size.")
+                    val target = File(dir, "e${out.size}")
+                    target.outputStream().use { sink ->
+                        while (true) {
+                            val n = zip.read(buf)
+                            if (n <= 0) break
+                            totalBytes += n
+                            if (totalBytes > MAX_RESTORE_BYTES) {
+                                throw BackupCrypto.CorruptBackupException("Backup exceeds maximum allowed restore size.")
+                            }
+                            sink.write(buf, 0, n)
                         }
-                        baos.write(buf, 0, n)
                     }
-                    out[name] = baos.toByteArray()
+                    out[name] = target
                 }
             }
         }

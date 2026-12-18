@@ -252,6 +252,8 @@ export default function TokitoLanding() {
   const [inspected, setInspected] = React.useState<number[]>([])
   const [waitlistEmail, setWaitlistEmail] = React.useState("")
   const [waitlistDevice, setWaitlistDevice] = React.useState("")
+  // Honeypot: real visitors never see or fill this; simple bots fill every field.
+  const [waitlistTrap, setWaitlistTrap] = React.useState("")
   const [waitlistStatus, setWaitlistStatus] = React.useState<"idle" | "submitting" | "success" | "duplicate" | "error">("idle")
   const [waitlistMessage, setWaitlistMessage] = React.useState("")
 
@@ -317,6 +319,12 @@ export default function TokitoLanding() {
     const email = waitlistEmail.trim().toLowerCase()
     const deviceNote = waitlistDevice.trim()
 
+    if (waitlistTrap) {
+      // A bot filled the hidden field: pretend it worked so it learns nothing.
+      setWaitlistStatus("success")
+      setWaitlistMessage("You are on the list. We will notify you when the next APK build drops.")
+      return
+    }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       setWaitlistStatus("error")
       setWaitlistMessage("Enter a valid email address.")
@@ -344,7 +352,7 @@ export default function TokitoLanding() {
         return
       }
       setWaitlistStatus("error")
-      setWaitlistMessage(error.message || "Could not save your signup. Please try again.")
+      setWaitlistMessage(error.code === "P0001" ? "We are getting a lot of signups right now. Please try again in a minute." : "Could not save your signup. Please try again.")
       return
     }
 
@@ -1222,6 +1230,16 @@ export default function TokitoLanding() {
             </p>
           </div>
           <form className="tkp-waitlist-form" onSubmit={handleWaitlistSubmit} noValidate>
+            <input
+              type="text"
+              name="website"
+              tabIndex={-1}
+              autoComplete="off"
+              aria-hidden="true"
+              value={waitlistTrap}
+              onChange={(e) => setWaitlistTrap(e.target.value)}
+              style={{ position: "absolute", left: "-9999px", width: 1, height: 1, opacity: 0 }}
+            />
             <div className="tkp-waitlist-fields">
               <label className="tkp-field">
                 <span className="tkp-field-lbl">Email</span>

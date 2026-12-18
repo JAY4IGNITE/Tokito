@@ -29,6 +29,36 @@ async function deleteFile(db, fileId) {
   await bucket(db).delete(fileId).catch(() => {});
 }
 
+/**
+ * Deletes GridFS files (and chunk-only leftovers from a crashed upload) that no user's backup points
+ * to and that are older than [minAgeMs]. Returns how many were removed.
+ */
+export async function sweepOrphanBackups(db, minAgeMs = 60 * 60_000) {
+  const live = new Set((await db.collection(META).find({}, { projection: { fileId: 1 } }).toArray()).map((d) => String(d.fileId)));
+  const cutoff = new Date(Date.now() - minAgeMs);
+  let removed = 0;
+  const known = new Set();
+  for await (const f of db.collection(`${BUCKET}.files`).find({}, { projection: { _id: 1, uploadDate: 1 } })) {
+    known.add(String(f._id));
+    if (f.uploadDate < cutoff && !live.has(String(f._id))) {
+      await deleteFile(db, f._id);
+      removed++;
+    }
+  }
+  // Chunks whose file record never got written (process died mid-upload). The newest chunk's
+  // ObjectId carries its creation time, so a still-running upload is left alone.
+  const chunks = db.collection(`${BUCKET}.chunks`);
+  for (const id of await chunks.distinct('files_id')) {
+    if (known.has(String(id))) continue;
+    const newest = await chunks.find({ files_id: id }, { projection: { _id: 1 } }).sort({ _id: -1 }).limit(1).next();
+    if (newest && newest._id.getTimestamp() < cutoff) {
+      await chunks.deleteMany({ files_id: id });
+      removed++;
+    }
+  }
+  return removed;
+}
+
 export function backupRouter({ db, maxBackupBytes }) {
   const router = express.Router();
 

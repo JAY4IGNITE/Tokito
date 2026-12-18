@@ -671,6 +671,24 @@ class ExtractionEngine(
      * prompt injection, prepending a warning count if any were flagged.
      * Returns null when no on-device model is loaded.
      */
+    /** Asks the model which tool (if any) a request needs; returns its raw JSON-ish reply, or null. */
+    suspend fun pickTool(query: String): String? {
+        val llm = getOrLoadLlm() ?: return null
+        try {
+            val prompt = "Pick a tool for the request. Reply with one line of JSON only.\n" +
+                "Tools: person_lookup {\"name\"}, read_mail {\"filter\",\"unread\"}, calendar, reminders, none.\n" +
+                "Request: what's on my calendar this week\n{\"tool\":\"calendar\"}\n" +
+                "Request: what reminders do I have\n{\"tool\":\"reminders\"}\n" +
+                "Request: who is Ravi Kumar\n{\"tool\":\"person_lookup\",\"name\":\"Ravi Kumar\"}\n" +
+                "Request: any new mail from Amazon\n{\"tool\":\"read_mail\",\"filter\":\"Amazon\",\"unread\":true}\n" +
+                "Request: tell me a joke\n{\"tool\":\"none\"}\n" +
+                "Request: ${clamp(query, 200)}\n"
+            return runLlm(llm, prompt, temperature = 0.05f)?.substringBefore("<end_of_turn>")?.trim()
+        } finally {
+            scheduleAutoUnload()
+        }
+    }
+
     suspend fun summarizeEmails(emails: List<CachedEmailEntity>): String? {
         if (emails.isEmpty()) return null
         val flaggedCount = emails.count { it.threatLevel == EmailThreatScanner.DANGER }

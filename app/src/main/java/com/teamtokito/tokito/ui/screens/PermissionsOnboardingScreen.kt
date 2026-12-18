@@ -68,13 +68,19 @@ fun PermissionsOnboardingScreen(
     // Optional here, but required on Android 13+ for reminders and LinkGuard alerts.
     var hasPostNotifications by remember { mutableStateOf(PermissionChecker.hasPostNotificationsPermission(context)) }
     var checksLinks by remember { mutableStateOf(BrowserRouter.isLinkOpener(context)) }
+    var hasContacts by remember { mutableStateOf(PermissionChecker.isGranted(context, Manifest.permission.READ_CONTACTS)) }
+    var hasCalendar by remember { mutableStateOf(PermissionChecker.isGranted(context, Manifest.permission.READ_CALENDAR)) }
 
     fun refresh() {
         hasNotification = PermissionChecker.hasNotificationListenerPermission(context)
         hasPostNotifications = PermissionChecker.hasPostNotificationsPermission(context)
         checksLinks = BrowserRouter.isLinkOpener(context)
+        hasContacts = PermissionChecker.isGranted(context, Manifest.permission.READ_CONTACTS)
+        hasCalendar = PermissionChecker.isGranted(context, Manifest.permission.READ_CALENDAR)
     }
 
+    val calendarLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { hasCalendar = it }
+    val contactsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { hasContacts = it }
     val postLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { hasPostNotifications = it }
     val roleLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { refresh() }
 
@@ -150,6 +156,16 @@ fun PermissionsOnboardingScreen(
                     GrantRow("Show notifications", null, AppleSymbols.Bell, hasPostNotifications) {
                         postLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                     }
+                }
+            }
+            row("contacts", Inset.iconInset) {
+                GrantRow("Contacts", "So it can tell you who someone is", AppleSymbols.Person, hasContacts) {
+                    contactsLauncher.launch(Manifest.permission.READ_CONTACTS)
+                }
+            }
+            row("calendar", Inset.iconInset) {
+                GrantRow("Calendar", "So it can tell you what's coming up", AppleSymbols.Bell, hasCalendar) {
+                    calendarLauncher.launch(Manifest.permission.READ_CALENDAR)
                 }
             }
             row("links", Inset.iconInset) {

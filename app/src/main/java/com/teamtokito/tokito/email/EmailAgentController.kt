@@ -127,7 +127,15 @@ object EmailAgentController {
         }
 
         // Read / check / summarize / search inbox
-        if (Regex("\\b(check|read|show|list|summarize|recap|sync|unread|any new|search|find)\\b", RegexOption.IGNORE_CASE).containsMatchIn(lower)) {
+        // Needs a read-intent phrase aimed at the user's own mail, so "show me how to write an
+        // email" or "write a new email to my boss" never trigger a network sync.
+        val readIntent = Regex(
+            "\\b(check|read|summar\\w*|recap|sync|list|show|search|find|what'?s in|any new|latest)\\b.*\\b(my|the|our)\\b.*\\b(e?-?mails?|inbox|gmail|outlook)\\b" +
+                "|\\b(check|read|summar\\w*|recap|sync)\\b\\s+(?:my\\s+)?(?:unread\\s+)?(?:gmail\\s+|outlook\\s+)?(?:e?-?mails?|inbox)\\b" +
+                "|\\bunread\\b|\\bany new\\b|\\b(?:e?-?mails?|inbox)\\s+(?:from|about)\\b",
+            RegexOption.IGNORE_CASE
+        )
+        if (!lower.contains("how to") && readIntent.containsMatchIn(lower)) {
             val unreadOnly = lower.contains("unread") || lower.contains("new ")
             val fromMatch = Regex("(?i)\\b(?:from|about|matching)\\s+(.+)$").find(text)
             val filter = fromMatch?.groupValues?.get(1)?.trim()?.takeIf { it.isNotBlank() }

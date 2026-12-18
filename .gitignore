@@ -83,6 +83,11 @@ skills-lock.json
 node_modules/
 package.json
 package-lock.json
+# The website and backend are built from their own package files, so these must be committed.
+!website/package.json
+!website/package-lock.json
+!backend/package.json
+!backend/package-lock.json
 
 # MCP files
 .mcp.json

@@ -81,6 +81,14 @@ object Vault {
         file(context, name).delete()
     }
 
+    /** Wipes every vault file and the keys that sealed them. Only for an unrecoverable vault. */
+    fun reset(context: Context) = synchronized(this) {
+        aead = null
+        runCatching { java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry("tokito_vault_master_key") }
+        File(context.filesDir, DIR).deleteRecursively()
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().commit()
+    }
+
     fun list(context: Context): List<String> =
         dir(context).listFiles()?.filter { it.isFile && !it.name.endsWith(".tmp") }?.map { it.name }.orEmpty()
 }

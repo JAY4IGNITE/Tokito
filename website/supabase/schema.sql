@@ -29,3 +29,24 @@ create policy "Allow public waitlist insert"
   for insert
   to anon, authenticated
   with check (true);
+
+-- Keep junk out: bound the free-text columns that anyone with the public key can write.
+alter table public.waitlist_signups drop constraint if exists waitlist_source_len;
+alter table public.waitlist_signups add constraint waitlist_source_len check (char_length(source) <= 50);
+alter table public.waitlist_signups drop constraint if exists waitlist_email_len;
+alter table public.waitlist_signups add constraint waitlist_email_len check (char_length(email) <= 254);
+
+-- Signup flood guard. The public key can insert, so cap the whole table at 20 new rows a minute.
+-- This is a global cap (the database cannot see the visitor's IP); it stops a bot from filling the table.
+create or replace function public.waitlist_throttle() returns trigger
+language plpgsql as $$
+begin
+  if (select count(*) from public.waitlist_signups where created_at > now() - interval '1 minute') >= 20 then
+    raise exception 'waitlist busy' using errcode = 'P0001';
+  end if;
+  return new;
+end $$;
+
+drop trigger if exists waitlist_throttle on public.waitlist_signups;
+create trigger waitlist_throttle before insert on public.waitlist_signups
+  for each row execute function public.waitlist_throttle();

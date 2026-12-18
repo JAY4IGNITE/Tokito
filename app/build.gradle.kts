@@ -133,7 +133,6 @@ dependencies {
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.ui:ui-text-google-fonts")
     implementation("androidx.compose.material3:material3")
-    implementation("androidx.compose.material:material-icons-extended")
 
     // Security: hardware-backed encryption (Tink + Android Keystore) and the biometric app lock
     implementation("com.google.crypto.tink:tink-android:1.23.0")
