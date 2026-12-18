@@ -11,18 +11,16 @@ import kotlinx.coroutines.sync.withLock
 import java.util.UUID
 
 /**
- * Coordinates direct-from-device multi-account Gmail & Outlook sync, read, draft, send, and delete,
+ * Coordinates direct-from-device multi-account Gmail sync, read, draft, send, and delete,
  * backed by Room cache and Tink [EmailTokenStore]. Zero mail data touches any cloud AI.
  */
 object EmailRepository {
 
     private val syncMutex = Mutex()
     private val gmailClient = GmailRestClient()
-    private val outlookClient = OutlookGraphClient()
 
     fun clientFor(provider: EmailProvider): EmailProviderClient = when (provider) {
         EmailProvider.GMAIL -> gmailClient
-        EmailProvider.OUTLOOK -> outlookClient
     }
 
     suspend fun completeAccountConnection(
@@ -125,8 +123,23 @@ object EmailRepository {
         }
     }
 
+    private fun isSupported(provider: String) = EmailProvider.entries.any { it.name == provider }
+
+    /**
+     * Removes accounts of a provider this build no longer supports (Outlook was dropped), with their
+     * tokens and cached mail, so nothing tries to sync them and the stored sign-in is not left behind.
+     */
+    suspend fun purgeUnsupportedAccounts(context: Context) {
+        val dao = AppDatabase.getDatabase(context).emailDao()
+        dao.getAccountsSync().filterNot { isSupported(it.provider) }.forEach { acc ->
+            EmailTokenStore.deleteTokens(context, acc.id)
+            dao.deleteAllEmailsForAccount(acc.id)
+            dao.deleteAccountById(acc.id)
+        }
+    }
+
     suspend fun syncAllAccounts(context: Context, folder: EmailFolder = EmailFolder.INBOX): Pair<Int, List<String>> {
-        val accounts = AppDatabase.getDatabase(context).emailDao().getAccountsSync()
+        val accounts = AppDatabase.getDatabase(context).emailDao().getAccountsSync().filter { isSupported(it.provider) }
         var total = 0
         val errors = mutableListOf<String>()
         for (acc in accounts) {

@@ -1,0 +1,169 @@
+name: Release APK
+
+# Builds the signed release APK.
+#  - Push a tag like v1.1.0 (it must match tokito.versionName in gradle.properties): builds, verifies
+#    the signature and publishes a GitHub Release with the APK and its SHA-256.
+#  - Run it by hand (Actions tab -> Release APK -> Run workflow): builds and keeps the APK as a
+#    downloadable artifact only, unless you tick "publish".
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Also publish a GitHub Release for the version in gradle.properties
+        type: boolean
+        default: false
+
+permissions:
+  contents: write # only to create the release
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build signed APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      MODEL_PATH: app/src/main/assets/models/qwen3.5-0.8b-mixed48.litertlm
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read version and check the tag matches it
+        id: version
+        run: |
+          VERSION=$(grep '^tokito.versionName=' gradle.properties | cut -d= -f2 | tr -d '\r ')
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          if [ "$GITHUB_REF_TYPE" = "tag" ] && [ "$GITHUB_REF_NAME" != "v$VERSION" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match tokito.versionName=$VERSION in gradle.properties"
+            exit 1
+          fi
+
+      - name: Check the signing secrets exist
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          missing=0
+          for name in RELEASE_KEYSTORE_BASE64 RELEASE_STORE_PASSWORD RELEASE_KEY_ALIAS RELEASE_KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then echo "::error::Missing GitHub secret $name"; missing=1; fi
+          done
+          exit $missing
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Decode the keystore and check it opens before the long build
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+        run: |
+          printf '%s' "$RELEASE_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          keytool -list -keystore "$RUNNER_TEMP/release.jks" -storepass:env RELEASE_STORE_PASSWORD \
+            -alias "$RELEASE_KEY_ALIAS" > /dev/null \
+            || { echo "::error::The keystore, its password or the key alias is wrong"; exit 1; }
+
+      - name: Write local.properties for the build
+        env:
+          BACKEND_URL: ${{ secrets.BACKEND_URL }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+          GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
+          GOOGLE_OAUTH_CLIENT_ID: ${{ secrets.GOOGLE_OAUTH_CLIENT_ID }}
+          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          # .properties files treat a backslash as an escape; a double quote would break BuildConfig.
+          esc() { printf '%s' "$1" | sed 's/\\/\\\\/g'; }
+          for name in BACKEND_URL SUPABASE_URL SUPABASE_PUBLISHABLE_KEY GOOGLE_WEB_CLIENT_ID GOOGLE_OAUTH_CLIENT_ID; do
+            case "${!name}" in *\"*) echo "::error::$name must not contain a double quote"; exit 1;; esac
+          done
+          {
+            echo "RELEASE_STORE_FILE=$(esc "$RUNNER_TEMP/release.jks")"
+            echo "RELEASE_STORE_PASSWORD=$(esc "$RELEASE_STORE_PASSWORD")"
+            echo "RELEASE_KEY_ALIAS=$(esc "$RELEASE_KEY_ALIAS")"
+            echo "RELEASE_KEY_PASSWORD=$(esc "$RELEASE_KEY_PASSWORD")"
+            echo "BACKEND_URL=$(esc "$BACKEND_URL")"
+            echo "SUPABASE_URL=$(esc "$SUPABASE_URL")"
+            echo "SUPABASE_PUBLISHABLE_KEY=$(esc "$SUPABASE_PUBLISHABLE_KEY")"
+            echo "GOOGLE_WEB_CLIENT_ID=$(esc "$GOOGLE_WEB_CLIENT_ID")"
+            echo "GOOGLE_OAUTH_CLIENT_ID=$(esc "$GOOGLE_OAUTH_CLIENT_ID")"
+          } > local.properties
+          # A blank sign-in or backend value builds fine but ships a feature that cannot work.
+          for name in BACKEND_URL SUPABASE_URL SUPABASE_PUBLISHABLE_KEY; do
+            [ -n "${!name}" ] || echo "::warning::$name is empty, so that feature is disabled in this APK"
+          done
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      # The 464 MB language model is downloaded by the build; caching it saves minutes on every run.
+      - name: Cache the language model
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.MODEL_PATH }}
+          key: qwen3.5-0.8b-mixed48-61c65dbcaa86
+
+      - name: Unit tests
+        run: ./gradlew :app:testDebugUnitTest -PskipModel --stacktrace
+
+      - name: Build the release APK
+        run: ./gradlew :app:assembleRelease -Dorg.gradle.jvmargs="-Xmx4g -Dfile.encoding=UTF-8" --stacktrace
+
+      - name: Verify the APK is signed with the release key
+        run: |
+          APK=app/build/outputs/apk/release/app-release.apk
+          test -f "$APK" || { echo "::error::No signed app-release.apk was produced (unsigned build?)"; ls app/build/outputs/apk/release; exit 1; }
+          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          "$APKSIGNER" verify --verbose --print-certs "$APK" | tee "$RUNNER_TEMP/signature.txt"
+          grep -q "Verified using v2 scheme.*true\|Verified using v3 scheme.*true" "$RUNNER_TEMP/signature.txt" \
+            || { echo "::error::APK signature did not verify"; exit 1; }
+          echo "Signing certificate:"; grep "certificate SHA-256" "$RUNNER_TEMP/signature.txt"
+
+      - name: Name the APK and write its checksum
+        id: package
+        run: |
+          mkdir dist
+          cp app/build/outputs/apk/release/app-release.apk "dist/tokito-v${{ steps.version.outputs.version }}.apk"
+          (cd dist && sha256sum "tokito-v${{ steps.version.outputs.version }}.apk" > "tokito-v${{ steps.version.outputs.version }}.apk.sha256")
+          cat dist/*.sha256
+          ls -lh dist
+
+      - name: Keep the APK as a build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: tokito-v${{ steps.version.outputs.version }}-apk
+          path: dist/
+          compression-level: 0 # an APK is already compressed
+          retention-days: 30
+
+      # The R8 mapping file turns an obfuscated crash trace back into readable code. Keep it
+      # private (not in the public release) for as long as that APK is in use.
+      - name: Keep the R8 mapping file
+        uses: actions/upload-artifact@v4
+        with:
+          name: tokito-v${{ steps.version.outputs.version }}-mapping
+          path: app/build/outputs/mapping/release/mapping.txt
+          retention-days: 90
+
+      - name: Publish the GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.publish
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.version.outputs.version }}
+          target_commitish: ${{ github.sha }}
+          name: Tokito ${{ steps.version.outputs.version }}
+          generate_release_notes: true
+          files: dist/*
+
+      - name: Remove the keystore and secrets from the runner
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.jks" local.properties

@@ -26,24 +26,19 @@ import java.security.SecureRandom
 import java.util.Base64
 
 /**
- * Direct-from-device OAuth2 Authorization Code + PKCE coordinator for Gmail and Microsoft Outlook.
+ * Direct-from-device OAuth2 Authorization Code + PKCE coordinator for Gmail.
  * Uses the system browser / Custom Tabs and stores tokens only in Tink AES-256-GCM [Vault].
  */
 object EmailOAuthManager {
 
-    const val REDIRECT_URI = "com.teamtokito.tokito://oauth2redirect"
     const val GMAIL_REDIRECT_URI = "com.teamtokito.tokito:/oauth2redirect"
 
-    fun redirectUriFor(provider: EmailProvider): String =
-        if (provider == EmailProvider.GMAIL) GMAIL_REDIRECT_URI else REDIRECT_URI
+    fun redirectUriFor(provider: EmailProvider): String = GMAIL_REDIRECT_URI
     private const val PREFS = "tokito_email_oauth_pending"
     private const val GMAIL_AUTH = "https://accounts.google.com/o/oauth2/v2/auth"
     private const val GMAIL_TOKEN = "https://oauth2.googleapis.com/token"
-    private const val OUTLOOK_AUTH = "https://login.microsoftonline.com/common/oauth2/v2.0/authorize"
-    private const val OUTLOOK_TOKEN = "https://login.microsoftonline.com/common/oauth2/v2.0/token"
 
     private const val GMAIL_SCOPE = "https://www.googleapis.com/auth/gmail.modify openid email profile"
-    private const val OUTLOOK_SCOPE = "offline_access User.Read Mail.ReadWrite Mail.Send"
 
     @Volatile
     private var pendingCallback: CompletableDeferred<Result<String>>? = null
@@ -67,9 +62,9 @@ object EmailOAuthManager {
         challenge: String
     ): String {
         val enc = { s: String -> URLEncoder.encode(s, "UTF-8") }
-        val base = if (provider == EmailProvider.GMAIL) GMAIL_AUTH else OUTLOOK_AUTH
-        val scope = if (provider == EmailProvider.GMAIL) GMAIL_SCOPE else OUTLOOK_SCOPE
-        val extra = if (provider == EmailProvider.GMAIL) "&access_type=offline&prompt=consent" else "&prompt=select_account"
+        val base = GMAIL_AUTH
+        val scope = GMAIL_SCOPE
+        val extra = "&access_type=offline&prompt=consent"
         val redirect = redirectUriFor(provider)
         return "$base?client_id=${enc(clientId)}" +
             "&response_type=code" +
@@ -199,9 +194,8 @@ object EmailOAuthManager {
         }
     }
 
-    /** Tells Google to drop this app's access. Best effort: Microsoft offers no revoke call for phone apps. */
+    /** Tells Google to drop this app's access. Best effort. */
     suspend fun revoke(context: Context, accountId: String, provider: EmailProvider) {
-        if (provider != EmailProvider.GMAIL) return
         val t = EmailTokenStore.loadTokens(context, accountId) ?: return
         val token = t.refreshToken ?: t.accessToken
         runCatching {
@@ -215,14 +209,13 @@ object EmailOAuthManager {
         verifier: String,
         code: String
     ): EmailTokens {
-        val tokenEndpoint = if (provider == EmailProvider.GMAIL) GMAIL_TOKEN else OUTLOOK_TOKEN
+        val tokenEndpoint = GMAIL_TOKEN
         val params = buildMap {
             put("client_id", clientId)
             put("grant_type", "authorization_code")
             put("code", code)
             put("redirect_uri", redirectUriFor(provider))
             put("code_verifier", verifier)
-            if (provider == EmailProvider.OUTLOOK) put("scope", OUTLOOK_SCOPE)
         }
         return postFormForTokens(tokenEndpoint, params, existingRefresh = null)
     }
@@ -232,12 +225,11 @@ object EmailOAuthManager {
         clientId: String,
         refreshToken: String
     ): EmailTokens {
-        val tokenEndpoint = if (provider == EmailProvider.GMAIL) GMAIL_TOKEN else OUTLOOK_TOKEN
+        val tokenEndpoint = GMAIL_TOKEN
         val params = buildMap {
             put("client_id", clientId)
             put("grant_type", "refresh_token")
             put("refresh_token", refreshToken)
-            if (provider == EmailProvider.OUTLOOK) put("scope", OUTLOOK_SCOPE)
         }
         return postFormForTokens(tokenEndpoint, params, existingRefresh = refreshToken)
     }

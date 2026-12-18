@@ -1,6 +1,6 @@
 # Security Model & Cryptography
 
-Tokito is designed around local-first processing: notifications, documents, and AI inference stay on the device. External network calls occur only for optional encrypted backups and for Gmail / Outlook when the user connects them. Links, QR codes, documents, chat and the AI model never use the network.
+Tokito is designed around local-first processing: notifications, documents, and AI inference stay on the device. External network calls occur only for optional encrypted backups and for Gmail when the user connects it. Links, QR codes, documents, chat and the AI model never use the network.
 
 ## On-Device Data Protection
 

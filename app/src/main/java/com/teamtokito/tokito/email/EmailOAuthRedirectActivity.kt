@@ -4,7 +4,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 
 /**
- * Receives `com.teamtokito.tokito:/oauth2redirect` from the browser after Google or Microsoft
+ * Receives `com.teamtokito.tokito:/oauth2redirect` from the browser after Google
  * sign-in and hands the code to [EmailOAuthManager], which finishes the exchange on its own
  * scope, so this screen can close at once.
  */

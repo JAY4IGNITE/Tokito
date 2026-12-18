@@ -41,10 +41,10 @@ class EmailAgentTest {
         assertEquals("Standup", d.subject)
         assertEquals("I will be 5m late", d.body)
 
-        val send = EmailAgentController.parseCommand("send outlook mail to bob@company.com about Report saying Attached the summary")
+        val send = EmailAgentController.parseCommand("send gmail mail to bob@company.com about Report saying Attached the summary")
         assertTrue(send is EmailAgentCommand.SendEmail)
         val s = send as EmailAgentCommand.SendEmail
-        assertEquals(EmailProvider.OUTLOOK, s.providerFilter)
+        assertEquals(EmailProvider.GMAIL, s.providerFilter)
         assertEquals("bob@company.com", s.to)
         assertEquals("Report", s.subject)
 
@@ -62,7 +62,7 @@ class EmailAgentTest {
                 snippet = "Please confirm by Friday", receivedAt = 1000L, isUnread = true
             ),
             CachedEmailEntity(
-                id = "b:2", accountId = "b", provider = "OUTLOOK", remoteId = "2",
+                id = "b:2", accountId = "b", provider = "GMAIL", remoteId = "2",
                 fromAddress = "HR <hr@company.com>", subject = "Holiday Calendar",
                 snippet = "Updated holidays", receivedAt = 900L, isUnread = false
             )

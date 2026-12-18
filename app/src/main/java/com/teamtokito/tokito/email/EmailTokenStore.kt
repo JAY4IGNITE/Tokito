@@ -9,7 +9,7 @@ import java.nio.charset.StandardCharsets
 /**
  * Hardware-backed encrypted persistence for per-account OAuth tokens (Tink AES-256-GCM [Vault]).
  * The OAuth client IDs are not secrets and are not asked of users: they are set once, by whoever
- * builds the app, in local.properties (GOOGLE_OAUTH_CLIENT_ID, MICROSOFT_OAUTH_CLIENT_ID).
+ * builds the app, in local.properties (GOOGLE_OAUTH_CLIENT_ID).
  */
 object EmailTokenStore {
 
@@ -48,6 +48,5 @@ object EmailTokenStore {
 
     fun getClientId(provider: EmailProvider): String = when (provider) {
         EmailProvider.GMAIL -> BuildConfig.GOOGLE_OAUTH_CLIENT_ID.trim()
-        EmailProvider.OUTLOOK -> BuildConfig.MICROSOFT_OAUTH_CLIENT_ID.trim()
     }
 }

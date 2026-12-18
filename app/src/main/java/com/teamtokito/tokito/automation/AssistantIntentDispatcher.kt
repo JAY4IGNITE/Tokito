@@ -195,7 +195,7 @@ class AssistantIntentDispatcher(
             }
         }
 
-        // Local Hermes-style Email Agent (Gmail & Outlook via on-device API tokens — zero cloud AI).
+        // Local Hermes-style Email Agent (Gmail via on-device API tokens — zero cloud AI).
         com.teamtokito.tokito.email.EmailAgentController.handleQuery(context, cleaned, actionExecutor)?.let { emailResp ->
             if (shouldSpeak) ttsEngine.speak(emailResp.spokenText)
             return@withContext emailResp

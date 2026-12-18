@@ -1,8 +1,7 @@
 package com.teamtokito.tokito.email
 
 enum class EmailProvider(val label: String) {
-    GMAIL("Gmail"),
-    OUTLOOK("Outlook")
+    GMAIL("Gmail")
 }
 
 enum class EmailFolder(val label: String) {

@@ -92,7 +92,13 @@ class TokitoApp : Application() {
             runCatching { database.notificationDao().deleteOlderThan(System.currentTimeMillis() - 30L * 24 * 3_600_000) }
         }
         // Resumes (or stops) the background mail check after every process start.
-        appScope.launch { runCatching { com.teamtokito.tokito.email.EmailSyncWorker.refresh(this@TokitoApp) } }
+        // First drops any account from a provider this build no longer supports (Outlook).
+        appScope.launch {
+            runCatching {
+                com.teamtokito.tokito.email.EmailRepository.purgeUnsupportedAccounts(this@TokitoApp)
+                com.teamtokito.tokito.email.EmailSyncWorker.refresh(this@TokitoApp)
+            }
+        }
         // Warm DB, model catalog cache, embedders, and active inference engine off the UI thread
         // so initial activity launch and tab navigation never stall on flash storage.
         appScope.launch {

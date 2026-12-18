@@ -103,6 +103,7 @@ backend/node_modules/
 .env
 .env.*
 !.env.example
+!.github/.env.release.example
 backend/.env
 backend/*.json.key
 **/service-account*.json

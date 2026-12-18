@@ -131,7 +131,6 @@ fun EmailHubScreen(onBack: (() -> Unit)? = null) {
     var connecting by remember { mutableStateOf(false) }
     var alertsOn by remember { mutableStateOf(EmailThreatNotifier.isEnabled(context)) }
     val gmailReady = remember { EmailOAuthManager.isConfigured(EmailProvider.GMAIL) }
-    val outlookReady = remember { EmailOAuthManager.isConfigured(EmailProvider.OUTLOOK) }
 
     fun connectProvider(provider: EmailProvider) {
         if (busy) return
@@ -156,7 +155,7 @@ fun EmailHubScreen(onBack: (() -> Unit)? = null) {
         title = "Emails",
         subtitle = {
             LargeTitleSubtitle(
-                if (accounts.isEmpty()) "Direct Gmail & Outlook · On-device"
+                if (accounts.isEmpty()) "Direct Gmail · On-device"
                 else "${accounts.size} connected · No cloud AI"
             )
         },
@@ -257,7 +256,6 @@ fun EmailHubScreen(onBack: (() -> Unit)? = null) {
                         }
                     }
                     if (gmailReady) ChipButton(label = "+ Gmail", onClick = { connectProvider(EmailProvider.GMAIL) })
-                    if (outlookReady) ChipButton(label = "+ Outlook", onClick = { connectProvider(EmailProvider.OUTLOOK) })
                 }
 
                 if (accounts.isNotEmpty()) {
@@ -329,7 +327,7 @@ fun EmailHubScreen(onBack: (() -> Unit)? = null) {
                             Icon(AppleSymbols.Envelope, contentDescription = null, tint = colors.accent, modifier = Modifier.size(28.dp))
                             Column {
                                 Text("Connect your email", style = MaterialTheme.typography.titleMedium, color = colors.textHigh)
-                                Text("You sign in with Google or Microsoft. Tokito never sees your password.", style = MaterialTheme.typography.bodySmall, color = colors.textMid)
+                                Text("You sign in with Google. Tokito never sees your password.", style = MaterialTheme.typography.bodySmall, color = colors.textMid)
                             }
                         }
                         Text(
@@ -337,15 +335,12 @@ fun EmailHubScreen(onBack: (() -> Unit)? = null) {
                             style = MaterialTheme.typography.bodyMedium,
                             color = colors.textMid
                         )
-                        if (!gmailReady && !outlookReady) {
+                        if (!gmailReady) {
                             Text("Email sign-in isn't available in this version of the app.", style = MaterialTheme.typography.bodySmall, color = colors.textMid)
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(Space.s), modifier = Modifier.fillMaxWidth()) {
                             if (gmailReady) Box(modifier = Modifier.weight(1f)) {
                                 PrimaryButton(text = "Connect Gmail", onClick = { connectProvider(EmailProvider.GMAIL) })
-                            }
-                            if (outlookReady) Box(modifier = Modifier.weight(1f)) {
-                                SecondaryButton(text = "Connect Outlook", onClick = { connectProvider(EmailProvider.OUTLOOK) })
                             }
                         }
                     }

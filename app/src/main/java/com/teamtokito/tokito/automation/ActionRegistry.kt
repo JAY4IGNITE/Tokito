@@ -90,20 +90,20 @@ enum class ActionId(
     ),
     EMAIL_READ(
         "Read Emails",
-        "Sync and read connected Gmail/Outlook mail locally",
+        "Sync and read connected Gmail mail locally",
     ),
     EMAIL_DRAFT(
         "Draft Email",
-        "Create a draft in Gmail or Outlook directly from phone",
+        "Create a draft in Gmail directly from phone",
     ),
     EMAIL_SEND(
         "Send Email",
-        "Send email via connected Gmail or Outlook account",
+        "Send email via connected Gmail account",
         needsConfirmation = true
     ),
     EMAIL_DELETE(
         "Delete Email",
-        "Move selected email to Trash in Gmail or Outlook",
+        "Move selected email to Trash in Gmail",
         needsConfirmation = true
     );
 }

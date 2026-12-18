@@ -54,7 +54,7 @@ internal object EmailHttp {
             if (code !in 200..299) {
                 val msg = when (code) {
                     401 -> "Email session expired. Please reconnect account."
-                    403 -> "Insufficient Gmail/Outlook permissions."
+                    403 -> "Insufficient Gmail permissions."
                     404 -> "Email message was not found on server."
                     else -> "Email server error ($code)."
                 }

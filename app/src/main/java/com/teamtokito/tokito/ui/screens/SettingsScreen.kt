@@ -256,7 +256,7 @@ fun SettingsScreen(
         val showSecurity = matches("security", "app lock", "lock", "fingerprint", "biometric", "timer")
         val showAccess = matches("access", "notifications", "microphone", "calendar", "permissions")
         val showLinks = matches("links", "linkguard", "scanguard", "qr", "upi", "payment", "browser", "safe browsing", "google")
-        val showModels = matches("on this phone", "language model", "llm", "listening", "voice", "tts", "stt", activeModelName, "email", "gmail", "outlook", "mail")
+        val showModels = matches("on this phone", "language model", "llm", "listening", "voice", "tts", "stt", activeModelName, "email", "gmail", "mail")
         val showStored = matches("stored", "clear", "commitments", "tasks", "found", "knows", "did", "conversation")
         val showErase = matches("erase", "delete", "reset", "wipe")
         val showAbout = matches("about", "tokito", "version", "sentinel")
@@ -464,7 +464,7 @@ fun SettingsScreen(
                 row("emails-hub", Inset.iconInset) {
                     InsetRow(
                         title = "Connected emails",
-                        subtitle = "Gmail & Outlook on this phone",
+                        subtitle = "Gmail on this phone",
                         icon = AppleSymbols.Envelope,
                         iconTint = colors.accent,
                         chevron = true,

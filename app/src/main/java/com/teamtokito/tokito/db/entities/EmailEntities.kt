@@ -7,7 +7,7 @@ import androidx.room.PrimaryKey
 @Entity(tableName = "email_accounts")
 data class EmailAccountEntity(
     @PrimaryKey val id: String,
-    val provider: String, // GMAIL or OUTLOOK
+    val provider: String, // GMAIL
     val emailAddress: String,
     val displayName: String = "",
     val addedAt: Long = System.currentTimeMillis(),

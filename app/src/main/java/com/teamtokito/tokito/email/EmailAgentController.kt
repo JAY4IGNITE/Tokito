@@ -60,7 +60,7 @@ private sealed interface PendingAgentAction {
 }
 
 /**
- * Hermes-style local on-device email agent controller for connected Gmail & Outlook accounts.
+ * Hermes-style local on-device email agent controller for connected Gmail accounts.
  * Operates strictly on-device against [EmailRepository] and local Room cache — zero cloud AI calls.
  */
 object EmailAgentController {
@@ -78,20 +78,19 @@ object EmailAgentController {
         val lower = text.lowercase(Locale.ROOT)
         val providerHint = when {
             Regex("\\bgmail\\b", RegexOption.IGNORE_CASE).containsMatchIn(lower) -> EmailProvider.GMAIL
-            Regex("\\boutlook\\b", RegexOption.IGNORE_CASE).containsMatchIn(lower) -> EmailProvider.OUTLOOK
             else -> null
         }
 
-        if (Regex("^(?:open|show|manage|connect|add)\\s+(?:my\\s+)?(?:e?-?mails?|inbox|gmail|outlook)\\b", RegexOption.IGNORE_CASE).matches(lower)) {
+        if (Regex("^(?:open|show|manage|connect|add)\\s+(?:my\\s+)?(?:e?-?mails?|inbox|gmail)\\b", RegexOption.IGNORE_CASE).matches(lower)) {
             return EmailAgentCommand.OpenHub
         }
 
-        val isMailDomain = Regex("\\b(e?-?mail|mails?|inbox|gmail|outlook)\\b", RegexOption.IGNORE_CASE).containsMatchIn(lower)
+        val isMailDomain = Regex("\\b(e?-?mail|mails?|inbox|gmail)\\b", RegexOption.IGNORE_CASE).containsMatchIn(lower)
         if (!isMailDomain) return null
 
         // Draft: "draft an email to alice@example.com about Standup saying I'll be late"
         val draftRegex = Regex(
-            "(?i)^(?:create\\s+a\\s+|write\\s+a\\s+|compose\\s+a\\s+|draft\\s+(?:a\\s+|an\\s+)?)?(?:gmail|outlook)?\\s*e?-?mail\\s+(?:draft\\s+)?to\\s+(\\S+@\\S+)(?:\\s+(?:about|subject|re)\\s+(.+?))?(?:\\s+(?:saying|with\\s+body|body|text|:)\\s+(.+))?$"
+            "(?i)^(?:create\\s+a\\s+|write\\s+a\\s+|compose\\s+a\\s+|draft\\s+(?:a\\s+|an\\s+)?)?(?:gmail)?\\s*e?-?mail\\s+(?:draft\\s+)?to\\s+(\\S+@\\S+)(?:\\s+(?:about|subject|re)\\s+(.+?))?(?:\\s+(?:saying|with\\s+body|body|text|:)\\s+(.+))?$"
         )
         if (lower.startsWith("draft") || lower.startsWith("compose") || lower.startsWith("write a")) {
             draftRegex.find(text)?.let { m ->
@@ -102,9 +101,9 @@ object EmailAgentController {
             }
         }
 
-        // Send: "send [outlook] email/mail to bob@company.com about Report saying Attached"
+        // Send: "send [gmail] email/mail to bob@company.com about Report saying Attached"
         val sendRegex = Regex(
-            "(?i)^send\\s+(?:a\\s+|an\\s+)?(?:gmail|outlook)?\\s*e?-?mail\\s+to\\s+(\\S+@\\S+)(?:\\s+(?:about|subject|re)\\s+(.+?))?(?:\\s+(?:saying|with\\s+body|body|text|:)\\s+(.+))?$"
+            "(?i)^send\\s+(?:a\\s+|an\\s+)?(?:gmail)?\\s*e?-?mail\\s+to\\s+(\\S+@\\S+)(?:\\s+(?:about|subject|re)\\s+(.+?))?(?:\\s+(?:saying|with\\s+body|body|text|:)\\s+(.+))?$"
         )
         if (lower.startsWith("send ")) {
             sendRegex.find(text)?.let { m ->
@@ -115,9 +114,9 @@ object EmailAgentController {
             }
         }
 
-        // Delete: "delete/trash/remove [the] [gmail|outlook] email [from|about] <query>"
+        // Delete: "delete/trash/remove [the] [gmail] email [from|about] <query>"
         val deleteRegex = Regex(
-            "(?i)^(?:delete|remove|trash)\\s+(?:the\\s+|my\\s+)?(?:gmail|outlook)?\\s*e?-?mails?\\s*(?:from|about|with\\s+subject|matching)?\\s*(.+)?$"
+            "(?i)^(?:delete|remove|trash)\\s+(?:the\\s+|my\\s+)?(?:gmail)?\\s*e?-?mails?\\s*(?:from|about|with\\s+subject|matching)?\\s*(.+)?$"
         )
         if (lower.startsWith("delete") || lower.startsWith("remove") || lower.startsWith("trash")) {
             deleteRegex.find(text)?.let { m ->
@@ -130,8 +129,8 @@ object EmailAgentController {
         // Needs a read-intent phrase aimed at the user's own mail, so "show me how to write an
         // email" or "write a new email to my boss" never trigger a network sync.
         val readIntent = Regex(
-            "\\b(check|read|summar\\w*|recap|sync|list|show|search|find|what'?s in|any new|latest)\\b.*\\b(my|the|our)\\b.*\\b(e?-?mails?|inbox|gmail|outlook)\\b" +
-                "|\\b(check|read|summar\\w*|recap|sync)\\b\\s+(?:my\\s+)?(?:unread\\s+)?(?:gmail\\s+|outlook\\s+)?(?:e?-?mails?|inbox)\\b" +
+            "\\b(check|read|summar\\w*|recap|sync|list|show|search|find|what'?s in|any new|latest)\\b.*\\b(my|the|our)\\b.*\\b(e?-?mails?|inbox|gmail)\\b" +
+                "|\\b(check|read|summar\\w*|recap|sync)\\b\\s+(?:my\\s+)?(?:unread\\s+)?(?:gmail\\s+)?(?:e?-?mails?|inbox)\\b" +
                 "|\\bunread\\b|\\bany new\\b|\\b(?:e?-?mails?|inbox)\\s+(?:from|about)\\b",
             RegexOption.IGNORE_CASE
         )
@@ -217,7 +216,7 @@ object EmailAgentController {
         if (cmd is EmailAgentCommand.OpenHub) {
             return if (accounts.isEmpty()) {
                 AssistantResponse(
-                    message = "No email accounts connected yet. Open **Library → Connected Emails** or say \"connect email\" from settings to add Gmail or Outlook accounts privately on this device.",
+                    message = "No email accounts connected yet. Open **Library → Connected Emails** or say \"connect email\" from settings to add your Gmail account privately on this device.",
                     actionLabel = "Email",
                     routedModelBadge = "On-Device Email"
                 )
@@ -232,7 +231,7 @@ object EmailAgentController {
 
         if (accounts.isEmpty()) {
             return AssistantResponse(
-                message = "No Gmail or Outlook accounts are connected on this device yet. Go to **Library → Connected Emails** to link your accounts privately.",
+                message = "No Gmail account is connected on this device yet. Go to **Library → Connected Emails** to link it privately.",
                 actionSuccess = false,
                 actionLabel = "Email Not Connected",
                 routedModelBadge = "On-Device Email"
@@ -271,12 +270,12 @@ object EmailAgentController {
                     message = text,
                     spokenText = text.replace("**", "").replace("*", ""),
                     actionLabel = "On-Device Mail",
-                    routedModelBadge = if (llmSummary != null) "Gmail / Outlook · On-Device LLM" else "Gmail / Outlook · Local"
+                    routedModelBadge = if (llmSummary != null) "Gmail · On-Device LLM" else "Gmail · Local"
                 )
             }
             is EmailAgentCommand.DraftEmail -> {
                 val target = pickAccount(accounts, cmd.providerFilter)
-                    ?: return AssistantResponse("Multiple accounts found; specify Gmail or Outlook.", actionSuccess = false, actionLabel = "Email")
+                    ?: return AssistantResponse("No matching email account is connected.", actionSuccess = false, actionLabel = "Email")
                 val res = EmailRepository.createDraft(context, target.id, EmailComposeRequest(cmd.to, cmd.subject, cmd.body))
                 actionExecutor?.recordExternal(
                     ActionId.EMAIL_DRAFT,
@@ -302,7 +301,7 @@ object EmailAgentController {
             }
             is EmailAgentCommand.SendEmail -> {
                 val target = pickAccount(accounts, cmd.providerFilter)
-                    ?: return AssistantResponse("Multiple accounts found; specify Gmail or Outlook.", actionSuccess = false, actionLabel = "Email")
+                    ?: return AssistantResponse("No matching email account is connected.", actionSuccess = false, actionLabel = "Email")
                 val req = EmailComposeRequest(cmd.to, cmd.subject, cmd.body)
                 pendingAction = PendingAgentAction.Send(target, req)
                 AssistantResponse(

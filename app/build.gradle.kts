@@ -57,8 +57,7 @@ android {
             "FIREBASE_PROJECT_ID",
             "FIREBASE_API_KEY",
             "GOOGLE_WEB_CLIENT_ID",
-            "GOOGLE_OAUTH_CLIENT_ID",
-            "MICROSOFT_OAUTH_CLIENT_ID"
+            "GOOGLE_OAUTH_CLIENT_ID"
         )) {
             buildConfigField("String", key, local(key))
         }

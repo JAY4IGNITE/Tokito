@@ -20,7 +20,7 @@
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM"/>
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>
 
-    <!-- Internet: only for optional encrypted backups and for Gmail / Outlook when the user connects them. Links, QR codes, documents, chat and the AI model all work offline. -->
+    <!-- Internet: only for optional encrypted backups and for Gmail when the user connects them. Links, QR codes, documents, chat and the AI model all work offline. -->
     <uses-permission android:name="android.permission.INTERNET"/>
 
     <uses-feature android:name="android.hardware.telephony" android:required="false"/>
@@ -60,7 +60,6 @@
         <package android:name="in.amazon.mShop.android.shopping" />
         <package android:name="com.dreamplug.androidapp" />
         <package android:name="com.google.android.gm" />
-        <package android:name="com.microsoft.office.outlook" />
         <package android:name="com.google.android.apps.maps" />
     </queries>
 
@@ -84,19 +83,13 @@
             </intent-filter>
         </activity>
 
-        <!-- OAuth2 PKCE browser callback for Gmail and Outlook direct on-device email sync -->
+        <!-- OAuth2 PKCE browser callback for Gmail direct on-device email sync -->
         <activity
             android:name=".email.EmailOAuthRedirectActivity"
             android:exported="true"
             android:launchMode="singleTask"
             android:excludeFromRecents="true"
             android:theme="@android:style/Theme.Translucent.NoTitleBar">
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="com.teamtokito.tokito" android:host="oauth2redirect" />
-            </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
