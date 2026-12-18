@@ -102,7 +102,7 @@ class NotificationCaptureService : NotificationListenerService() {
             }
         }
         if (notifId < 0) {
-            Log.d(TAG, "DEDUP: Skipping duplicate notification: ${text.take(80)}")
+            Log.d(TAG, "DEDUP: skipping duplicate from $packageName")
             return
         }
         Log.d(TAG, "Stored raw notification #$notifId from $packageName")
@@ -111,11 +111,11 @@ class NotificationCaptureService : NotificationListenerService() {
         val choices = getSharedPreferences("tokito_prefs", 0)
         if (choices.getBoolean("check_notification_links", true)) try {
             for (url in LinkScanner.extractUrls(text)) {
-                // On-device check, plus Google Safe Browsing when online.
+                // Fully on-device: no link is ever sent anywhere.
                 val verdict = LinkChecker.check(applicationContext, url)
                 if (verdict.level == LinkScanner.RiskLevel.DANGER) {
                     LinkGuardNotifier.showDangerAlert(applicationContext, url, verdict)
-                    Log.w(TAG, "LinkGuard flagged dangerous URL: $url (local ${verdict.localScore}, google ${verdict.google})")
+                    Log.w(TAG, "LinkGuard flagged dangerous URL: $url (score ${verdict.localScore})")
                 }
             }
         } catch (e: Exception) {
@@ -167,11 +167,11 @@ class NotificationCaptureService : NotificationListenerService() {
 
         // STEP 3: Cheap filter (regex-based pre-screening)
         if (!NotificationFilter.shouldProcess(text)) {
-            Log.d(TAG, "SKIPPED by filter: ${text.take(80)}")
+            Log.d(TAG, "SKIPPED by filter ($packageName)")
             app.database.notificationDao().markProcessed(notifId.toInt())
             return
         }
-        Log.d(TAG, "PASSED FILTER ($packageName): $title - ${text.take(80)}")
+        Log.d(TAG, "PASSED FILTER ($packageName)")
 
         // STEP 4: LAYA Fast Decision Gating
         val layaQuestions = listOf(

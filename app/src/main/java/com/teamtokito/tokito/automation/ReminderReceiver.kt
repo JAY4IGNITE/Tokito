@@ -46,7 +46,7 @@ class ReminderReceiver : BroadcastReceiver() {
             != android.content.pm.PackageManager.PERMISSION_GRANTED
         ) {
             Log.w("ReminderReceiver", "POST_NOTIFICATIONS not granted; reminder '$title' not shown")
-            dropPersistedRow()
+            // Keep the row: the reminder was not shown, so it is not "fired" and the task still lists it.
             return
         }
 

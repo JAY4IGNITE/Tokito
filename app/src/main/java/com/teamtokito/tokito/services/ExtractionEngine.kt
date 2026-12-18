@@ -2,8 +2,14 @@ package com.teamtokito.tokito.services
 
 import android.content.Context
 import android.util.Log
-import com.google.mediapipe.tasks.genai.llminference.LlmInference
-import com.google.mediapipe.tasks.genai.llminference.LlmInferenceSession
+import com.google.ai.edge.litertlm.Backend
+import com.google.ai.edge.litertlm.Engine
+import com.google.ai.edge.litertlm.EngineConfig
+import com.google.ai.edge.litertlm.InputData
+import com.google.ai.edge.litertlm.ResponseCallback
+import com.google.ai.edge.litertlm.SamplerConfig
+import com.google.ai.edge.litertlm.Session
+import com.google.ai.edge.litertlm.SessionConfig
 import com.teamtokito.tokito.automation.BuiltChatPrompt
 import com.teamtokito.tokito.automation.ChatAttachment
 import com.teamtokito.tokito.automation.ChatContextManager
@@ -45,7 +51,7 @@ class ExtractionEngine(
     initialModelLabel: String? = null
 ) {
 
-    private var llmInference: LlmInference? = null
+    private var llmInference: Engine? = null
     private val mutex = Mutex()
 
     @Volatile
@@ -94,7 +100,7 @@ class ExtractionEngine(
      * Lazily acquires or loads the on-device LLM session only when active inference is needed.
      * Automatically schedules auto-unload after 25 seconds of idle to free device RAM.
      */
-    private suspend fun getOrLoadLlm(): LlmInference? = mutex.withLock {
+    private suspend fun getOrLoadLlm(): Engine? = mutex.withLock {
         unloadJob?.cancel()
         unloadJob = null
 
@@ -165,7 +171,7 @@ class ExtractionEngine(
      * the last load never finished: the caches are deleted and rebuilt. If loading still crashes
      * after that, the model is skipped (rule-based mode) until the app is updated.
      */
-    private fun loadModel(modelPath: String?): LlmInference? {
+    private fun loadModel(modelPath: String?): Engine? {
         if (modelPath.isNullOrBlank() || !File(modelPath).exists()) {
             return null
         }
@@ -177,7 +183,6 @@ class ExtractionEngine(
         val failures = if (markerVersion == version) failedLoads else 0
         if (failures >= MAX_FAILED_LOADS) {
             Log.w(TAG, "Model loading crashed $failures times; staying in rule-based mode until the next update")
-            com.teamtokito.tokito.models.ModelCatalog.setActiveModelId(context, com.teamtokito.tokito.models.ModelCatalog.ID_RULE_BASED)
             return null
         }
         if (failures > 0) {
@@ -187,36 +192,24 @@ class ExtractionEngine(
         runCatching { marker.writeText("${failures + 1}:$version") }
 
         return try {
-            val catalogModel = ModelCatalog.getModelByFilePath(modelPath)
+            val catalogModel = ModelCatalog.getModelById(ModelCatalog.ID_QWEN)
             val modelMaxTokens = (catalogModel?.contextLengthTokens ?: MAX_TOKENS).coerceIn(1024, 4096)
-            val options = LlmInference.LlmInferenceOptions.builder()
-                .setModelPath(modelPath)
-                .setMaxTokens(modelMaxTokens)
-                .setMaxTopK(64)
-                .setResultListener { partialResult, done ->
-                    val collector = activeStreamCollector ?: return@setResultListener
-                    if (!partialResult.isNullOrEmpty() && !collector.stopped) {
-                        collector.accumulated.append(partialResult)
-                        if (collector.isCancelled?.invoke() == true) {
-                            collector.stopped = true
-                        } else {
-                            collector.onPartial?.invoke(collector.accumulated.toString())
-                        }
-                    }
-                    if (done && !collector.deferred.isCompleted) {
-                        collector.deferred.complete(collector.accumulated.toString())
-                    }
-                }
-                .setErrorListener { error ->
-                    val collector = activeStreamCollector
-                    if (collector != null && !collector.deferred.isCompleted) {
-                        collector.deferred.completeExceptionally(error)
-                    }
-                }
-                .build()
-            LlmInference.createFromOptions(context, options).also {
-                Log.d(TAG, "LLM Initialized successfully from $modelPath (maxTokens=$modelMaxTokens)")
+            val engine = Engine(
+                EngineConfig(
+                    modelPath = modelPath,
+                    backend = Backend.CPU(),
+                    maxNumTokens = modelMaxTokens,
+                    cacheDir = context.cacheDir.path
+                )
+            )
+            try {
+                engine.initialize()
+            } catch (t: Throwable) {
+                runCatching { engine.close() }
+                throw t
             }
+            Log.d(TAG, "LLM initialised from $modelPath (maxTokens=$modelMaxTokens)")
+            engine
         } catch (t: Throwable) {
             // Throwable, not Exception: a missing native library (UnsatisfiedLinkError) or an
             // OutOfMemoryError while mapping the 1.3 GB model must degrade to regex mode
@@ -258,7 +251,7 @@ class ExtractionEngine(
      * the shared resultListener. Returns null when prompt budget is exceeded or inference fails.
      */
     private suspend fun runLlm(
-        llm: LlmInference,
+        llm: Engine,
         prompt: String,
         temperature: Float = 0.2f,
         topK: Int = 32,
@@ -266,9 +259,8 @@ class ExtractionEngine(
         onPartial: ((String) -> Unit)? = null,
         isCancelled: (() -> Boolean)? = null
     ): String? {
-        val measured = runCatching { llm.sizeInTokens(prompt) }.getOrNull()?.takeIf { it > 0 }
-        val est = measured ?: estimateTokens(prompt)
-        if (est > maxPromptTokens || (measured == null && prompt.length > MAX_PROMPT_CHARS && maxPromptTokens <= MAX_PROMPT_TOKENS_EST)) {
+        val est = estimateTokens(prompt)
+        if (est > maxPromptTokens || (prompt.length > MAX_PROMPT_CHARS && maxPromptTokens <= MAX_PROMPT_TOKENS_EST)) {
             Log.w(TAG, "Prompt refused (chars=${prompt.length}, tokens=$est, maxPrompt=$maxPromptTokens)")
             return null
         }
@@ -284,15 +276,39 @@ class ExtractionEngine(
                     isCancelled = isCancelled
                 )
                 activeStreamCollector = collector
-                var session: LlmInferenceSession? = null
+                var session: Session? = null
                 try {
-                    val sessionOptions = LlmInferenceSession.LlmInferenceSessionOptions.builder()
-                        .setTemperature(temperature.coerceIn(0.05f, 1.2f))
-                        .setTopK(topK.coerceIn(1, 64))
-                        .build()
-                    session = LlmInferenceSession.createFromOptions(llm, sessionOptions)
-                    session.addQueryChunk(prompt)
-                    session.generateResponseAsync()
+                    session = llm.createSession(
+                        SessionConfig(
+                            samplerConfig = SamplerConfig(
+                                topK.coerceIn(1, 64),
+                                0.9,
+                                temperature.toDouble().coerceIn(0.05, 1.2),
+                                System.nanoTime().toInt() // a fresh seed, so Regenerate gives a different answer
+                            )
+                        )
+                    )
+                    fun finish() { if (!collector.deferred.isCompleted) collector.deferred.complete(collector.accumulated.toString()) }
+                    session.generateContentStream(
+                        listOf(InputData.Text(asNonThinkingChat(prompt))),
+                        object : ResponseCallback {
+                            override fun onNext(response: String) {
+                                if (response.isEmpty() || collector.stopped) return
+                                collector.accumulated.append(response)
+                                if (collector.isCancelled?.invoke() == true) {
+                                    collector.stopped = true
+                                    runCatching { session?.cancelProcess() }
+                                    finish()
+                                } else {
+                                    collector.onPartial?.invoke(collector.accumulated.toString())
+                                }
+                            }
+                            override fun onDone() = finish()
+                            override fun onError(throwable: Throwable) {
+                                if (!collector.deferred.isCompleted) collector.deferred.completeExceptionally(throwable)
+                            }
+                        }
+                    )
                     withTimeoutOrNull(INFERENCE_TIMEOUT_MS) {
                         collector.deferred.await()
                     } ?: collector.accumulated.toString().takeIf { it.isNotBlank() }
@@ -307,6 +323,17 @@ class ExtractionEngine(
                 }
             }
         }
+    }
+
+    /**
+     * Qwen 3.5 reasons inside <think> unless told not to; for chat that only adds delay and stray text. The
+     * template's non-thinking form is an empty think block opening the assistant turn. Prompts that are not
+     * already ChatML (extraction, smart replies) are sent as a single user turn.
+     */
+    private fun asNonThinkingChat(prompt: String): String = when {
+        "<|im_start|>" !in prompt -> "<|im_start|>user\n$prompt<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n"
+        prompt.endsWith("<|im_start|>assistant\n") -> prompt + "<think>\n\n</think>\n\n"
+        else -> prompt
     }
 
     private fun parseJsonObject(raw: String): JSONObject? {
@@ -460,26 +487,10 @@ class ExtractionEngine(
         return "Got it! I will take care of \"$task\"$time."
     }
 
-    private fun cleanChatOutput(raw: String): String = raw
-        .substringBefore("\nQ:")
-        .substringBefore("\nUser:")
-        .substringBefore("<end_of_turn>")
-        .substringBefore("<|im_end|>")
-        .substringBefore("<|endoftext|>")
-        .substringBefore("<|eot_id|>")
-        .replace("<|im_start|>assistant", "")
-        .replace("<|im_start|>", "")
-        .replace("<start_of_turn>model", "")
-        .replace("<eos>", "")
-        .removePrefix("A:")
-        .removePrefix("Assistant:")
-        .trim()
-        .trim('"')
-        .trim()
 
     /**
      * Multi-turn streaming chatbot inference backed by [ChatContextManager].
-     * Builds the prompt within the active model's KV-cache budget (verified with `llm.sizeInTokens`),
+     * Builds the prompt within the active model's KV-cache budget (estimated),
      * streams partial output deltas via [onPartial], and supports cooperative early stop via [isCancelled].
      */
     suspend fun streamContextualChatResponse(
@@ -503,7 +514,7 @@ class ExtractionEngine(
         }
 
         val llm = getOrLoadLlm() ?: return StreamingChatOutcome(text = null, report = null)
-        val loadedModelId = ModelCatalog.getModelByFilePath(activeModelPath)?.id ?: activeId
+        val loadedModelId = ModelCatalog.ID_QWEN
         try {
             val built: BuiltChatPrompt = ChatContextManager.buildPrompt(
                 query = query,
@@ -514,7 +525,6 @@ class ExtractionEngine(
                 settings = settings,
                 attachment = attachment,
                 forcedSummary = forcedSummary,
-                tokenCounter = { chunk -> runCatching { llm.sizeInTokens(chunk) }.getOrDefault(-1) }
             )
             onContextBuilt?.invoke(built.report)
 
@@ -525,13 +535,13 @@ class ExtractionEngine(
                 topK = settings.temperaturePreset.topK,
                 maxPromptTokens = built.report.maxPromptTokens,
                 onPartial = { partial ->
-                    val cleaned = cleanChatOutput(partial)
+                    val cleaned = ChatOutputCleaner.clean(partial)
                     if (cleaned.isNotEmpty()) onPartial?.invoke(cleaned)
                 },
                 isCancelled = isCancelled
             ) ?: return StreamingChatOutcome(text = null, report = built.report, wasStoppedEarly = isCancelled?.invoke() == true)
 
-            val finalText = cleanChatOutput(raw).takeIf { it.isNotBlank() }
+            val finalText = ChatOutputCleaner.clean(raw).takeIf { it.isNotBlank() }
             return StreamingChatOutcome(
                 text = finalText,
                 report = built.report,

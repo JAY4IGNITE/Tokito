@@ -64,20 +64,17 @@ fun PermissionsOnboardingScreen(
 ) {
     val context = LocalContext.current
 
-    var hasMic by remember { mutableStateOf(PermissionChecker.hasMicPermission(context)) }
     var hasNotification by remember { mutableStateOf(PermissionChecker.hasNotificationListenerPermission(context)) }
     // Optional here, but required on Android 13+ for reminders and LinkGuard alerts.
     var hasPostNotifications by remember { mutableStateOf(PermissionChecker.hasPostNotificationsPermission(context)) }
     var checksLinks by remember { mutableStateOf(BrowserRouter.isLinkOpener(context)) }
 
     fun refresh() {
-        hasMic = PermissionChecker.hasMicPermission(context)
         hasNotification = PermissionChecker.hasNotificationListenerPermission(context)
         hasPostNotifications = PermissionChecker.hasPostNotificationsPermission(context)
         checksLinks = BrowserRouter.isLinkOpener(context)
     }
 
-    val micLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { hasMic = it }
     val postLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { hasPostNotifications = it }
     val roleLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { refresh() }
 
@@ -91,7 +88,7 @@ fun PermissionsOnboardingScreen(
 
 
 
-    val ready = hasMic && hasNotification
+    val ready = hasNotification
 
 
     val colors = Tokito.colors
@@ -134,14 +131,9 @@ fun PermissionsOnboardingScreen(
     ) {
         insetSection(
             key = "required",
-            header = "Voice and capture",
-            footer = "You can change access later in Settings. Android speech services may use the network."
+            header = "Notifications",
+            footer = "You can change access later in Settings."
         ) {
-            row("mic", Inset.iconInset) {
-                GrantRow("Microphone", "So you can talk to it", AppleSymbols.Mic, hasMic) {
-                    micLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                }
-            }
             row("listener", Inset.iconInset) {
                 GrantRow("Notification access", "So it can turn messages into things to do", AppleSymbols.Bell, hasNotification) {
                     PermissionChecker.openSettingsSafely(context, Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)

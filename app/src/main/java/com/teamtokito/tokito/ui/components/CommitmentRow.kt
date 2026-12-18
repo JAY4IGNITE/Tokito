@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.provider.AlarmClock
 import android.provider.CalendarContract
-import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.expandVertically
@@ -60,7 +59,7 @@ import kotlinx.coroutines.launch
 val CommitmentTextInset = 52.dp
 
 private fun toast(context: Context, message: String) {
-    Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+    com.teamtokito.tokito.ui.components.Messages.show(message)
 }
 
 /**

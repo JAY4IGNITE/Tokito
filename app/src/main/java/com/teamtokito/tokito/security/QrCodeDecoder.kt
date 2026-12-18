@@ -43,12 +43,17 @@ object QrCodeDecoder {
         MultiFormatReader().apply { setHints(THOROUGH_HINTS) }
     }
 
-    private val DANGEROUS_PREFIXES = listOf("http://", "https://", "www.", "javascript:", "vbscript:", "data:", "intent:", "file:")
+    private val DANGEROUS_PREFIXES = listOf(
+        "http://", "https://", "www.", "javascript:", "vbscript:", "data:", "intent:", "file:", "content:", "market:",
+        "android-app:", "ftp:", "ms-", "tg:", "whatsapp:"
+    )
     private val BARE_DOMAIN_REGEX = Regex("^[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)+([/?#].*)?$")
 
     fun decodeYuv(yuvBytes: ByteArray, width: Int, height: Int): String? {
         if (width <= 0 || height <= 0 || yuvBytes.size < width * height) return null
-        val source = PlanarYUVLuminanceSource(yuvBytes, width, height, 0, 0, width, height, false)
+        // Only the middle of the frame counts, so a second code at the edge cannot win over the one aimed at.
+        val side = (minOf(width, height) * 0.7f).toInt()
+        val source = PlanarYUVLuminanceSource(yuvBytes, width, height, (width - side) / 2, (height - side) / 2, side, side, false)
         return decodeFast(source)
     }
 
@@ -118,6 +123,11 @@ object QrCodeDecoder {
                 trimmed
             }
             return ScanClassification.WebOrDeepLink(normalized, LinkScanner.scan(normalized))
+        }
+
+        // Text that carries a link ("Pay now at http://..."): judge the link, not the sentence around it.
+        LinkScanner.extractUrls(trimmed).firstOrNull()?.let { url ->
+            return ScanClassification.WebOrDeepLink(url, LinkScanner.scan(url))
         }
 
         return ScanClassification.PlainText(trimmed)

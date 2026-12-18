@@ -39,7 +39,7 @@ Tokito captures notifications, extracts commitments, protects links and messages
 ./gradlew assembleDebug
 ```
 
-Optional API keys (`BACKEND_URL`, `SAFE_BROWSING_API_KEY`, `HF_TOKEN`) go in `local.properties`. See [docs/SETUP.md](docs/SETUP.md) for full details.
+Optional API keys (`BACKEND_URL`) go in `local.properties`. See [docs/SETUP.md](docs/SETUP.md) for full details.
 
 ### Backup Backend (Optional)
 

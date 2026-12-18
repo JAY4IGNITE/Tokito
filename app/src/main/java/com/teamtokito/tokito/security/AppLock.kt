@@ -57,16 +57,21 @@ object AppLock {
 
     // The scanner, photo picker and file picker are other activities; leaving for them is not
     // "leaving the app", so it must not relock Tokito behind the user's back.
-    @Volatile private var externalTask = false
+    // Expires on its own: a caller that leaves for another app and never reports back (a payment
+    // app, an abandoned sign-in) must not switch the lock off for good.
+    @Volatile private var externalSince = 0L
+    private const val EXTERNAL_TASK_MAX_MS = 3 * 60_000L
+    private val externalTask: Boolean
+        get() = externalSince != 0L && System.currentTimeMillis() - externalSince < EXTERNAL_TASK_MAX_MS
 
     fun isExternalTaskActive(): Boolean = externalTask
 
     fun beginExternalTask() {
-        externalTask = true
+        externalSince = System.currentTimeMillis()
     }
 
     fun endExternalTask() {
-        externalTask = false
+        externalSince = 0L
         backgroundAt = 0L
         if (appUnlocked) unlockedAt = maxOf(unlockedAt, System.currentTimeMillis() - SENSITIVE_WINDOW_MS / 2)
     }

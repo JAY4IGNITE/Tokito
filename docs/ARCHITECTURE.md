@@ -15,15 +15,14 @@ Tokito/
 │           ├── account/         HTTP client for the backup service (Backend.kt)
 │           ├── automation/      Action registry/executor, app launcher, intent dispatcher, reminders
 │           ├── backup/          Client-side STREAM AES-GCM crypto and backup orchestration
-│           ├── cactus/          On-device model file checks and wrappers (CactusEngine, MirageVLM, WhistleSTT)
 │           ├── db/              Room AppDatabase (v6), entities, and DAOs
 │           ├── documents/       OCR document intake, IdParser (Verhoeff), encrypted IdentityStore
-│           ├── models/          ModelCatalog (O(1) cached lookup), ModelDownloadManager, SmartModelRouter, LAYA
+│           ├── models/          ModelCatalog (one bundled model), BundledModel (copies it out of the APK on first start), LAYA
 │           ├── security/        LinkScanner, SafeBrowsingClient, PromptInjectionGuard, ThreatVectorClassifier, Vault, AppLock
 │           ├── services/        NotificationCaptureService, ExtractionEngine, ImportanceScorer, SpeechToTextManager, TtsEngine, Accessibility, Autofill
 │           ├── ui/              Compose screens, Liquid Glass components, floating tab bar, voice overlay, theme
 │           │   ├── components/  Design tokens, TokitoLogo, LargeTitleScaffold, InsetList, AppMenu, Glass, VoiceOverlay, VoiceWaveVisuals, backdrop/, floatingtabbar/
-│           │   ├── screens/     TodayScreen, AskScreen, LibraryScreen, HistoryScreen, SettingsScreen, AppearanceScreen, ModelManagerScreen, ModelSetupScreen, PermissionsOnboardingScreen, BackupScreen, LockScreen, SplashScreen
+│           │   ├── screens/     TodayScreen, AskScreen, LibraryScreen, HistoryScreen, SettingsScreen, AppearanceScreen, PermissionsOnboardingScreen, BackupScreen, LockScreen, SplashScreen
 │           │   ├── settings/    ProfileScreen, DocumentViewerScreen
 │           │   └── theme/       TokitoColors (Terracotta Teal / Warm Cream / Obsidian), TokitoThemeConfig, Type, Theme
 │           └── vision/          VisualContextExtractor for camera OCR queries
@@ -41,8 +40,8 @@ Tokito/
    - `ThreatVectorClassifier` compares 64-dim `Model2VecEmbedder` embeddings against scam centroids (digital arrest, electricity disconnection, part-time job fraud, malicious APK updates).
 3. **Filtering & Extraction**:
    - `NotificationFilter` gates non-actionable messages before inference.
-   - `LayaDecisionEngine` classifies category and urgency using Model2Vec similarity and conformal prediction sets.
-   - `ExtractionEngine` extracts structured tasks (`what`, `when`, `who`, `category`, `urgency`) via an installed MediaPipe `LlmInference` model or the built-in `ruleBased` extractor.
+   - `LayaDecisionEngine` answers category, urgency and threat questions from example messages (compared by Model2Vec meaning) plus exact word cues, with conformal prediction sets. `LayaAccuracyTest` measures it on labelled messages.
+   - `ExtractionEngine` extracts structured tasks (`what`, `when`, `who`, `category`, `urgency`) via the bundled Qwen 3.5 0.8B (mixed 4/8-bit) model, run by LiteRT-LM or the built-in `ruleBased` extractor.
    - `ImportanceScorer` ranks actionable items and persists `CapturedEvent` and `Task` rows.
 
 ## UI, Liquid Glass & Voice Architecture

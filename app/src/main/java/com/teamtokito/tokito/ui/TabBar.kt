@@ -86,17 +86,15 @@ val TabBarHeight = 66.dp
 
 /**
  * Floating iOS 26 Liquid Glass Tab Bar with SF-Symbol icons, zero-jitter icon-above-label
- * alignment, GPU-interpolated sliding active pill, and standalone circular Voice Orb.
+ * alignment and a GPU-interpolated sliding active pill.
  */
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun TokitoTabBar(
     selected: Tab,
     onSelect: (Tab) -> Unit,
-    onMic: () -> Unit,
     modifier: Modifier = Modifier,
-    onScan: (() -> Unit)? = null,
-    onMicLongPress: (() -> Unit)? = null
+    onScan: (() -> Unit)? = null
 ) {
     val colors = Tokito.colors
     val themeConfig = LocalThemeConfig.current
@@ -116,7 +114,6 @@ fun TokitoTabBar(
         DockedGlassTabBar(
             selected = selected,
             onSelect = onSelect,
-            onMic = onMic,
             onScan = onScan,
             modifier = modifier
         )
@@ -175,8 +172,6 @@ fun TokitoTabBar(
         val latestSelected by rememberUpdatedState(selected)
         val latestOnSelect by rememberUpdatedState(onSelect)
         val latestOnScan by rememberUpdatedState(onScan)
-        val latestOnMic by rememberUpdatedState(onMic)
-        val latestOnMicLongPress by rememberUpdatedState(onMicLongPress)
 
         FloatingTabBar(
             selectedTabKey = selected.route,
@@ -285,36 +280,6 @@ fun TokitoTabBar(
                 )
             }
 
-            standaloneTab(
-                key = "voice_orb",
-                icon = {
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .background(colors.accentWash),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = AppleSymbols.Mic,
-                            contentDescription = "Voice Assistant",
-                            tint = colors.accent,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                },
-                onClick = {
-                    haptics.press()
-                    latestOnMic()
-                },
-                onLongClick = onMicLongPress?.let {
-                    {
-                        haptics.confirm()
-                        latestOnMicLongPress?.invoke()
-                    }
-                },
-                indication = null
-            )
         }
     }
 }
@@ -323,7 +288,6 @@ fun TokitoTabBar(
 private fun DockedGlassTabBar(
     selected: Tab,
     onSelect: (Tab) -> Unit,
-    onMic: () -> Unit,
     onScan: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
@@ -397,13 +361,6 @@ private fun DockedGlassTabBar(
                         modifier = Modifier.weight(1f)
                     )
                 }
-                DockedVoiceTabItem(
-                    onClick = {
-                        haptics.press()
-                        onMic()
-                    },
-                    modifier = Modifier.weight(1f)
-                )
             }
         }
     }
@@ -456,57 +413,6 @@ private fun DockedTabItem(
             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, lineHeight = 12.sp),
             color = tint,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
-        )
-    }
-}
-
-@Composable
-private fun DockedVoiceTabItem(
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val colors = Tokito.colors
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val tint by animateColorAsState(if (pressed) colors.accentDeep else colors.accent, Motion.snappy(), label = "voiceTint")
-
-    Column(
-        modifier = modifier
-            .fillMaxHeight()
-            .pressScale(interaction, pressed = 0.94f)
-            .clickable(
-                interactionSource = interaction,
-                indication = null,
-                role = Role.Button,
-                onClick = onClick
-            )
-            .semantics {
-                role = Role.Button
-                contentDescription = "Voice Assistant"
-            },
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        Box(
-            modifier = Modifier
-                .size(28.dp)
-                .clip(CircleShape)
-                .background(colors.accentWash),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = AppleSymbols.Mic,
-                contentDescription = null,
-                tint = tint,
-                modifier = Modifier.size(16.dp)
-            )
-        }
-        Spacer(Modifier.height(2.dp))
-        if (androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.3f) Text(
-            text = "Voice",
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, lineHeight = 12.sp),
-            color = tint,
-            fontWeight = FontWeight.Medium
         )
     }
 }

@@ -37,3 +37,11 @@
 
 # Kotlin coroutines
 -dontwarn kotlinx.coroutines.**
+
+# SQLCipher: native library calls back into these classes by name.
+-keep class net.zetetic.database.** { *; }
+-dontwarn net.zetetic.database.**
+
+# LiteRT-LM loads its classes from native code by name.
+-keep class com.google.ai.edge.litertlm.** { *; }
+-dontwarn com.google.ai.edge.litertlm.**

@@ -28,7 +28,8 @@ import com.teamtokito.tokito.db.entities.*
     // 7: multi-thread chat history + context token & model metadata
     // 8: reconcile prior v7 chat_history column sets idempotently
     // 9: email_accounts and cached_emails for multi-account on-device email
-    version = 9,
+    // 10: spam / phishing verdict columns on cached_emails
+    version = 10,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -49,7 +50,7 @@ abstract class AppDatabase : RoomDatabase() {
 
     companion object {
         const val NAME = "tokito_database"
-        const val VERSION = 9
+        const val VERSION = 10
 
         @Volatile
         private var INSTANCE: AppDatabase? = null
@@ -144,6 +145,14 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** Adds the spam / phishing verdict to cached mail. */
+        val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `cached_emails` ADD COLUMN `threatLevel` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `cached_emails` ADD COLUMN `threatReasons` TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
         /** Closes the open database, so a restore can replace its file. */
         fun closeForRestore() {
             synchronized(this) {
@@ -169,16 +178,34 @@ abstract class AppDatabase : RoomDatabase() {
 
         fun getDatabase(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
-                val instance = Room.databaseBuilder(
-                    context.applicationContext,
-                    AppDatabase::class.java,
-                    NAME
-                )
-                .addMigrations(MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
-                .fallbackToDestructiveMigrationFrom(1, 2, 3, 4)
-                .build()
+                val app = context.applicationContext
+                setAsideAncientDatabase(app)
+                val builder = Room.databaseBuilder(app, AppDatabase::class.java, NAME)
+                    .addMigrations(MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10)
+                // false means the plain-to-encrypted conversion failed and the data is still plain:
+                // open it as it is rather than lose it; the conversion is retried on the next start.
+                if (DbEncryption.prepare(app)) {
+                    builder.openHelperFactory(net.zetetic.database.sqlcipher.SupportOpenHelperFactory(DbEncryption.passphrase(app)))
+                }
+                val instance = builder.build()
                 INSTANCE = instance
                 instance
+            }
+        }
+
+        /**
+         * Versions 1-4 have no migration path. Rather than wipe them (what Room's fallback did), the
+         * file is renamed beside the new database, so nothing is destroyed and a developer can still
+         * recover it; Tokito then starts clean.
+         */
+        private fun setAsideAncientDatabase(context: Context) {
+            val file = context.getDatabasePath(NAME)
+            if (!file.exists() || !DbEncryption.isPlain(file)) return
+            val version = runCatching { DbEncryption.plainUserVersion(file) }.getOrDefault(VERSION)
+            if (version in 1..4) {
+                file.renameTo(java.io.File(file.path + ".legacy-v$version"))
+                java.io.File(file.path + "-wal").delete()
+                java.io.File(file.path + "-shm").delete()
             }
         }
     }

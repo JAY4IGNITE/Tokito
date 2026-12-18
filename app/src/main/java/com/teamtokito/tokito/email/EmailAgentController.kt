@@ -43,15 +43,18 @@ sealed interface EmailAgentCommand {
 
 private sealed interface PendingAgentAction {
     val account: EmailAccountEntity
+    val createdAt: Long
 
     data class Send(
         override val account: EmailAccountEntity,
-        val request: EmailComposeRequest
+        val request: EmailComposeRequest,
+        override val createdAt: Long = System.currentTimeMillis()
     ) : PendingAgentAction
 
     data class Delete(
         override val account: EmailAccountEntity,
-        val target: CachedEmailEntity
+        val target: CachedEmailEntity,
+        override val createdAt: Long = System.currentTimeMillis()
     ) : PendingAgentAction
 }
 
@@ -63,6 +66,7 @@ object EmailAgentController {
 
     @Volatile
     private var pendingAction: PendingAgentAction? = null
+    private const val PENDING_TTL_MS = 2 * 60_000L
 
     fun clearPending() {
         pendingAction = null
@@ -174,7 +178,8 @@ object EmailAgentController {
         actionExecutor: ActionExecutor? = null
     ): AssistantResponse? {
         val lower = cleaned.trim().lowercase(Locale.ROOT)
-        val activePending = pendingAction
+        // A "yes" minutes later in some other conversation must not send or delete anything.
+        val activePending = pendingAction?.takeIf { System.currentTimeMillis() - it.createdAt < PENDING_TTL_MS }
         if (activePending != null) {
             if (lower in setOf("confirm", "yes", "yes confirm", "confirm send", "confirm delete", "proceed")) {
                 pendingAction = null

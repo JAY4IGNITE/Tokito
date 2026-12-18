@@ -34,7 +34,7 @@ class ChatContextManagerTest {
             history = history,
             events = emptyList(),
             memories = emptyList(),
-            modelId = ModelCatalog.ID_QWEN_0_5B,
+            modelId = ModelCatalog.ID_QWEN,
             settings = settings
         )
 
@@ -63,7 +63,7 @@ class ChatContextManagerTest {
             history = longHistory,
             events = emptyList(),
             memories = emptyList(),
-            modelId = ModelCatalog.ID_QWEN_0_5B,
+            modelId = ModelCatalog.ID_QWEN,
             settings = ChatSettings(
                 contextBudget = ContextBudgetPreset.COMPACT_768,
                 compactOlderTurnsAutomatically = true
@@ -90,7 +90,7 @@ class ChatContextManagerTest {
             history = history,
             events = emptyList(),
             memories = emptyList(),
-            modelId = ModelCatalog.ID_QWEN_0_5B,
+            modelId = ModelCatalog.ID_QWEN,
             settings = ChatSettings(contextBudget = ContextBudgetPreset.COMPACT_768),
             tokenCounter = { s -> (s.length + 1) / 2 }
         )
@@ -126,7 +126,7 @@ class ChatContextManagerTest {
             history = emptyList(),
             events = events,
             memories = memories,
-            modelId = ModelCatalog.ID_GEMMA_1_1,
+            modelId = ModelCatalog.ID_QWEN,
             settings = ChatSettings(autoIncludePersonalContext = true),
             attachment = attachment
         )
@@ -139,7 +139,7 @@ class ChatContextManagerTest {
             history = emptyList(),
             events = events,
             memories = memories,
-            modelId = ModelCatalog.ID_GEMMA_1_1,
+            modelId = ModelCatalog.ID_QWEN,
             settings = ChatSettings(autoIncludePersonalContext = false)
         )
         assertTrue(withoutPersonal.selectedEvents.isEmpty())
@@ -148,10 +148,10 @@ class ChatContextManagerTest {
 
     @Test
     fun modelContextCapsAreRespectedByCatalog() {
-        assertEquals(1280, ModelCatalog.maxContextTokensFor(ModelCatalog.ID_QWEN_0_5B, requestedLimit = 2048))
-        assertEquals(768, ModelCatalog.maxContextTokensFor(ModelCatalog.ID_GEMMA_1_1, requestedLimit = 768))
-        assertEquals(2048, ModelCatalog.maxContextTokensFor(ModelCatalog.ID_GEMMA_1_1, requestedLimit = null))
-        assertEquals(4096, ModelCatalog.maxContextTokensFor(ModelCatalog.ID_LFM_230M, requestedLimit = null))
+        assertEquals(2048, ModelCatalog.maxContextTokensFor(ModelCatalog.ID_QWEN, requestedLimit = 2048))
+        assertEquals(3072, ModelCatalog.maxContextTokensFor(ModelCatalog.ID_QWEN, requestedLimit = 9999))
+        assertEquals(768, ModelCatalog.maxContextTokensFor(ModelCatalog.ID_QWEN, requestedLimit = 768))
+        assertEquals(3072, ModelCatalog.maxContextTokensFor(ModelCatalog.ID_QWEN, requestedLimit = null))
     }
 
     @Test

@@ -10,14 +10,14 @@ import java.util.Date
 import java.util.Locale
 
 enum class ResponseStyle(val label: String, val instruction: String, val outputReserveTokens: Int) {
-    CONCISE("Concise", "Be concise, clear, and direct. Use short bullets when listing items.", 220),
-    BALANCED("Balanced", "Give clear, helpful, well-structured answers using markdown when useful.", 320),
-    DETAILED("Detailed", "Give thorough, well-structured explanations with concrete examples and step-by-step clarity.", 460)
+    CONCISE("Concise", "Answer in one or two short sentences.", 220),
+    BALANCED("Balanced", "Answer clearly and briefly. Use a short list only when listing several items.", 320),
+    DETAILED("Detailed", "Explain step by step, with a concrete example.", 460)
 }
 
 enum class TemperaturePreset(val label: String, val value: Float, val topK: Int) {
     FOCUSED("Focused", 0.2f, 20),
-    BALANCED("Balanced", 0.6f, 40),
+    BALANCED("Balanced", 0.5f, 30),
     CREATIVE("Creative", 0.9f, 50)
 }
 
@@ -174,7 +174,9 @@ object ChatContextManager {
         // 1. System prompt block (custom instructions + style + date anchor)
         val dateLabel = SimpleDateFormat("EEE, d MMM yyyy, h:mm a", Locale.getDefault()).format(Date(nowMillis))
         val systemBlock = buildString {
-            append("You are Tokito, an on-device personal AI assistant. Current date/time: $dateLabel. ")
+            // Plain wording in the shape Qwen was tuned on. Without the "no code" line a 0.5B model answers
+            // greetings with Python snippets.
+            append("You are Tokito, a friendly and helpful assistant on the user's phone. Reply in plain, natural language and do not write code unless the user asks for code. Today is $dateLabel. ")
             append(settings.responseStyle.instruction)
             val custom = clampText(settings.systemPrompt, 280)
             if (custom.isNotBlank()) {
@@ -428,11 +430,9 @@ object ChatContextManager {
         GEMMA
     }
 
-    private fun promptFormatFor(modelId: String?): PromptFormat = when (modelId) {
-        ModelCatalog.ID_GEMMA_1_1, ModelCatalog.ID_GEMMA_2B -> PromptFormat.COMPLETION
-        ModelCatalog.ID_QWEN_0_5B -> PromptFormat.CHATML
-        else -> PromptFormat.GEMMA
-    }
+    // The bundled model (Qwen 3.5) is trained on ChatML.
+    @Suppress("UNUSED_PARAMETER")
+    private fun promptFormatFor(modelId: String?): PromptFormat = PromptFormat.CHATML
 
     private fun formatTurn(turn: ChatHistoryEntity, format: PromptFormat): String {
         val msg = clampText(turn.message, 420)

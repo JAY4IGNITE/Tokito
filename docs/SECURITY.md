@@ -1,6 +1,6 @@
 # Security Model & Cryptography
 
-Tokito is designed around local-first processing: notifications, documents, and AI inference stay on the device. External network calls occur only for optional model downloads (Hugging Face), optional Google Safe Browsing URL lookups, and optional encrypted backups.
+Tokito is designed around local-first processing: notifications, documents, and AI inference stay on the device. External network calls occur only for optional encrypted backups and for Gmail / Outlook when the user connects them. Links, QR codes, documents, chat and the AI model never use the network.
 
 ## On-Device Data Protection
 
@@ -14,11 +14,12 @@ Tokito is designed around local-first processing: notifications, documents, and 
 ## Link & Message Threat Detection
 
 - **Local URL Hygiene (`LinkScanner.kt`)**:
-  - Runs offline at 0 ms network latency: detects `@` userinfo tricks, raw IP hosts, punycode/IDN homographs, Levenshtein brand typosquatting, and deceptive `upi://pay` collect requests.
-- **Google Safe Browsing (`SafeBrowsingClient.kt`)**:
-  - Enabled only when `SAFE_BROWSING_API_KEY` is configured in `local.properties`. Only the URL is sent to Google; `Unavailable` results are not cached so transient offline states recover automatically.
+  - Runs offline at 0 ms network latency: detects `@` userinfo tricks, raw IP hosts, punycode/IDN homographs, Levenshtein brand typosquatting, and `upi://collect` requests, brand names glued into longer domains, and sign-in pages hosted on open publishing sites.
+- **Offline threat list (`ThreatHostList.kt`)**:
+  - A snapshot of known phishing hosts (Phishing.Database, ~390,000 hosts, dated 2026-12-18) ships in `assets/security/threat-hosts.bin` as sorted 8-byte SHA-256 prefixes and is checked with a binary search. No link is ever sent to any server. Rebuild it with `node scripts/build-threat-hosts.js <list.txt>`; it is a snapshot, so the heuristics above still judge every link alone.
 - **Prompt Injection & Scam Vectors**:
-  - `PromptInjectionGuard` runs `sec_guard.tflite` (falling back to regex anchors if the native interpreter is unavailable) before LLM extraction.
+  - `PromptInjectionGuard` runs `sec_guard.tflite` (falling back to regex anchors) on captured notifications before LLM extraction. It does not yet screen email bodies, chat input or documents.
+  - `EmailThreatScanner` scores each inbox message (failed SPF/DKIM/DMARC, forged display names, links whose text and target differ, dangerous links, scam wording) and `EmailThreatNotifier` alerts on likely phishing. Only inbox mail is judged.
   - `ThreatVectorClassifier` scores incoming text against scam anchor embeddings using `Model2VecEmbedder`.
 
 ## Zero-Knowledge Encrypted Backup (`BackupCrypto.kt`)
@@ -29,5 +30,7 @@ Tokito is designed around local-first processing: notifications, documents, and 
 
 ## Known Boundaries
 
-- **Backend Auth Mode**: In `backend/src/server.js`, if `FIREBASE_PROJECT_ID` is unset, `requireAuth` falls back to a shared `'local_user'` identity for local development. `Backend.kt` currently does not attach a bearer token, so production deployments requiring per-user isolation must configure client auth tokens alongside `FIREBASE_PROJECT_ID`.
+- **Backend Auth Mode**: `Backend.kt` attaches the signed-in user's Firebase ID token, and the server requires a verified email on `/v1/backup`. `server.js` refuses to start without `FIREBASE_PROJECT_ID`.
 - **Android Keystore Scope**: `BackupManager` excludes `backup-key.bin` from backup archives so a restored device keeps its own backup key, while `Vault` files are re-encrypted under the backup master password during transit.
+- **Database encryption**: the whole Room database (cached mail, captured notifications, chat, tasks) is encrypted with SQLCipher (AES-256). The passphrase is random and sealed in the Vault, so the file is unreadable off this phone. An existing plain database is converted on first start after the update, checked table by table, and the plain copy is overwritten and deleted. If conversion fails the app keeps the plain database and retries next start. Backups carry a plain copy protected by the backup password; the database key is never backed up.
+- **Language model**: Qwen 3.5 0.8B ships inside the APK (checked against its SHA-256 when the app is built), so Tokito never downloads a model at runtime.

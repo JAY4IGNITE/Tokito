@@ -32,5 +32,9 @@ data class CachedEmailEntity(
     val snippet: String = "",
     val bodyText: String = "",
     val receivedAt: Long = System.currentTimeMillis(),
-    val isUnread: Boolean = false
+    val isUnread: Boolean = false,
+    /** 0 = no signals, 1 = suspicious, 2 = likely phishing or scam (see EmailThreatScanner). */
+    val threatLevel: Int = 0,
+    /** Plain-language reasons, one per line. */
+    val threatReasons: String = ""
 )

@@ -59,15 +59,13 @@ class AssistantIntentDispatcher(
         query: String,
         events: List<CapturedEvent> = emptyList(),
         memories: List<Memory> = emptyList(),
-        shouldSpeak: Boolean = false,
-        capturedFrame: Bitmap? = null
+        shouldSpeak: Boolean = false
     ): AssistantResponse = processChatTurn(
         query = query,
         history = emptyList(),
         events = events,
         memories = memories,
-        shouldSpeak = shouldSpeak,
-        capturedFrame = capturedFrame
+        shouldSpeak = shouldSpeak
     )
 
     suspend fun processChatTurn(
@@ -79,7 +77,6 @@ class AssistantIntentDispatcher(
         attachment: ChatAttachment? = null,
         forcedSummary: String? = null,
         shouldSpeak: Boolean = false,
-        capturedFrame: Bitmap? = null,
         onSaveMemory: (suspend (key: String, value: String) -> Unit)? = null,
         onContextBuilt: ((ContextWindowReport) -> Unit)? = null,
         onStreamChunk: ((String) -> Unit)? = null,
@@ -90,11 +87,10 @@ class AssistantIntentDispatcher(
         // need the user's casing ("type Hello Ravi") slice the same string we matched on.
         val cleaned = trimmed.replace(prefixRegex, "").trim()
         val lower = cleaned.lowercase()
-        Log.d(tag, "Processing query: '$trimmed' (cleaned: '$lower', historyTurns=${history.size})")
+        Log.d(tag, "Processing query (${trimmed.length} chars, historyTurns=${history.size})")
 
         val app = context.applicationContext as? TokitoApp
         val engine = app?.extractionEngine
-        val routing = com.teamtokito.tokito.models.SmartModelRouter.route(context, cleaned)
 
         fun reply(
             message: String,
@@ -102,8 +98,8 @@ class AssistantIntentDispatcher(
             type: ActionCategory = ActionCategory.CONVERSATION,
             success: Boolean = true,
             label: String? = null,
-            modelName: String? = routing.targetModel.name,
-            modelBadge: String? = routing.useCase.badge,
+            modelName: String? = "Tokito AI",
+            modelBadge: String? = "On-device",
             contextReport: ContextWindowReport? = null,
             wasStoppedEarly: Boolean = false
         ): AssistantResponse {
@@ -131,6 +127,10 @@ class AssistantIntentDispatcher(
                 modelName = "Instant Mode", modelBadge = "On-device commands"
             )
         }
+
+        // Greetings and thanks are answered instantly and the same way every time. A 0.5B model asked to
+        // answer "hi" is the one place it reliably rambles (it once replied with a Python snippet).
+        smallTalkReply(lower)?.let { return@withContext reply(it, modelName = "Instant Mode", modelBadge = "On-device") }
 
         // 1. Reminders: "remind me to call mom in 30 minutes", "set a reminder at 5 pm to submit the deck"
         if (Regex("^(remind me|set (a )?reminder|reminder)\\b").containsMatchIn(lower)) {
@@ -218,40 +218,6 @@ class AssistantIntentDispatcher(
             val result = actionExecutor?.execute(ActionId.TOGGLE_FLASHLIGHT, params)
                 ?: ActionResult(false, "Flashlight control is unavailable.")
             return@withContext reply(result.message, type = ActionCategory.DEVICE_CONTROL, success = result.success, label = "Flashlight")
-        }
-
-        // Live Camera Vision Processing (Cactus Camera + VisualContextExtractor + Active LLM)
-        if (capturedFrame != null) {
-            val visualText = com.teamtokito.tokito.vision.VisualContextExtractor.extractVisualText(capturedFrame)
-            val visualLabels = com.teamtokito.tokito.vision.VisualContextExtractor.extractVisualLabels(capturedFrame)
-            val hasLlm = engine != null
-            val hasVisualContext = visualText.isNotBlank() || visualLabels.isNotEmpty()
-            val baseAnswer = if (hasLlm && hasVisualContext) {
-                val contextParts = buildList {
-                    if (visualLabels.isNotEmpty()) add("Detected objects/scene: ${visualLabels.joinToString(", ")}.")
-                    if (visualText.isNotBlank()) add("Visible text: \"$visualText\".")
-                }.joinToString(" ")
-                val prompt = "You are looking through the device camera. $contextParts User question: \"$cleaned\". Provide a direct, natural, spoken answer describing what you see."
-                val llmResp = engine.generateChatResponse(prompt)
-                if (!llmResp.isNullOrBlank()) {
-                    llmResp
-                } else {
-                    com.teamtokito.tokito.vision.VisualContextExtractor.synthesizeVisualResponse(cleaned, visualText, visualLabels)
-                }
-            } else {
-                com.teamtokito.tokito.vision.VisualContextExtractor.synthesizeVisualResponse(cleaned, visualText, visualLabels)
-            }
-            val visionAnswer = baseAnswer
-
-            return@withContext reply(
-                message = visionAnswer,
-                spoken = visionAnswer,
-                type = ActionCategory.CONVERSATION,
-                success = true,
-                label = "Live Vision",
-                modelName = "Camera",
-                modelBadge = "Camera · Live Vision"
-            )
         }
 
         val activeModelId = ModelCatalog.getActiveModelId(context)
@@ -373,18 +339,16 @@ class AssistantIntentDispatcher(
         val activeModelName = ModelCatalog.getModelById(activeModelId)?.name ?: "Instant Mode"
         val fallback = if (!hasInstalledLlm) {
             """
-            I'm currently in **Instant Mode** without a downloaded on-device LLM, so open-ended chat generation isn't loaded yet.
+            I'm still getting my AI ready for the first time, so I can't chat freely yet. Give me a minute and ask again.
 
-            Right now I can still help immediately with:
-            - **Device actions**: `"open whatsapp"`, `"turn on flashlight"`, `"remind me in 20 minutes"`
-            - **Your data**: `"what's pending"`, `"remember my Wi-Fi password is ..."`
-            - **Attachments**: attach a photo/document using **+** to extract text
-            - **Quick math & clock**: `"18% of 450"`, `"what time is it"`
-
-            To unlock full multi-turn AI chat and streaming replies, tap the **model chip above** and download **Qwen 2.5 0.5B** or **Gemma**.
+            Meanwhile I can already help with:
+            - **Device actions**: "open whatsapp", "turn on flashlight", "remind me in 20 minutes"
+            - **Your data**: "what's pending", "remember my Wi-Fi password is ..."
+            - **Attachments**: tap **+** to read text from a photo or document
+            - **Quick math & clock**: "18% of 450", "what time is it"
             """.trimIndent()
         } else {
-            "$activeModelName could not generate a reply for that prompt right now. Try adjusting your Context Window or starting a new chat."
+            "I couldn't come up with a reply to that. Try rephrasing it, or start a new chat."
         }
         reply(fallback, success = false, label = "AI Unavailable", contextReport = offlineReport)
     }
@@ -459,6 +423,25 @@ class AssistantIntentDispatcher(
         }
 
         return null
+    }
+
+    /** A fixed reply for plain greetings, thanks and "who are you"; null for anything else. */
+    internal fun smallTalkReply(lower: String): String? {
+        val t = lower.trim().trimEnd('!', '.', '?', ' ')
+        return when {
+            Regex("(hi+|hello+|hey+|hey there|hi there|namaste|namaskar|vanakkam|yo)").matches(t) ->
+                "Hi! I'm Tokito. I can set reminders, open apps, check your commitments and answer questions. What would you like?"
+            Regex("good (morning|afternoon|evening)( tokito)?").matches(t) ->
+                "Good ${t.substringAfter("good ").substringBefore(" tokito")}! What can I do for you?"
+            Regex("good night( tokito)?").matches(t) -> "Good night! I'll be here when you need me."
+            Regex("(thanks|thank you|thankyou|thx|ty|thanks a lot|thank you so much)( tokito)?").matches(t) -> "You're welcome!"
+            Regex("(how are you|how are you doing|how's it going|hows it going|what's up|whats up|sup)").matches(t) ->
+                "Doing well, thanks for asking! What can I help you with?"
+            Regex("(who are you|what are you|what is your name|what's your name|your name)").matches(t) ->
+                "I'm Tokito, your assistant. I run on this phone, so what you tell me stays here."
+            Regex("(ok|okay|cool|nice|great|alright|got it)").matches(t) -> "👍"
+            else -> null
+        }
     }
 
     private fun parseRememberFact(text: String): Pair<String, String>? {

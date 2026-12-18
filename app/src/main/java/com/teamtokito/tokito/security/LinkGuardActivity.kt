@@ -1,9 +1,12 @@
 package com.teamtokito.tokito.security
 
+import com.teamtokito.tokito.R
+
+import androidx.compose.ui.res.stringResource
+
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -69,7 +72,7 @@ import kotlinx.coroutines.delay
  * LinkGuard: the screen every tapped link passes through when Tokito is the phone's link opener
  * (see [BrowserRouter]), and the target of Tokito's own "suspicious link" alerts.
  *
- *  1. Checking: the link is checked on the phone and, when online, against Google Safe Browsing.
+ *  1. Checking: the link is checked on the phone, offline.
  *  2. Safe: says so, says how it was checked, and hands the link to the user's browser a moment
  *     later (or at once with "Open now").
  *  3. Caution / Danger: explains every reason in plain words. "Go back" is the primary action;
@@ -100,10 +103,14 @@ class LinkGuardActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        // After setContent has run (this is posted), so the overlay is added on top of the screen.
+        window.decorView.post { com.teamtokito.tokito.ui.components.installMessageHost(this) }
 
         val url = intent.getStringExtra(EXTRA_URL)
             ?: intent.dataString
             ?: run { finish(); return }
+        // Exported, so any app can call it: only web links are ever handed on, never intent:, file:, content: etc.
+        if (!LinkScanner.isHttpUrl(url)) { finish(); return }
         val blockUnsafe = intent.getBooleanExtra(EXTRA_BLOCK_UNSAFE, false)
 
         setContent {
@@ -127,7 +134,7 @@ class LinkGuardActivity : ComponentActivity() {
         if (forwarded || isFinishing) return
         forwarded = true
         if (BrowserRouter.open(this, url) == null) {
-            Toast.makeText(this, "No app available to open this link", Toast.LENGTH_SHORT).show()
+            com.teamtokito.tokito.ui.components.Messages.show(getString(R.string.lg_no_app))
         }
         finish()
     }
@@ -194,7 +201,7 @@ private fun Checking(url: String) {
         )
         Spacer(Modifier.height(Space.m))
         Text(
-            "Checking this link…",
+            stringResource(R.string.lg_checking),
             style = MaterialTheme.typography.bodyLarge,
             color = colors.textMid
         )
@@ -221,12 +228,12 @@ private fun Result(
     val colors = Tokito.colors
     val blocked = blockUnsafe && v.level == LinkScanner.RiskLevel.DANGER
     val (icon: ImageVector, tint: Color, headline: String) = when (v.level) {
-        LinkScanner.RiskLevel.SAFE -> Triple(AppleSymbols.ShieldCheck, colors.success, "This link looks safe")
-        LinkScanner.RiskLevel.CAUTION -> Triple(AppleSymbols.ShieldAlert, colors.warning, "Be careful with this link")
+        LinkScanner.RiskLevel.SAFE -> Triple(AppleSymbols.ShieldCheck, colors.success, stringResource(R.string.lg_safe))
+        LinkScanner.RiskLevel.CAUTION -> Triple(AppleSymbols.ShieldAlert, colors.warning, stringResource(R.string.lg_caution))
         LinkScanner.RiskLevel.DANGER -> Triple(
             AppleSymbols.ShieldAlert,
             colors.danger,
-            if (blocked) "Malicious link blocked — do not open" else "This link is not safe"
+            if (blocked) stringResource(R.string.lg_blocked) else stringResource(R.string.lg_unsafe)
         )
     }
     val safe = v.level == LinkScanner.RiskLevel.SAFE
@@ -270,19 +277,18 @@ private fun Result(
 
         // What was checked, and what each check found.
         InsetGroup(
-            header = if (safe) "How Tokito checked it" else "Why Tokito stopped it",
-            footer = checkedFooter(v)
+            header = if (safe) stringResource(R.string.lg_how_checked) else stringResource(R.string.lg_why_stopped),
+            footer = stringResource(R.string.lg_footer_local)
         ) {
             if (safe) {
                 row("local", Inset.iconInset) {
                     InsetRow(
-                        title = "No warning signs",
-                        subtitle = "Checked on this phone: the address, the domain and known scam patterns",
+                        title = stringResource(R.string.lg_no_warning),
+                        subtitle = stringResource(R.string.lg_no_warning_sub),
                         icon = AppleSymbols.CheckCircle,
                         iconTint = colors.success
                     )
                 }
-                row("google", Inset.iconInset) { GoogleRow(v.google) }
             } else {
                 v.reasons.forEachIndexed { i, reason ->
                     // "Claim: what it means" reads as a bold line and an explanation under it.
@@ -299,13 +305,10 @@ private fun Result(
                         )
                     }
                 }
-                if (v.google != LinkChecker.GoogleStatus.Listed) {
-                    row("google", Inset.iconInset) { GoogleRow(v.google, stopped = true) }
-                }
             }
         }
 
-        InsetGroup(header = "The full link") {
+        InsetGroup(header = stringResource(R.string.lg_full_link)) {
             row("url") {
                 Text(
                     v.url,
@@ -322,27 +325,27 @@ private fun Result(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             if (safe) {
-                PrimaryButton(text = "Open now" + (browserLabel?.let { " in $it" } ?: ""), onClick = onOpen)
+                PrimaryButton(text = if (browserLabel != null) stringResource(R.string.lg_open_now_in, browserLabel) else stringResource(R.string.lg_open_now), onClick = onOpen)
                 Spacer(Modifier.height(Space.xs))
                 Text(
-                    "Opening automatically…",
+                    stringResource(R.string.lg_opening_auto),
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.textMid
                 )
-                LinkButton(text = "Cancel", onClick = onGoBack)
+                LinkButton(text = stringResource(R.string.lg_cancel), onClick = onGoBack)
             } else {
-                PrimaryButton(text = if (blocked) "Close safely" else "Go back", onClick = onGoBack)
+                PrimaryButton(text = if (blocked) stringResource(R.string.lg_close_safely) else stringResource(R.string.lg_go_back), onClick = onGoBack)
                 if (!blocked) {
                     Spacer(Modifier.height(Space.s))
                     if (v.level == LinkScanner.RiskLevel.DANGER) {
-                        LinkButton(text = "I understand the risk, open anyway", color = colors.danger, onClick = onOpen)
+                        LinkButton(text = stringResource(R.string.lg_open_anyway_risk), color = colors.danger, onClick = onOpen)
                     } else {
-                        SecondaryButton(text = "Open anyway", onClick = onOpen)
+                        SecondaryButton(text = stringResource(R.string.lg_open_anyway), onClick = onOpen)
                     }
                 } else {
                     Spacer(Modifier.height(Space.xs))
                     Text(
-                        "ScanGuard flagged this QR/link as dangerous and blocked opening it.",
+                        stringResource(R.string.lg_scanguard_blocked),
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.danger,
                         textAlign = TextAlign.Center
@@ -352,56 +355,6 @@ private fun Result(
         }
     }
     }
-}
-
-@Composable
-private fun GoogleRow(status: LinkChecker.GoogleStatus, stopped: Boolean = false) {
-    val colors = Tokito.colors
-    when (status) {
-        // On a stopped link a green tick would read as a contradiction: say what it means instead.
-        LinkChecker.GoogleStatus.NotListed if stopped -> InsetRow(
-            title = "Not on Google's list yet",
-            subtitle = "New scam sites are often not listed yet. Tokito caught this one on the phone.",
-            subtitleLines = Int.MAX_VALUE,
-            icon = AppleSymbols.InfoCircle,
-            iconTint = colors.textMid
-        )
-        LinkChecker.GoogleStatus.NotListed -> InsetRow(
-            title = "Not on Google's unsafe list",
-            subtitle = "Google Safe Browsing does not list this page as phishing or malware",
-            icon = AppleSymbols.CheckCircle,
-            iconTint = colors.success
-        )
-        LinkChecker.GoogleStatus.Listed -> InsetRow(
-            title = "On Google's unsafe list",
-            icon = AppleSymbols.ShieldAlert,
-            iconTint = colors.danger
-        )
-        LinkChecker.GoogleStatus.Offline -> InsetRow(
-            title = "Google check unavailable",
-            subtitle = "No connection, so only the on-phone check ran",
-            icon = AppleSymbols.InfoCircle,
-            iconTint = colors.textMid
-        )
-        LinkChecker.GoogleStatus.NotConfigured -> InsetRow(
-            title = "Google check not set up",
-            subtitle = "Only the on-phone check ran",
-            icon = AppleSymbols.InfoCircle,
-            iconTint = colors.textMid
-        )
-        LinkChecker.GoogleStatus.NotApplicable -> InsetRow(
-            title = "Checked on this phone",
-            subtitle = "Google only checks web links",
-            icon = AppleSymbols.InfoCircle,
-            iconTint = colors.textMid
-        )
-    }
-}
-
-private fun checkedFooter(v: LinkChecker.Verdict): String = when (v.google) {
-    LinkChecker.GoogleStatus.Listed, LinkChecker.GoogleStatus.NotListed ->
-        "Checked on this phone and with Google Safe Browsing. Only the link was sent to Google, nothing else."
-    else -> "Checked on this phone. Nothing was sent anywhere."
 }
 
 private fun hostOf(url: String): String =

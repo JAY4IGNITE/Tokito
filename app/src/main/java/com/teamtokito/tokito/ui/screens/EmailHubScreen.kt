@@ -59,7 +59,8 @@ import com.teamtokito.tokito.email.EmailFolder
 import com.teamtokito.tokito.email.EmailOAuthManager
 import com.teamtokito.tokito.email.EmailProvider
 import com.teamtokito.tokito.email.EmailRepository
-import com.teamtokito.tokito.email.EmailTokenStore
+import com.teamtokito.tokito.email.EmailThreatNotifier
+import com.teamtokito.tokito.email.EmailThreatScanner
 import com.teamtokito.tokito.ui.components.AppleSymbols
 import com.teamtokito.tokito.ui.components.BarIconButton
 import com.teamtokito.tokito.ui.components.ChipButton
@@ -127,21 +128,20 @@ fun EmailHubScreen(onBack: (() -> Unit)? = null) {
     var composeInitialSubject by remember { mutableStateOf("") }
     var confirmDelete by remember { mutableStateOf<CachedEmailEntity?>(null) }
     var confirmDisconnect by remember { mutableStateOf<EmailAccountEntity?>(null) }
-    var showClientIdConfig by remember { mutableStateOf(false) }
+    var connecting by remember { mutableStateOf(false) }
+    var alertsOn by remember { mutableStateOf(EmailThreatNotifier.isEnabled(context)) }
+    val gmailReady = remember { EmailOAuthManager.isConfigured(EmailProvider.GMAIL) }
+    val outlookReady = remember { EmailOAuthManager.isConfigured(EmailProvider.OUTLOOK) }
 
     fun connectProvider(provider: EmailProvider) {
         if (busy) return
-        val cid = EmailTokenStore.getClientId(context, provider)
-        if (cid.isBlank()) {
-            showClientIdConfig = true
-            statusBanner = "Enter your ${provider.label} OAuth Client ID to connect." to true
-            return
-        }
         busy = true
+        connecting = true
         statusBanner = null
         scope.launch {
             val res = EmailOAuthManager.startConnect(context, provider)
             busy = false
+            connecting = false
             res.onSuccess { addr ->
                 haptics.confirm()
                 statusBanner = "Connected $addr (${provider.label})" to false
@@ -202,6 +202,18 @@ fun EmailHubScreen(onBack: (() -> Unit)? = null) {
                 LinearProgressIndicator(Modifier.fillMaxWidth())
             }
         }
+        if (connecting) {
+            item(key = "email-connecting") {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = Space.gutter, vertical = Space.xs),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("Finish signing in in your browser…", style = MaterialTheme.typography.bodySmall, color = colors.textMid)
+                    LinkButton(text = "Cancel", onClick = { EmailOAuthManager.cancelPending() })
+                }
+            }
+        }
 
         statusBanner?.let { (msg, isErr) ->
             item(key = "email-status") {
@@ -244,8 +256,8 @@ fun EmailHubScreen(onBack: (() -> Unit)? = null) {
                             )
                         }
                     }
-                    ChipButton(label = "+ Gmail", onClick = { connectProvider(EmailProvider.GMAIL) })
-                    ChipButton(label = "+ Outlook", onClick = { connectProvider(EmailProvider.OUTLOOK) })
+                    if (gmailReady) ChipButton(label = "+ Gmail", onClick = { connectProvider(EmailProvider.GMAIL) })
+                    if (outlookReady) ChipButton(label = "+ Outlook", onClick = { connectProvider(EmailProvider.OUTLOOK) })
                 }
 
                 if (accounts.isNotEmpty()) {
@@ -253,27 +265,24 @@ fun EmailHubScreen(onBack: (() -> Unit)? = null) {
                         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(Space.xs)
                     ) {
+                        ChipButton(
+                            label = if (alertsOn) "Scam alerts on" else "Scam alerts off",
+                            icon = AppleSymbols.ShieldCheck,
+                            tint = if (alertsOn) colors.accent else colors.textMid,
+                            onClick = {
+                                alertsOn = !alertsOn
+                                EmailThreatNotifier.setEnabled(context, alertsOn)
+                                haptics.tick()
+                            }
+                        )
                         accounts.forEach { acc ->
-                            val disconnectInteraction = remember { MutableInteractionSource() }
-                            val haptics = rememberHaptics()
-                            Text(
-                                text = "Disconnect ${acc.emailAddress}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = colors.textMid,
-                                modifier = Modifier
-                                    .pressScale(disconnectInteraction, 0.95f)
-                                    .clip(CircleShape)
-                                    .background(colors.fill)
-                                    .border(0.5.dp, colors.cardBorder, CircleShape)
-                                    .clickable(
-                                        interactionSource = disconnectInteraction,
-                                        indication = null,
-                                        role = Role.Button
-                                    ) {
-                                        haptics.tick()
-                                        confirmDisconnect = acc
-                                    }
-                                    .padding(horizontal = 10.dp, vertical = 5.dp)
+                            ChipButton(
+                                label = "Disconnect ${acc.emailAddress}",
+                                tint = colors.danger,
+                                onClick = {
+                                    haptics.tick()
+                                    confirmDisconnect = acc
+                                }
                             )
                         }
                     }
@@ -319,24 +328,26 @@ fun EmailHubScreen(onBack: (() -> Unit)? = null) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
                             Icon(AppleSymbols.Envelope, contentDescription = null, tint = colors.accent, modifier = Modifier.size(28.dp))
                             Column {
-                                Text("Connect Gmail or Outlook", style = MaterialTheme.typography.titleMedium, color = colors.textHigh)
-                                Text("Tokens stay in Android Keystore + Tink Vault", style = MaterialTheme.typography.bodySmall, color = colors.textMid)
+                                Text("Connect your email", style = MaterialTheme.typography.titleMedium, color = colors.textHigh)
+                                Text("You sign in with Google or Microsoft. Tokito never sees your password.", style = MaterialTheme.typography.bodySmall, color = colors.textMid)
                             }
                         }
                         Text(
-                            "Connect as many Gmail or Outlook accounts as you need. Tokito reads, drafts, sends, and deletes mail directly from this phone with zero cloud AI.",
+                            "Tokito checks new mail on this phone and warns you about scams and phishing before you open them.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = colors.textMid
                         )
+                        if (!gmailReady && !outlookReady) {
+                            Text("Email sign-in isn't available in this version of the app.", style = MaterialTheme.typography.bodySmall, color = colors.textMid)
+                        }
                         Row(horizontalArrangement = Arrangement.spacedBy(Space.s), modifier = Modifier.fillMaxWidth()) {
-                            Box(modifier = Modifier.weight(1f)) {
+                            if (gmailReady) Box(modifier = Modifier.weight(1f)) {
                                 PrimaryButton(text = "Connect Gmail", onClick = { connectProvider(EmailProvider.GMAIL) })
                             }
-                            Box(modifier = Modifier.weight(1f)) {
+                            if (outlookReady) Box(modifier = Modifier.weight(1f)) {
                                 SecondaryButton(text = "Connect Outlook", onClick = { connectProvider(EmailProvider.OUTLOOK) })
                             }
                         }
-                        LinkButton(text = "Configure OAuth Client IDs", onClick = { showClientIdConfig = true })
                     }
                 }
             }
@@ -356,9 +367,22 @@ fun EmailHubScreen(onBack: (() -> Unit)? = null) {
                     }
                     InsetRow(
                         title = item.subject,
-                        subtitle = "${item.fromAddress.ifBlank { item.toAddresses }} · ${item.snippet}",
-                        icon = if (item.isUnread) AppleSymbols.Envelope else AppleSymbols.DocText,
-                        iconTint = if (item.isUnread) colors.accent else colors.textMid,
+                        subtitle = when (item.threatLevel) {
+                            EmailThreatScanner.DANGER -> "Likely scam · ${item.fromAddress.ifBlank { item.toAddresses }}"
+                            EmailThreatScanner.SUSPICIOUS -> "Suspicious · ${item.fromAddress.ifBlank { item.toAddresses }}"
+                            else -> "${item.fromAddress.ifBlank { item.toAddresses }} · ${item.snippet}"
+                        },
+                        icon = when {
+                            item.threatLevel > 0 -> AppleSymbols.ShieldAlert
+                            item.isUnread -> AppleSymbols.Envelope
+                            else -> AppleSymbols.DocText
+                        },
+                        iconTint = when {
+                            item.threatLevel == EmailThreatScanner.DANGER -> colors.danger
+                            item.threatLevel == EmailThreatScanner.SUSPICIOUS -> colors.warning
+                            item.isUnread -> colors.accent
+                            else -> colors.textMid
+                        },
                         value = timeLabel,
                         chevron = true,
                         onClick = { readingEmail = item }
@@ -386,6 +410,29 @@ fun EmailHubScreen(onBack: (() -> Unit)? = null) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     StatusPill(text = mail.provider, tint = colors.accent)
                     if (mail.isUnread) StatusPill(text = "Unread", tint = colors.warning)
+                    if (mail.threatLevel == EmailThreatScanner.DANGER) StatusPill(text = "Likely scam", tint = colors.danger, icon = AppleSymbols.ShieldAlert)
+                    else if (mail.threatLevel == EmailThreatScanner.SUSPICIOUS) StatusPill(text = "Suspicious", tint = colors.warning, icon = AppleSymbols.ShieldAlert)
+                }
+                if (mail.threatLevel > 0) {
+                    val tint = if (mail.threatLevel == EmailThreatScanner.DANGER) colors.danger else colors.warning
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(MaterialTheme.shapes.medium)
+                            .background(tint.copy(alpha = 0.12f))
+                            .padding(Space.m)
+                            .semantics { liveRegion = LiveRegionMode.Polite },
+                        verticalArrangement = Arrangement.spacedBy(Space.xs)
+                    ) {
+                        Text(
+                            if (mail.threatLevel == EmailThreatScanner.DANGER) "Don't click links or reply" else "Be careful with this one",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = colors.textHigh
+                        )
+                        mail.threatReasons.lines().filter { it.isNotBlank() }.forEach { reason ->
+                            Text("• $reason", style = MaterialTheme.typography.bodySmall, color = colors.textMid)
+                        }
+                    }
                 }
                 Text(mail.subject, style = MaterialTheme.typography.headlineSmall, color = colors.textHigh)
                 if (mail.fromAddress.isNotBlank()) {
@@ -403,7 +450,24 @@ fun EmailHubScreen(onBack: (() -> Unit)? = null) {
                 Spacer(Modifier.height(Space.m))
                 Row(horizontalArrangement = Arrangement.spacedBy(Space.s), modifier = Modifier.fillMaxWidth()) {
                     Box(modifier = Modifier.weight(1f)) {
-                        PrimaryButton(
+                        if (mail.threatLevel > 0) PrimaryButton(
+                            text = "Report spam",
+                            onClick = {
+                                readingEmail = null
+                                busy = true
+                                scope.launch {
+                                    val res = EmailRepository.reportSpam(context, mail)
+                                    busy = false
+                                    res.onSuccess {
+                                        haptics.confirm()
+                                        statusBanner = "Moved to spam" to false
+                                    }.onFailure {
+                                        haptics.reject()
+                                        statusBanner = (it.message ?: "Couldn't move it to spam") to true
+                                    }
+                                }
+                            }
+                        ) else PrimaryButton(
                             text = "Reply",
                             onClick = {
                                 val replyTarget = mail.fromAddress.substringAfter('<').substringBefore('>').trim()
@@ -522,50 +586,6 @@ fun EmailHubScreen(onBack: (() -> Unit)? = null) {
                 )
             },
             dismissButton = { LinkButton(text = "Cancel", onClick = { confirmDisconnect = null }) }
-        )
-    }
-
-    if (showClientIdConfig) {
-        var googleCid by remember { mutableStateOf(EmailTokenStore.getClientId(context, EmailProvider.GMAIL)) }
-        var msCid by remember { mutableStateOf(EmailTokenStore.getClientId(context, EmailProvider.OUTLOOK)) }
-        AlertDialog(
-            onDismissRequest = { showClientIdConfig = false },
-            containerColor = colors.surface,
-            shape = MaterialTheme.shapes.extraLarge,
-            title = { Text("OAuth Client IDs", color = colors.textHigh) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
-                    Text(
-                        "Gmail redirect: ${EmailOAuthManager.GMAIL_REDIRECT_URI}\nOutlook redirect: ${EmailOAuthManager.REDIRECT_URI}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.textMid
-                    )
-                    TokitoTextField(
-                        value = googleCid,
-                        onValueChange = { googleCid = it },
-                        label = "Google OAuth Client ID",
-                        placeholder = "xxxx.apps.googleusercontent.com"
-                    )
-                    TokitoTextField(
-                        value = msCid,
-                        onValueChange = { msCid = it },
-                        label = "Microsoft Entra Client ID",
-                        placeholder = "00000000-0000-0000-0000-000000000000"
-                    )
-                }
-            },
-            confirmButton = {
-                LinkButton(
-                    text = "Save in Vault",
-                    onClick = {
-                        EmailTokenStore.saveClientIds(context, googleCid, msCid)
-                        showClientIdConfig = false
-                        haptics.confirm()
-                        statusBanner = "OAuth Client IDs saved securely in Vault." to false
-                    }
-                )
-            },
-            dismissButton = { LinkButton(text = "Cancel", onClick = { showClientIdConfig = false }) }
         )
     }
 }

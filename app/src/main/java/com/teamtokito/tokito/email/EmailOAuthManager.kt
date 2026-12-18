@@ -3,11 +3,16 @@ package com.teamtokito.tokito.email
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.os.Bundle
+
 import com.teamtokito.tokito.email.EmailJson.num
 import com.teamtokito.tokito.email.EmailJson.str
 import com.teamtokito.tokito.security.AppLock
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -76,12 +81,20 @@ object EmailOAuthManager {
             extra
     }
 
+    /** How long the browser sign-in may stay open before it is treated as abandoned. */
+    private const val SIGN_IN_TIMEOUT_MS = 5 * 60_000L
+
+    // Outlives any screen: a rotation or a back-press while the code is being exchanged must not
+    // lose the sign-in, so the exchange never runs in an activity's scope.
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    /** True when this build ships a client ID for [provider]. The app owner sets it; users never see it. */
+    fun isConfigured(provider: EmailProvider): Boolean = EmailTokenStore.getClientId(provider).isNotBlank()
+
     suspend fun startConnect(context: Context, provider: EmailProvider): Result<String> {
-        val clientId = EmailTokenStore.getClientId(context, provider)
+        val clientId = EmailTokenStore.getClientId(provider)
         if (clientId.isBlank()) {
-            return Result.failure(
-                IllegalStateException("Missing ${provider.label} OAuth Client ID. Tap Configure OAuth IDs or add it in local.properties.")
-            )
+            return Result.failure(IllegalStateException("${provider.label} sign-in isn't available in this build."))
         }
 
         val verifier = randomUrlSafeToken(48)
@@ -95,34 +108,53 @@ object EmailOAuthManager {
             .apply()
 
         val deferred = CompletableDeferred<Result<String>>()
+        pendingCallback?.complete(Result.failure(CancellationException("Replaced by a newer sign-in")))
         pendingCallback = deferred
 
-        val url = buildAuthUrl(provider, clientId, state, challenge)
-        val browserIntent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+        val browserIntent = Intent(Intent.ACTION_VIEW, Uri.parse(buildAuthUrl(provider, clientId, state, challenge))).apply {
             addCategory(Intent.CATEGORY_BROWSABLE)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            putExtra("android.support.customtabs.extra.SESSION", null as Bundle?)
         }
+        // The browser is another app, so leaving for it must not relock Tokito; the lock is
+        // handed back below on every way out, including an abandoned sign-in.
         AppLock.beginExternalTask()
-        return runCatching {
+        return try {
             context.startActivity(browserIntent)
-            deferred.await()
-        }.getOrElse { err ->
+            withTimeoutOrNull(SIGN_IN_TIMEOUT_MS) { deferred.await() }
+                ?: Result.failure(IllegalStateException("Sign-in timed out. Try again."))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        } finally {
             AppLock.endExternalTask()
-            pendingCallback = null
-            Result.failure(err)
+            // Only if still ours: a newer sign-in may already own the pending state.
+            if (pendingCallback === deferred) {
+                pendingCallback = null
+                context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply()
+            }
         }
     }
 
+    /** The user closed the browser without finishing; frees the waiting screen at once. */
+    fun cancelPending() {
+        pendingCallback?.complete(Result.failure(IllegalStateException("Sign-in cancelled.")))
+    }
+
+    /** Called by the redirect activity; returns at once, the exchange continues in [scope]. */
+    fun onRedirect(context: Context, uri: Uri) {
+        val appContext = context.applicationContext
+        scope.launch { handleRedirectUri(appContext, uri) }
+    }
+
     suspend fun handleRedirectUri(context: Context, uri: Uri) {
-        AppLock.endExternalTask()
         val deferred = pendingCallback
-        pendingCallback = null
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val expectedState = prefs.getString("state", null)
         val verifier = prefs.getString("verifier", null)
         val clientId = prefs.getString("clientId", null)
         val providerName = prefs.getString("provider", null)
+        // One use only: a replayed redirect finds nothing to match.
         prefs.edit().clear().apply()
 
         val outcome: Result<String> = runCatching {
@@ -139,6 +171,7 @@ object EmailOAuthManager {
             val tokens = exchangeCode(provider, requireNotNull(clientId), requireNotNull(verifier), code)
             EmailRepository.completeAccountConnection(context, provider, tokens).getOrThrow()
         }
+        if (outcome.isSuccess) runCatching { EmailSyncWorker.refresh(context) }
         deferred?.complete(outcome)
     }
 
@@ -149,12 +182,30 @@ object EmailOAuthManager {
         return refreshMutex.withLock {
             val recheck = EmailTokenStore.loadTokens(context, accountId) ?: return@withLock null
             if (!EmailTokenStore.isExpiringSoon(recheck)) return@withLock recheck.accessToken
-            val clientId = EmailTokenStore.getClientId(context, provider)
+            val clientId = EmailTokenStore.getClientId(provider)
             if (clientId.isBlank()) return@withLock recheck.accessToken
-            val refreshed = runCatching { refreshTokens(provider, clientId, refresh) }.getOrNull()
-                ?: return@withLock null
+            val refreshed = try {
+                refreshTokens(provider, clientId, refresh)
+            } catch (e: EmailApiException) {
+                // 400/401: the user revoked access or the grant expired, so they must sign in again.
+                if (e.httpCode == 400 || e.httpCode == 401) return@withLock null
+                return@withLock recheck.accessToken
+            } catch (e: java.io.IOException) {
+                // Offline: try the old token; the call itself then reports the network error.
+                return@withLock recheck.accessToken
+            }
             EmailTokenStore.saveTokens(context, accountId, refreshed)
             refreshed.accessToken
+        }
+    }
+
+    /** Tells Google to drop this app's access. Best effort: Microsoft offers no revoke call for phone apps. */
+    suspend fun revoke(context: Context, accountId: String, provider: EmailProvider) {
+        if (provider != EmailProvider.GMAIL) return
+        val t = EmailTokenStore.loadTokens(context, accountId) ?: return
+        val token = t.refreshToken ?: t.accessToken
+        runCatching {
+            postFormForTokens("https://oauth2.googleapis.com/revoke", mapOf("token" to token), null)
         }
     }
 

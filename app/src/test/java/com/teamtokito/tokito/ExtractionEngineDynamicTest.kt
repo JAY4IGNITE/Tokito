@@ -13,11 +13,11 @@ import java.io.File
 class ExtractionEngineDynamicTest {
 
     @Test
-    fun testCatalogHasGemma2Model() {
-        val model = ModelCatalog.getModelById(ModelCatalog.ID_GEMMA_2_2B)
-        assertNotNull(model)
-        assertEquals("Gemma 2 2B IT", model?.name)
-        assertTrue(model!!.downloadUrl.contains("litert-community"))
+    fun testCatalogShipsExactlyOneLanguageModel() {
+        val llms = ModelCatalog.models.filter { ModelCatalog.isLlmModel(it) }
+        assertEquals(1, llms.size)
+        assertEquals(ModelCatalog.ID_QWEN, llms.single().id)
+        assertNotNull(ModelCatalog.getModelById(ModelCatalog.ID_RULE_BASED))
     }
 
     @Test

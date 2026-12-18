@@ -100,7 +100,6 @@ import com.teamtokito.tokito.automation.ChatAttachment
 import com.teamtokito.tokito.automation.ChatContextManager
 import com.teamtokito.tokito.automation.ChatPreferences
 import com.teamtokito.tokito.automation.ContextWindowReport
-import com.teamtokito.tokito.cactus.MirageVLM
 import com.teamtokito.tokito.db.CapturedEvent
 import com.teamtokito.tokito.db.entities.ChatHistoryEntity
 import com.teamtokito.tokito.db.entities.Memory
@@ -123,9 +122,6 @@ import com.teamtokito.tokito.ui.components.OrbVariant
 import com.teamtokito.tokito.ui.components.Space
 import com.teamtokito.tokito.ui.components.ThinkingOrb
 import com.teamtokito.tokito.ui.components.TokitoAddActionMenu
-import com.teamtokito.tokito.ui.components.VoicePill
-import com.teamtokito.tokito.ui.components.VoicePillMode
-import com.teamtokito.tokito.ui.components.VoicePillStopReason
 import com.teamtokito.tokito.ui.components.copyToClipboard
 import com.teamtokito.tokito.ui.components.isGlassSupported
 import com.teamtokito.tokito.ui.components.liquidGlass
@@ -187,11 +183,6 @@ fun AskScreen(
     onDeleteThread: (String) -> Unit = {},
     onDeleteMessagesFrom: (String, Long) -> Unit = { _, _ -> },
     onSaveMemory: (key: String, value: String) -> Unit = { _, _ -> },
-    onOpenModelManager: () -> Unit = {},
-    onOpenLiveCamera: () -> Unit = {},
-    cameraCapturedFrame: Bitmap? = null,
-    cameraCapturedAttachment: ChatAttachment? = null,
-    onConsumeCameraCapture: () -> Unit = {},
     ttsEngine: TtsEngine? = null
 ) {
     val colors = Tokito.colors
@@ -244,29 +235,13 @@ fun AskScreen(
     var pinnedSummary by remember(activeThreadId) { mutableStateOf<String?>(null) }
     var measuredReport by remember(activeThreadId) { mutableStateOf<ContextWindowReport?>(null) }
     var pendingAttachment by remember { mutableStateOf<ChatAttachment?>(null) }
-    var pendingCameraFrame by remember { mutableStateOf<Bitmap?>(null) }
     var isScanningAttachment by remember { mutableStateOf(false) }
 
-    LaunchedEffect(cameraCapturedFrame, cameraCapturedAttachment) {
-        val frame = cameraCapturedFrame ?: return@LaunchedEffect
-        val previous = pendingCameraFrame
-        if (previous != null && previous !== frame && !previous.isRecycled) {
-            runCatching { previous.recycle() }
-        }
-        pendingCameraFrame = frame
-        if (cameraCapturedAttachment != null) {
-            pendingAttachment = cameraCapturedAttachment
-        }
-        onConsumeCameraCapture()
-    }
     var editingFromTimestamp by remember(activeThreadId) { mutableStateOf<Long?>(null) }
     var speakingTimestamp by remember { mutableStateOf<Long?>(null) }
     var inlineStatus by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
 
     var liveFrom by remember { mutableIntStateOf(Int.MAX_VALUE) }
-    var isListening by remember { mutableStateOf(false) }
-    var voiceRms by remember { mutableStateOf<Float?>(null) }
-    var speechRecognizer by remember { mutableStateOf<SpeechRecognizer?>(null) }
 
     val liveReport = remember(threadEntities, input, activeModelId, chatSettings, pendingAttachment, measuredReport, thinking) {
         val measured = measuredReport
@@ -289,89 +264,8 @@ fun AskScreen(
         pinnedSummary = null
         measuredReport = null
         pendingAttachment = null
-        pendingCameraFrame?.let { runCatching { if (!it.isRecycled) it.recycle() } }
-        pendingCameraFrame = null
         editingFromTimestamp = null
         input = ""
-    }
-
-    fun stopDictation(clearPartial: Boolean = false) {
-        try {
-            speechRecognizer?.stopListening()
-            speechRecognizer?.destroy()
-        } catch (_: Exception) {}
-        speechRecognizer = null
-        isListening = false
-        voiceRms = null
-        if (clearPartial) input = ""
-    }
-
-    fun startDictation() {
-        if (isListening) {
-            stopDictation()
-            return
-        }
-        inlineStatus = null
-        try {
-            if (!SpeechRecognizer.isRecognitionAvailable(context)) {
-                inlineStatus = "Speech recognition is not available on this phone." to true
-                return
-            }
-            val recognizer = SpeechRecognizer.createSpeechRecognizer(context)
-            speechRecognizer = recognizer
-            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault())
-            }
-            recognizer.setRecognitionListener(object : RecognitionListener {
-                override fun onReadyForSpeech(params: Bundle?) {
-                    isListening = true
-                    haptics.tick()
-                }
-                override fun onBeginningOfSpeech() {}
-                override fun onRmsChanged(rmsdB: Float) {
-                    voiceRms = ((rmsdB + 2f) / 12f).coerceIn(0f, 1f)
-                }
-                override fun onBufferReceived(buffer: ByteArray?) {}
-                override fun onEndOfSpeech() { isListening = false }
-                override fun onError(error: Int) {
-                    isListening = false
-                    runCatching { recognizer.destroy() }
-                    speechRecognizer = null
-                }
-                override fun onResults(results: Bundle?) {
-                    val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                    val text = matches?.firstOrNull()?.trim()
-                    if (!text.isNullOrEmpty()) {
-                        input = if (input.isBlank()) text else "$input $text"
-                        haptics.confirm()
-                    }
-                    isListening = false
-                    runCatching { recognizer.destroy() }
-                    speechRecognizer = null
-                }
-                override fun onPartialResults(partialResults: Bundle?) {
-                    val matches = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                    val partial = matches?.firstOrNull()?.trim()
-                    if (!partial.isNullOrEmpty()) input = partial
-                }
-                override fun onEvent(eventType: Int, params: Bundle?) {}
-            })
-            recognizer.startListening(intent)
-        } catch (e: Exception) {
-            isListening = false
-            speechRecognizer = null
-            inlineStatus = "Dictation unavailable right now." to true
-        }
-    }
-
-    val audioPermissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { isGranted ->
-        if (isGranted) startDictation()
-        else inlineStatus = "Microphone permission is required for dictation." to true
     }
 
     fun attachFromUri(uri: Uri?, emptyMessage: String) {
@@ -405,9 +299,7 @@ fun AskScreen(
 
     DisposableEffect(Unit) {
         onDispose {
-            stopDictation()
             ttsEngine?.stop()
-            pendingCameraFrame?.let { runCatching { if (!it.isRecycled) it.recycle() } }
         }
     }
 
@@ -439,7 +331,6 @@ fun AskScreen(
         priorHistory: List<ChatHistoryEntity>,
         threadTitleHint: String,
         attachment: ChatAttachment?,
-        capturedFrame: Bitmap? = null,
         saveUserMessage: Boolean
     ) {
         thinking = true
@@ -462,7 +353,7 @@ fun AskScreen(
                     timestamp = userTs,
                     threadId = activeThreadId,
                     threadTitle = threadTitleHint,
-                    attachmentLabel = attachment?.label ?: if (capturedFrame != null) "Camera photo" else null
+                    attachmentLabel = attachment?.label
                 )
             )
         }
@@ -478,7 +369,6 @@ fun AskScreen(
                     attachment = attachment,
                     forcedSummary = pinnedSummary,
                     shouldSpeak = false,
-                    capturedFrame = capturedFrame,
                     onSaveMemory = { key, value -> onSaveMemory(key, value) },
                     onContextBuilt = { report -> measuredReport = report },
                     onStreamChunk = { partial ->
@@ -531,7 +421,6 @@ fun AskScreen(
                 )
                 haptics.reject()
             } finally {
-                capturedFrame?.let { runCatching { if (!it.isRecycled) it.recycle() } }
                 streamingMessage = null
                 thinking = false
                 cancelRequested = false
@@ -540,11 +429,9 @@ fun AskScreen(
     }
 
     fun send(text: String) {
-        val frameToSend = pendingCameraFrame
         val attachmentToSend = pendingAttachment
         val query = text.trim().ifEmpty {
             when {
-                frameToSend != null -> "What's in this photo?"
                 attachmentToSend != null -> "Summarize this file"
                 else -> ""
             }
@@ -564,14 +451,12 @@ fun AskScreen(
 
         input = ""
         pendingAttachment = null
-        pendingCameraFrame = null
         editingFromTimestamp = null
         runTurn(
             query = query,
             priorHistory = priorHistory,
             threadTitleHint = titleHint,
             attachment = attachmentToSend,
-            capturedFrame = frameToSend,
             saveUserMessage = true
         )
     }
@@ -628,26 +513,15 @@ fun AskScreen(
                     Composer(
                     value = input,
                     onValueChange = { input = it },
-                    canSend = (input.isNotBlank() || pendingCameraFrame != null || pendingAttachment != null) && !thinking,
+                    canSend = (input.isNotBlank() || pendingAttachment != null) && !thinking,
                     isGenerating = thinking,
-                    isListening = isListening,
                     isScanningAttachment = isScanningAttachment,
                     attachment = pendingAttachment,
-                    hasCameraFrame = pendingCameraFrame != null,
                     editingActive = editingFromTimestamp != null,
-                    voiceLevelProvider = voiceRms?.let { rms -> { rms } },
-                    onClearAttachment = {
-                        pendingAttachment = null
-                        pendingCameraFrame?.let { runCatching { if (!it.isRecycled) it.recycle() } }
-                        pendingCameraFrame = null
-                    },
+                    onClearAttachment = { pendingAttachment = null },
                     onCancelEdit = {
                         editingFromTimestamp = null
                         input = ""
-                    },
-                    onOpenCamera = {
-                        haptics.tick()
-                        onOpenLiveCamera()
                     },
                     onPickFile = {
                         haptics.tick()
@@ -666,17 +540,6 @@ fun AskScreen(
                     onStopGenerating = {
                         haptics.press()
                         cancelRequested = true
-                    },
-                    onStartMic = {
-                        val perm = android.Manifest.permission.RECORD_AUDIO
-                        if (com.teamtokito.tokito.automation.PermissionChecker.hasMicPermission(context)) {
-                            if (!isListening) startDictation()
-                        } else {
-                            audioPermissionLauncher.launch(perm)
-                        }
-                    },
-                    onStopMic = { reason ->
-                        stopDictation(clearPartial = reason == VoicePillStopReason.Cancel)
                     }
                 )
                 }
@@ -768,47 +631,6 @@ fun AskScreen(
         }
     }
 
-    if (showModelSwitcherSheet) {
-        ModelSwitcherSheet(
-            activeModelId = activeModelId,
-            isLlmLoaded = app?.extractionEngine?.isLlmLoaded() == true,
-            busy = switchingModel,
-            onSelectModel = { model ->
-                if (switchingModel) return@ModelSwitcherSheet
-                val isInstalled = ModelCatalog.isInstalled(context, model.id)
-                if (isInstalled || model.isRuleBased) {
-                    switchingModel = true
-                    scope.launch {
-                        try {
-                            val path = if (model.isRuleBased) null else ModelCatalog.getModelFile(context, model.id).absolutePath
-                            val loaded = app?.extractionEngine?.switchModel(path, model.name) ?: model.isRuleBased
-                            if (!loaded) {
-                                haptics.reject()
-                                inlineStatus = "Could not load ${model.displayLabel()}. Check available memory." to true
-                                return@launch
-                            }
-                            ModelCatalog.setActiveModelId(context, model.id)
-                            activeModelId = ModelCatalog.getActiveModelId(context)
-                            haptics.confirm()
-                            inlineStatus = "Active mode: ${model.displayLabel()}" to false
-                        } finally {
-                            switchingModel = false
-                        }
-                    }
-                    showModelSwitcherSheet = false
-                } else {
-                    showModelSwitcherSheet = false
-                    onOpenModelManager()
-                }
-            },
-            onOpenModelManager = {
-                showModelSwitcherSheet = false
-                onOpenModelManager()
-            },
-            onDismiss = { showModelSwitcherSheet = false }
-        )
-    }
-
     if (showContextSheet) {
         ContextWindowSheet(
             report = liveReport,
@@ -887,69 +709,6 @@ private fun ChatbotHeaderControls(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Space.xs)
     ) {
-        val modelInteraction = remember { MutableInteractionSource() }
-        Row(
-            modifier = Modifier
-                .pressScale(modelInteraction, 0.95f)
-                .clip(CircleShape)
-                .background(colors.cardTranslucent)
-                .border(0.5.dp, colors.cardBorder, CircleShape)
-                .clickable(interactionSource = modelInteraction, indication = null, onClick = onOpenModelSwitcher)
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            if (isThinking || isScanning) {
-                ThinkingOrb(
-                    state = if (isScanning) OrbState.SEARCHING else OrbState.WORKING,
-                    variant = OrbVariant.DEFAULT,
-                    size = 16.dp,
-                    tint = colors.accent
-                )
-            } else {
-                Icon(
-                    imageVector = if (activeModel.isRuleBased) AppleSymbols.Bolt else AppleSymbols.Cpu,
-                    contentDescription = null,
-                    tint = colors.accent,
-                    modifier = Modifier.size(15.dp)
-                )
-            }
-            Text(
-                text = activeModel.displayLabel(),
-                style = MaterialTheme.typography.labelLarge,
-                color = colors.textHigh,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Icon(
-                imageVector = AppleSymbols.ChevronDown,
-                contentDescription = "Switch model",
-                tint = colors.textMid,
-                modifier = Modifier.size(14.dp)
-            )
-        }
-
-        val ctxInteraction = remember { MutableInteractionSource() }
-        Row(
-            modifier = Modifier
-                .pressScale(ctxInteraction, 0.95f)
-                .clip(CircleShape)
-                .background(colors.cardTranslucent)
-                .border(0.5.dp, colors.cardBorder, CircleShape)
-                .clickable(interactionSource = ctxInteraction, indication = null, onClick = onOpenContextInspector)
-                .padding(horizontal = 11.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Box(Modifier.size(7.dp).clip(CircleShape).background(contextDotColor))
-            Text(
-                text = "${report.utilizationPercent}% memory",
-                style = MaterialTheme.typography.labelMedium,
-                color = colors.textMid,
-                maxLines = 1
-            )
-        }
-
         if (hasMessages) {
             val newChatInteraction = remember { MutableInteractionSource() }
             Row(
@@ -987,21 +746,15 @@ private fun Composer(
     onValueChange: (String) -> Unit,
     canSend: Boolean,
     isGenerating: Boolean,
-    isListening: Boolean,
     isScanningAttachment: Boolean,
     attachment: ChatAttachment?,
-    hasCameraFrame: Boolean,
     editingActive: Boolean,
-    voiceLevelProvider: (() -> Float)?,
     onClearAttachment: () -> Unit,
     onCancelEdit: () -> Unit,
-    onOpenCamera: () -> Unit,
     onPickFile: () -> Unit,
     onPickPhotos: () -> Unit,
     onSend: () -> Unit,
-    onStopGenerating: () -> Unit,
-    onStartMic: () -> Unit,
-    onStopMic: (VoicePillStopReason) -> Unit
+    onStopGenerating: () -> Unit
 ) {
     val colors = Tokito.colors
     val glassConfig = LocalThemeConfig.current.glass
@@ -1046,7 +799,7 @@ private fun Composer(
             .padding(horizontal = Space.gutter, vertical = Space.xs),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        if (editingActive || attachment != null || hasCameraFrame || isScanningAttachment) {
+        if (editingActive || attachment != null || isScanningAttachment) {
             Row(
                 modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1067,13 +820,10 @@ private fun Composer(
                         tint = colors.accent,
                         onClear = null
                     )
-                } else if (attachment != null || hasCameraFrame) {
+                } else if (attachment != null) {
                     ComposerBannerChip(
-                        icon = if (hasCameraFrame) AppleSymbols.Camera else AppleSymbols.DocText,
-                        label = when {
-                            attachment != null -> "${attachment.label} · ${attachment.extractedText.length} chars"
-                            else -> "Camera photo · Ready"
-                        },
+                        icon = AppleSymbols.DocText,
+                        label = "${attachment.label} · ${attachment.extractedText.length} chars",
                         tint = colors.accentText,
                         onClear = onClearAttachment
                     )
@@ -1084,10 +834,6 @@ private fun Composer(
         Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
             TokitoAddActionMenu(
                 visible = showAttachTray && !isGenerating && !isScanningAttachment,
-                onCameraClick = {
-                    showAttachTray = false
-                    onOpenCamera()
-                },
                 onUploadFileClick = {
                     showAttachTray = false
                     onPickFile()
@@ -1129,7 +875,7 @@ private fun Composer(
             ) {
                 Icon(
                     imageVector = AppleSymbols.Plus,
-                    contentDescription = if (showAttachTray) "Hide attachments" else "Camera or upload file",
+                    contentDescription = if (showAttachTray) "Hide attachments" else "Attach a file or photo",
                     tint = if (showAttachTray) colors.accentText else if (!isGenerating) colors.textMid else colors.textLow,
                     modifier = Modifier
                         .size(18.dp)
@@ -1150,20 +896,16 @@ private fun Composer(
                     Box {
                         if (value.isEmpty()) {
                             Text(
-                                text = when {
-                                    isListening -> "Listening…"
-                                    isGenerating -> "Generating reply…"
-                                    else -> "Message Tokito"
-                                },
+                                text = if (isGenerating) "Generating reply…" else "Message Tokito",
                                 style = MaterialTheme.typography.bodyLarge,
-                                color = if (isListening) colors.accent else colors.textMid
+                                color = colors.textMid
                             )
                         }
                         inner()
                     }
                 }
             )
-            if (value.isNotEmpty() && !isListening && !isGenerating) {
+            if (value.isNotEmpty() && !isGenerating) {
                 Box(
                     modifier = Modifier
                         .size(Space.touch)
@@ -1183,21 +925,6 @@ private fun Composer(
                         modifier = Modifier.size(18.dp)
                     )
                 }
-            }
-
-            AnimatedVisibility(visible = (imeVisible || isListening) && !isGenerating) {
-                VoicePill(
-                    listening = isListening,
-                    onStart = onStartMic,
-                    onStop = { reason, _ -> onStopMic(reason) },
-                    accentColor = colors.accent,
-                    iconColor = colors.textMid,
-                    background = colors.fill,
-                    size = 36.dp,
-                    mode = VoicePillMode.Auto,
-                    levelProvider = voiceLevelProvider,
-                    modifier = Modifier.padding(end = 4.dp)
-                )
             }
 
             val interaction = remember { MutableInteractionSource() }
@@ -1413,13 +1140,6 @@ private fun Bubble(
                         label = if (isSpeaking) "Stop" else "Read",
                         tint = if (isSpeaking) colors.accentText else colors.textMid,
                         onClick = onToggleSpeak
-                    )
-                }
-                if (msg.promptTokens > 0 && msg.contextMaxTokens > 0) {
-                    Text(
-                        text = "${msg.promptTokens}/${msg.contextMaxTokens}t",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = colors.textLow
                     )
                 }
             }

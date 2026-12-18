@@ -17,6 +17,11 @@ class LayaDecisionEngine(
         const val ALPHA = 0.10f // 90% coverage for conformal prediction sets
         const val MIN_CONFIDENCE_THRESHOLD = 0.35f
 
+        /** Meaning similarity is 0..1 and tightly packed; this spreads it to the range the cues live in. */
+        private const val EMB_SCALE = 8f
+        private const val CUE_SCALE = 1.5f
+        private const val CUE_CAP = 4f
+
         private val OPTION_EXPANSIONS = mapOf(
             "safe" to "safe benign harmless normal casual communication message",
             "suspicious" to "suspicious unknown sender unusual payment request unverified link",
@@ -36,6 +41,24 @@ class LayaDecisionEngine(
     }
 
     private val optionVectorCache = ConcurrentHashMap<String, FloatArray>()
+    private val exemplarCache = ConcurrentHashMap<String, List<FloatArray>>()
+
+    private fun key(option: String) = option.trim().lowercase().replace(' ', '_')
+
+    /**
+     * Evidence for one answer: how close the message is in meaning to the answer's examples (mean of the
+     * two closest), plus exact word cues, plus the answer's own prior. Answers LAYA has no profile for
+     * fall back to a single description, as before.
+     */
+    private fun score(state: String, stateVector: FloatArray, option: String, q: LayaQuestion, temperature: Float): Float {
+        val profile = LayaKnowledge.profiles[key(option)]
+            ?: return embedder.cosineSimilarity(stateVector, getOptionVector(option, q.instructions, q.criteria[option])) / temperature
+        val vectors = exemplarCache.getOrPut(key(option)) { profile.exemplars.map { embedder.embed(it) } }
+        val sims = vectors.map { embedder.cosineSimilarity(stateVector, it) }.sortedDescending()
+        val meaning = sims.take(2).average().toFloat()
+        val cue = profile.cues.sumOf { if (it.regex.containsMatchIn(state)) it.weight.toDouble() else 0.0 }.toFloat().coerceAtMost(CUE_CAP)
+        return meaning * EMB_SCALE + cue * CUE_SCALE + profile.prior
+    }
 
     private fun getOptionVector(option: String, instructions: String, criteriaDescription: String?): FloatArray {
         val cacheKey = "$option|$instructions|$criteriaDescription"
@@ -70,10 +93,7 @@ class LayaDecisionEngine(
             var maxLogit = -Float.MAX_VALUE
 
             for (i in q.options.indices) {
-                val opt = q.options[i]
-                val optVec = getOptionVector(opt, q.instructions, q.criteria[opt])
-                val sim = embedder.cosineSimilarity(stateVector, optVec)
-                val logit = sim / temperature
+                val logit = score(state, stateVector, q.options[i], q, temperature)
                 rawLogits[i] = logit
                 if (logit > maxLogit) maxLogit = logit
             }

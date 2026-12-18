@@ -58,11 +58,6 @@ enum class ActionId(
         "Turn camera flash on/off",
         // CameraManager.setTorchMode() needs no permission.
     ),
-    START_VOICE_INPUT(
-        "Voice Input",
-        "Launch STT UI",
-        requiredPermissions = listOf(Manifest.permission.RECORD_AUDIO),
-    ),
     SET_PRIORITY(
         "Set Priority",
         "Update priority field of a task",

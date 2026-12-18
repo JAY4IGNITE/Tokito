@@ -17,6 +17,9 @@ data class EmailTokens(
     val expiresAtEpochSec: Long
 )
 
+/** An anchor in an HTML mail: what the reader sees ([text]) and where it really goes ([href]). */
+data class EmailLink(val text: String, val href: String)
+
 data class RemoteEmailMessage(
     val remoteId: String,
     val threadId: String,
@@ -27,7 +30,10 @@ data class RemoteEmailMessage(
     val snippet: String,
     val bodyText: String,
     val receivedAt: Long,
-    val isUnread: Boolean
+    val isUnread: Boolean,
+    val links: List<EmailLink> = emptyList(),
+    /** The receiving server reported SPF, DKIM or DMARC failing for this message. */
+    val authFailed: Boolean = false
 )
 
 data class RemoteProfile(

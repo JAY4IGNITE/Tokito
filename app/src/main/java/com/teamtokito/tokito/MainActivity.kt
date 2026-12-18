@@ -8,7 +8,6 @@ import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import android.util.Log
-import android.widget.Toast
 import androidx.fragment.app.FragmentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -74,7 +73,6 @@ import com.teamtokito.tokito.automation.AssistantResponse
 import com.teamtokito.tokito.automation.ChatAttachment
 import com.teamtokito.tokito.automation.ReminderScheduler
 import com.teamtokito.tokito.db.entities.Memory
-import com.teamtokito.tokito.services.SpeechToTextManager
 import com.teamtokito.tokito.services.TtsEngine
 import com.teamtokito.tokito.ui.TokitoTabBar
 import com.teamtokito.tokito.ui.Tab
@@ -84,12 +82,8 @@ import com.teamtokito.tokito.ui.components.glassBackdrop
 import com.teamtokito.tokito.ui.components.LocalBottomChrome
 import com.teamtokito.tokito.ui.components.LocalGlass
 import com.teamtokito.tokito.ui.components.LocalTabBarScrollConnection
-import com.teamtokito.tokito.ui.components.PaperConfetti
 import com.teamtokito.tokito.ui.components.Motion
 import com.teamtokito.tokito.ui.components.Space
-import com.teamtokito.tokito.ui.components.TokitoCameraSheet
-import com.teamtokito.tokito.ui.components.VoiceAssistantState
-import com.teamtokito.tokito.ui.components.VoiceOverlay
 import com.teamtokito.tokito.ui.components.backdrop.backdrops.rememberLayerBackdrop
 import com.teamtokito.tokito.ui.components.floatingtabbar.FloatingTabBarInlineBehavior
 import com.teamtokito.tokito.ui.components.floatingtabbar.rememberFloatingTabBarScrollConnection
@@ -97,7 +91,6 @@ import com.teamtokito.tokito.ui.components.rememberReducedMotion
 import com.teamtokito.tokito.security.AppLock
 import com.teamtokito.tokito.ui.components.AppMenuActions
 import com.teamtokito.tokito.ui.components.LocalAppMenu
-import com.teamtokito.tokito.ui.screens.ModelManagerScreen
 import com.teamtokito.tokito.ui.screens.TokitoSplash
 import androidx.activity.SystemBarStyle
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -109,10 +102,8 @@ import androidx.compose.runtime.LaunchedEffect
 import com.teamtokito.tokito.ui.screens.AppearanceScreen
 import com.teamtokito.tokito.ui.screens.AskScreen
 import com.teamtokito.tokito.ui.screens.ClearActions
-import com.teamtokito.tokito.ui.screens.FoundScreen
 import com.teamtokito.tokito.ui.screens.AuthScreen
 import com.teamtokito.tokito.models.ModelCatalog
-import com.teamtokito.tokito.ui.screens.HistoryScreen
 import com.teamtokito.tokito.ui.screens.KnowsScreen
 import com.teamtokito.tokito.ui.screens.LibraryActions
 import com.teamtokito.tokito.ui.screens.LibraryScreen
@@ -141,18 +132,15 @@ object Routes {
     const val TODAY = "today"
     const val ASK = "ask"
     const val LIBRARY = "library"
-    const val HISTORY = "today/history"
     const val URGENT = "today/urgent"
     const val SETTINGS = "settings"
     const val APPEARANCE = "settings/appearance"
     const val PROFILE = "settings/profile"
-    const val MODELS = "settings/models"
     const val EMAIL = "library/email"
 
     const val BACKUP = "settings/backup"
     const val DOCUMENT = "settings/profile/doc/{id}"
     fun document(id: Long) = "settings/profile/doc/$id"
-    const val FOUND = "library/found"
     const val KNOWS = "library/knows"
 
     val roots = setOf(TODAY, ASK, LIBRARY)
@@ -171,7 +159,6 @@ object Routes {
 // FragmentActivity (a ComponentActivity) because BiometricPrompt needs one for the app lock.
 class MainActivity : FragmentActivity() {
     private var ttsEngine: TtsEngine? = null
-    private var sttManager: SpeechToTextManager? = null
     private var widgetActionState by mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -180,6 +167,8 @@ class MainActivity : FragmentActivity() {
         // Content draws behind the status and navigation bars; the glass bars sit over it.
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        // After setContent has run (this is posted), so the overlay is added on top of the screen.
+        window.decorView.post { com.teamtokito.tokito.ui.components.installMessageHost(this) }
         widgetActionState = intent?.getStringExtra(TokitoWidgetProvider.EXTRA_WIDGET_ACTION)
 
 
@@ -202,180 +191,6 @@ class MainActivity : FragmentActivity() {
 
                 val db = app.database
 
-                // ----- Voice state (isolated in a Stable holder so 60Hz RMS/transcript ticks never recompose NavHost tabs)
-                val voiceUi = remember { VoiceUiHolder() }
-                var queryGen by remember { mutableIntStateOf(0) }
-                var queryJob by remember { mutableStateOf<Job?>(null) }
-
-                // Camera bottom sheet & captured visual frame handles
-                var showCameraSheet by remember { mutableStateOf(false) }
-                var cameraForAsk by remember { mutableStateOf(false) }
-                var pendingAskFrame by remember { mutableStateOf<Bitmap?>(null) }
-                var pendingAskAttachment by remember { mutableStateOf<ChatAttachment?>(null) }
-
-                fun runVoiceQuery(finalQuery: String) {
-                    sttManager?.stopListening()
-                    voiceUi.transcript = finalQuery
-                    voiceUi.voiceState = VoiceAssistantState.THINKING
-                    val gen = ++queryGen
-                    queryJob?.cancel()
-
-                    val frameToProcess = voiceUi.pendingFrame
-                    voiceUi.pendingFrame = null
-                    val attachmentToSend = voiceUi.pendingAttachment
-                    voiceUi.pendingAttachment = null
-
-                    queryJob = scope.launch {
-                        val response = try {
-                            val (voiceEvents, voiceMemories) = withContext(Dispatchers.IO) {
-                                db.eventDao().getAllEventsSync() to db.memoryDao().getAllMemoriesSync()
-                            }
-                            dispatcher.processChatTurn(
-                                query = finalQuery,
-                                history = emptyList(),
-                                events = voiceEvents,
-                                memories = voiceMemories,
-                                attachment = attachmentToSend,
-                                shouldSpeak = true,
-                                capturedFrame = frameToProcess
-                            )
-                        } catch (t: kotlinx.coroutines.CancellationException) {
-                            throw t
-                        } catch (t: Throwable) {
-                            Log.e("TokitoMain", "processQuery failed: ${t.message}", t)
-                            AssistantResponse(
-                                message = "Something went wrong while doing that. Please try again.",
-                                actionSuccess = false,
-                                actionLabel = "Error"
-                            )
-                        } finally {
-                            frameToProcess?.recycle()
-                        }
-                        if (gen != queryGen) {
-                            tts.stop()
-                            return@launch
-                        }
-                        voiceUi.voiceResponse = response
-                        voiceUi.voiceState = if (tts.isSpeaking) VoiceAssistantState.SPEAKING else VoiceAssistantState.RESULT
-                    }
-                }
-
-                val stt = remember {
-                    SpeechToTextManager(
-                        context = context,
-                        onPartialResult = { partial ->
-                            voiceUi.transcript = partial
-                        },
-                        onFinalResult = { finalQuery -> runVoiceQuery(finalQuery) },
-                        onRmsLevel = { rms -> voiceUi.rmsLevel = rms },
-                        onErrorMessage = { errMsg ->
-                            Log.w("TokitoMain", "STT Error: $errMsg")
-                            // Errors can arrive after end-of-speech (e.g. NO_MATCH), when we are
-                            // already THINKING; a real result never follows those.
-                            if (voiceUi.voiceState == VoiceAssistantState.LISTENING || voiceUi.voiceState == VoiceAssistantState.THINKING) {
-                                voiceUi.voiceState = VoiceAssistantState.RESULT
-                                voiceUi.voiceResponse = AssistantResponse(message = errMsg, spokenText = errMsg, actionSuccess = false)
-                            }
-                        },
-                        onStateChange = { state ->
-                            when (state) {
-                                SpeechToTextManager.SpeechState.READY,
-                                SpeechToTextManager.SpeechState.LISTENING -> voiceUi.voiceState = VoiceAssistantState.LISTENING
-                                SpeechToTextManager.SpeechState.PROCESSING -> {
-                                    if (voiceUi.voiceState == VoiceAssistantState.LISTENING) voiceUi.voiceState = VoiceAssistantState.THINKING
-                                }
-                                SpeechToTextManager.SpeechState.IDLE -> {
-                                    if (voiceUi.voiceState == VoiceAssistantState.LISTENING ||
-                                        (voiceUi.voiceState == VoiceAssistantState.THINKING && voiceUi.transcript.isBlank())
-                                    ) {
-                                        voiceUi.rmsLevel = 0f
-                                        voiceUi.voiceState = VoiceAssistantState.RESULT
-                                    }
-                                }
-                                else -> {}
-                            }
-                        }
-                    )
-                }
-                SideEffect { sttManager = stt }
-                DisposableEffect(tts) {
-                    tts.onSpeechFinished = {
-                        if (voiceUi.voiceState == VoiceAssistantState.SPEAKING) voiceUi.voiceState = VoiceAssistantState.RESULT
-                    }
-                    onDispose { tts.onSpeechFinished = null }
-                }
-
-                var lastListenStartMs by remember { mutableStateOf(0L) }
-
-                fun beginListening() {
-                    lastListenStartMs = android.os.SystemClock.uptimeMillis()
-                    voiceUi.transcript = ""
-                    voiceUi.voiceResponse = null
-                    voiceUi.rmsLevel = 0f
-                    voiceUi.voiceState = VoiceAssistantState.LISTENING
-                    stt.startListening()
-                }
-
-                val audioPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-                    if (granted) {
-                        beginListening()
-                    } else {
-                        voiceUi.voiceState = VoiceAssistantState.RESULT
-                        voiceUi.voiceResponse = AssistantResponse(
-                            message = "Tokito needs the microphone to hear you.",
-                            spokenText = "Tokito needs the microphone to hear you.",
-                            actionSuccess = false
-                        )
-                    }
-                }
-
-                val cameraPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-                    if (granted) {
-                        showCameraSheet = true
-                    } else {
-                        showCameraSheet = false
-                        Toast.makeText(context, "Camera permission needed to capture photos", Toast.LENGTH_SHORT).show()
-                    }
-                }
-
-                fun openCameraSheet(forAsk: Boolean) {
-                    cameraForAsk = forAsk
-                    val hasPerm = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
-                    if (hasPerm) {
-                        showCameraSheet = true
-                    } else {
-                        cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
-                    }
-                }
-
-                fun startVoiceInput() {
-                    if (voiceUi.voiceState == VoiceAssistantState.LISTENING) {
-                        // Debounce accidental double-tap within 400ms; otherwise toggle active mic cleanly to paused.
-                        if (android.os.SystemClock.uptimeMillis() - lastListenStartMs < 400L) return
-                        stt.stopListening()
-                        voiceUi.rmsLevel = 0f
-                        voiceUi.voiceState = VoiceAssistantState.RESULT
-                        return
-                    }
-                    queryGen++
-                    queryJob?.cancel()
-                    tts.stop()
-                    val hasPerm = PermissionChecker.hasMicPermission(context)
-                    if (hasPerm) beginListening() else audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                }
-
-                fun cancelVoice() {
-                    queryGen++
-                    queryJob?.cancel()
-                    queryJob = null
-                    stt.stopListening()
-                    tts.stop()
-                    voiceUi.voiceState = VoiceAssistantState.IDLE
-                    voiceUi.pendingAttachment = null
-                    voiceUi.pendingFrame?.let { if (!it.isRecycled) it.recycle() }
-                    voiceUi.pendingFrame = null
-                }
-
                 // ----- Profile header name (minimal global observer)
                 val profile by remember { db.userProfileDao().getUserProfile() }.collectAsStateWithLifecycle(initialValue = null)
                 val profileName = profile?.let { listOf(it.firstName, it.lastName).filter(String::isNotBlank).joinToString(" ") }?.takeIf { it.isNotBlank() }
@@ -387,7 +202,6 @@ class MainActivity : FragmentActivity() {
                     mutableStateOf(prefs.getBoolean("guest_allowed", prefs.getBoolean("google_signin_completed", false)) ||
                         com.teamtokito.tokito.account.SessionManager.verified)
                 }
-                var showSignupConfetti by remember { mutableStateOf(false) }
                 var stepperOnboarded by remember {
                     mutableStateOf(prefs.getBoolean("onboarding_stepper_completed", false))
                 }
@@ -484,7 +298,6 @@ class MainActivity : FragmentActivity() {
                 val hazeState = rememberHazeState()
                 val layerBackdrop = rememberLayerBackdrop()
                 val glass = remember(hazeState, layerBackdrop) { GlassEnvironment(hazeState, layerBackdrop) }
-                glass.suspended = voiceUi.voiceState != VoiceAssistantState.IDLE
 
                 val tabScrollConnection = rememberFloatingTabBarScrollConnection(
                     inlineBehavior = if (themeConfig.glass.floatingNavBar && themeConfig.glass.collapseNavBarOnScroll) {
@@ -515,7 +328,6 @@ class MainActivity : FragmentActivity() {
                                 onAuthenticated = { isSignup ->
                                     prefs.edit().putBoolean("guest_allowed", true).apply()
                                     entryComplete = true
-                                    if (isSignup) showSignupConfetti = true
                                 },
                                 onSkip = {
                                     prefs.edit().putBoolean("guest_allowed", true).apply()
@@ -556,10 +368,8 @@ class MainActivity : FragmentActivity() {
                                 composable(Routes.TODAY) {
                                     TodayScreen(
                                         events = allEventsOrNull.orEmpty(),
-                                        history = recentHistoryOrNull.orEmpty(),
                                         loading = allEventsOrNull == null,
                                         onDone = { e -> scope.launch { db.eventDao().deleteEvent(e) } },
-                                        onOpenHistory = { navController.navigate(Routes.HISTORY) { launchSingleTop = true } },
                                         onOpenUrgent = { navController.navigate(Routes.URGENT) { launchSingleTop = true } },
                                         onOpenAsk = { navController.selectTab(Tab.Ask, Routes.TODAY) },
                                         onOpenSettings = { navController.navigate(Routes.SETTINGS) { launchSingleTop = true } }
@@ -580,14 +390,6 @@ class MainActivity : FragmentActivity() {
                                         onBack = { navController.safePopFrom(entry) }
                                     )
                                 }
-                                composable(Routes.HISTORY) { entry ->
-                                    HistoryScreen(
-                                        history = recentHistoryOrNull.orEmpty(),
-                                        loading = recentHistoryOrNull == null,
-                                        onClearHistory = clearActions.did,
-                                        onBack = { navController.safePopFrom(entry) }
-                                    )
-                                }
                                 composable(Routes.ASK) {
                                     AskScreen(
                                         events = allEventsOrNull.orEmpty(),
@@ -600,38 +402,19 @@ class MainActivity : FragmentActivity() {
                                         onDeleteThread = { tid -> scope.launch { db.chatHistoryDao().deleteThread(tid) } },
                                         onDeleteMessagesFrom = { tid, ts -> scope.launch { db.chatHistoryDao().deleteMessagesFrom(tid, ts) } },
                                         onSaveMemory = { key, value -> libraryActions.onSaveMemory(null, key, value, "General") },
-                                        onOpenModelManager = { navController.navigate(Routes.MODELS) { launchSingleTop = true } },
-                                        onOpenLiveCamera = { openCameraSheet(forAsk = true) },
-                                        cameraCapturedFrame = pendingAskFrame,
-                                        cameraCapturedAttachment = pendingAskAttachment,
-                                        onConsumeCameraCapture = {
-                                            pendingAskFrame = null
-                                            pendingAskAttachment = null
-                                        },
                                         ttsEngine = tts
                                     )
                                 }
                                 composable(Routes.LIBRARY) {
                                     LibraryScreen(
-                                        notifications = allNotificationsOrNull.orEmpty(),
                                         memories = allMemoriesOrNull.orEmpty(),
                                         categories = memoryCategories,
                                         actions = libraryActions,
-                                        onOpenFound = { navController.navigate(Routes.FOUND) { launchSingleTop = true } },
                                         onOpenKnows = { navController.navigate(Routes.KNOWS) { launchSingleTop = true } },
                                         onOpenVault = { navController.navigate(Routes.PROFILE) { launchSingleTop = true } },
                                         onOpenEmail = { navController.navigate(Routes.EMAIL) { launchSingleTop = true } },
                                         onOpenScanGuard = { com.teamtokito.tokito.security.ScanGuardActivity.open(context) },
-                                        loading = allNotificationsOrNull == null || allMemoriesOrNull == null
-                                    )
-                                }
-                                composable(Routes.FOUND) { entry ->
-                                    FoundScreen(
-                                        notifications = allNotificationsOrNull.orEmpty(),
-                                        actions = libraryActions,
-                                        loading = allNotificationsOrNull == null,
-                                        onClearAll = clearActions.found,
-                                        onBack = { navController.safePopFrom(entry) }
+                                        loading = allMemoriesOrNull == null
                                     )
                                 }
                                 composable(Routes.KNOWS) { entry ->
@@ -665,7 +448,6 @@ class MainActivity : FragmentActivity() {
                                         onOpenProfile = { navController.navigate(Routes.PROFILE) { launchSingleTop = true } },
                                         onOpenBackup = { navController.navigate(Routes.BACKUP) { launchSingleTop = true } },
                                         onOpenAppearance = { navController.navigate(Routes.APPEARANCE) { launchSingleTop = true } },
-                                        onOpenModels = { navController.navigate(Routes.MODELS) { launchSingleTop = true } },
                                         onOpenEmail = { navController.navigate(Routes.EMAIL) { launchSingleTop = true } },
 
                                         onBack = { navController.safePopFrom(entry) }
@@ -690,9 +472,6 @@ class MainActivity : FragmentActivity() {
                                 }
                                 composable(Routes.BACKUP) { entry ->
                                     BackupScreen(onBack = { navController.safePopFrom(entry) })
-                                }
-                                composable(Routes.MODELS) { entry ->
-                                    ModelManagerScreen(onBack = { navController.safePopFrom(entry) })
                                 }
                                 composable(Routes.EMAIL) { entry ->
                                     com.teamtokito.tokito.ui.screens.EmailHubScreen(onBack = { navController.safePopFrom(entry) })
@@ -764,26 +543,6 @@ class MainActivity : FragmentActivity() {
                                                 unselectedTextColor = railColors.textMid
                                             )
                                         )
-                                        androidx.compose.material3.NavigationRailItem(
-                                            selected = false,
-                                            onClick = { startVoiceInput() },
-                                            icon = { androidx.compose.material3.Icon(com.teamtokito.tokito.ui.components.AppleSymbols.Mic, null) },
-                                            label = { androidx.compose.material3.Text("Voice", maxLines = 1) },
-                                            colors = androidx.compose.material3.NavigationRailItemDefaults.colors(
-                                                unselectedIconColor = railColors.accent,
-                                                unselectedTextColor = railColors.accent
-                                            )
-                                        )
-                                        androidx.compose.material3.NavigationRailItem(
-                                            selected = false,
-                                            onClick = { openCameraSheet(forAsk = false) },
-                                            icon = { androidx.compose.material3.Icon(com.teamtokito.tokito.ui.components.AppleSymbols.Camera, null) },
-                                            label = { androidx.compose.material3.Text("Camera", maxLines = 1) },
-                                            colors = androidx.compose.material3.NavigationRailItemDefaults.colors(
-                                                unselectedIconColor = railColors.textMid,
-                                                unselectedTextColor = railColors.textMid
-                                            )
-                                        )
                                     }
                                 }
                             } else TokitoTabBar(
@@ -792,58 +551,10 @@ class MainActivity : FragmentActivity() {
                                     tabScrollConnection.expand()
                                     navController.selectTab(tab, route)
                                 },
-                                onMic = { startVoiceInput() },
                                 onScan = { com.teamtokito.tokito.security.ScanGuardActivity.open(context) },
-                                onMicLongPress = {
-                                    openCameraSheet(forAsk = false)
-                                    if (voiceUi.voiceState == VoiceAssistantState.IDLE) {
-                                        voiceUi.transcript = ""
-                                        voiceUi.voiceResponse = null
-                                        voiceUi.voiceState = VoiceAssistantState.RESULT
-                                    }
-                                },
                                 modifier = Modifier.align(Alignment.BottomCenter)
                             )
                         }
-
-                        VoiceOverlayHost(
-                            voiceUi = voiceUi,
-                            onMicClick = { startVoiceInput() },
-                            onDismiss = {
-                                cancelVoice()
-                                showCameraSheet = false
-                            },
-                            onStopSpeech = {
-                                tts.stop()
-                                voiceUi.voiceState = VoiceAssistantState.RESULT
-                            },
-                            onOpenCamera = { openCameraSheet(forAsk = false) },
-                            onQuickQuery = { q -> runVoiceQuery(q) }
-                        )
-
-                        TokitoCameraSheet(
-                            visible = showCameraSheet,
-                            onDismiss = { showCameraSheet = false },
-                            onPhotoConfirmed = { bitmap, attachment ->
-                                showCameraSheet = false
-                                if (cameraForAsk) {
-                                    pendingAskFrame?.let { if (!it.isRecycled) it.recycle() }
-                                    pendingAskFrame = bitmap
-                                    pendingAskAttachment = attachment
-                                } else {
-                                    voiceUi.pendingFrame?.let { if (!it.isRecycled) it.recycle() }
-                                    voiceUi.pendingFrame = bitmap
-                                    if (attachment != null) {
-                                        voiceUi.pendingAttachment = attachment
-                                    }
-                                    if (voiceUi.voiceState == VoiceAssistantState.IDLE) {
-                                        voiceUi.transcript = ""
-                                        voiceUi.voiceResponse = null
-                                        voiceUi.voiceState = VoiceAssistantState.RESULT
-                                    }
-                                }
-                            }
-                        )
 
                         if (locked && !showSplash) {
                             LockScreen(onUnlocked = { locked = false })
@@ -853,11 +564,6 @@ class MainActivity : FragmentActivity() {
                                 prefs.edit().putBoolean("splash_full_seen", true).apply()
                                 showSplash = false
                             })
-                        }
-                        if (showSignupConfetti) {
-                            PaperConfetti(
-                                onFinished = { showSignupConfetti = false }
-                            )
                         }
                     }
                 }
@@ -870,7 +576,7 @@ class MainActivity : FragmentActivity() {
                             TokitoWidgetProvider.VALUE_ASK -> {
                                 navController.selectTab(Tab.Ask, navController.currentBackStackEntry?.destination?.route)
                             }
-                            TokitoWidgetProvider.VALUE_VOICE -> startVoiceInput()
+                            TokitoWidgetProvider.VALUE_EMAIL -> navController.navigate(Routes.EMAIL) { launchSingleTop = true }
                         }
                     }
                 }
@@ -880,7 +586,6 @@ class MainActivity : FragmentActivity() {
                 DisposableEffect(lifecycleOwner) {
                     val observer = LifecycleEventObserver { _, event ->
                         if (event == Lifecycle.Event.ON_STOP) {
-                            if (voiceUi.voiceState == VoiceAssistantState.LISTENING) cancelVoice()
                             AppLock.onAppBackgrounded()
                             com.teamtokito.tokito.documents.IdentityStore.invalidate()
                         }
@@ -902,7 +607,6 @@ class MainActivity : FragmentActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
-        sttManager?.destroy()
         ttsEngine?.shutdown()
     }
 
@@ -940,45 +644,6 @@ private fun isRoot(entry: NavBackStackEntry) = entry.destination.route in Routes
  *    and both popExit and predictivePopExit retrace that exact horizontal slide (never DefaultNavTransitions'
  *    scaleOut minimize). Under reduced motion every change is a plain cross-fade.
  */
-@Stable
-private class VoiceUiHolder {
-    var voiceState by mutableStateOf(VoiceAssistantState.IDLE)
-    var transcript by mutableStateOf("")
-    var rmsLevel by mutableFloatStateOf(0f)
-    var voiceResponse by mutableStateOf<AssistantResponse?>(null)
-    var pendingFrame by mutableStateOf<Bitmap?>(null)
-    var pendingAttachment by mutableStateOf<ChatAttachment?>(null)
-}
-
-@Composable
-private fun VoiceOverlayHost(
-    voiceUi: VoiceUiHolder,
-    onMicClick: () -> Unit,
-    onDismiss: () -> Unit,
-    onStopSpeech: () -> Unit,
-    onOpenCamera: () -> Unit,
-    onQuickQuery: (String) -> Unit
-) {
-    VoiceOverlay(
-        state = voiceUi.voiceState,
-        transcript = voiceUi.transcript,
-        rmsLevel = voiceUi.rmsLevel,
-        assistantResponse = voiceUi.voiceResponse,
-        onMicClick = onMicClick,
-        onDismiss = onDismiss,
-        onStopSpeech = onStopSpeech,
-        onOpenCamera = onOpenCamera,
-        hasCapturedFrame = voiceUi.pendingFrame != null,
-        onClearCapturedFrame = {
-            voiceUi.pendingFrame?.let { if (!it.isRecycled) it.recycle() }
-            voiceUi.pendingFrame = null
-        },
-        pendingAttachment = voiceUi.pendingAttachment,
-        onAttachmentChange = { voiceUi.pendingAttachment = it },
-        onQuickQuery = onQuickQuery
-    )
-}
-
 @Composable
 private fun TokitoNavHost(
     navController: NavHostController,

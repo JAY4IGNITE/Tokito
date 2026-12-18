@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import com.teamtokito.tokito.db.entities.CachedEmailEntity
 import com.teamtokito.tokito.db.entities.EmailAccountEntity
 import kotlinx.coroutines.flow.Flow
@@ -46,6 +47,16 @@ interface EmailDao {
 
     @Query("SELECT COUNT(*) FROM email_accounts")
     fun observeAccountCount(): Flow<Int>
+
+    @Query("SELECT id FROM cached_emails WHERE accountId = :accountId AND folder = :folder")
+    suspend fun idsInFolder(accountId: String, folder: String): List<String>
+
+    /** One transaction, so observers never see the folder empty between the delete and the insert. */
+    @Transaction
+    suspend fun replaceFolder(accountId: String, folder: String, emails: List<CachedEmailEntity>) {
+        deleteFolderForAccount(accountId, folder)
+        upsertEmails(emails)
+    }
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertEmails(emails: List<CachedEmailEntity>)

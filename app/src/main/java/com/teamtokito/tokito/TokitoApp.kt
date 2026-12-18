@@ -83,11 +83,16 @@ class TokitoApp : Application() {
     override fun onCreate() {
         super.onCreate()
         com.teamtokito.tokito.account.SessionManager.initialize(this)
+        appScope.launch { com.teamtokito.tokito.security.ThreatHostList.ensureLoaded(this@TokitoApp) }
+        // Resumes (or stops) the background mail check after every process start.
+        appScope.launch { runCatching { com.teamtokito.tokito.email.EmailSyncWorker.refresh(this@TokitoApp) } }
         // Warm DB, model catalog cache, embedders, and active inference engine off the UI thread
         // so initial activity launch and tab navigation never stall on flash storage.
         appScope.launch {
             runCatching {
                 database.openHelper.readableDatabase
+                // The language model ships inside the APK; the first start copies it to private storage.
+                com.teamtokito.tokito.models.BundledModel.ensureInstalled(this@TokitoApp)
                 com.teamtokito.tokito.models.ModelCatalog.warmCache(this@TokitoApp)
                 val activePath = com.teamtokito.tokito.models.ModelCatalog.getActiveModelPath(this@TokitoApp)
                 val activeId = com.teamtokito.tokito.models.ModelCatalog.getActiveModelId(this@TokitoApp)

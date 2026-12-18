@@ -176,9 +176,10 @@ object BackupManager {
     }
 
     private fun writeZip(context: Context, target: File) {
-        val dbFile = AppDatabase.checkpointWal(context)
+        // A plain copy: the database key is bound to this phone, the backup password protects the file instead.
+        val dbFile = com.teamtokito.tokito.db.DbEncryption.exportPlainCopy(context)
 
-        ZipOutputStream(target.outputStream().buffered()).use { zip ->
+        try { ZipOutputStream(target.outputStream().buffered()).use { zip ->
             val manifest = JSONObject()
                 .put("app", "tokito")
                 .put("formatVersion", BackupCrypto.FORMAT_VERSION)
@@ -196,13 +197,13 @@ object BackupManager {
             // carries the plaintext, protected by the backup password instead. The backup key
             // itself is never included.
             for (name in Vault.list(context)) {
-                if (name == KEY_FILE) continue
+                if (name == KEY_FILE || name == com.teamtokito.tokito.db.DbEncryption.KEY_FILE) continue
                 val bytes = Vault.read(context, name) ?: continue
                 zip.putNextEntry(ZipEntry("vault/$name"))
                 zip.write(bytes)
                 zip.closeEntry()
             }
-        }
+        } } finally { dbFile.delete() }
     }
 
     // ---------------------------------------------------------------- restore
@@ -237,7 +238,7 @@ object BackupManager {
 
                 AppDatabase.replaceDatabaseFiles(context, dbBytes)
 
-                for (name in Vault.list(context)) if (name != KEY_FILE) Vault.delete(context, name)
+                for (name in Vault.list(context)) if (name != KEY_FILE && name != com.teamtokito.tokito.db.DbEncryption.KEY_FILE) Vault.delete(context, name)
                 entries.filterKeys { it.startsWith("vault/") }.forEach { (path, bytes) ->
                     Vault.write(context, path.removePrefix("vault/"), bytes)
                 }

@@ -32,6 +32,11 @@ object LinkScanner {
         val reasons: List<String>
     )
 
+    fun isShortened(url: String): Boolean {
+        val host = runCatching { java.net.URI(url.trim()).host }.getOrNull() ?: return false
+        return registrableDomain(normalizeHost(host)) in shortenerDomains
+    }
+
     fun isHttpUrl(url: String): Boolean {
         val trimmed = url.trim()
         return trimmed.startsWith("http://", ignoreCase = true) ||
@@ -42,7 +47,7 @@ object LinkScanner {
         host.lowercase(Locale.ROOT).removePrefix("www.")
 
     /** Well-known domains that get a fast-path SAFE verdict (unless a hard red flag fires). */
-    private val trustedDomains = setOf(
+    internal val trustedDomains = setOf(
         "google.com", "google.co.in", "youtube.com", "whatsapp.com", "wa.me", "web.whatsapp.com",
         "facebook.com", "instagram.com", "twitter.com", "x.com", "linkedin.com",
         "microsoft.com", "apple.com", "github.com", "wikipedia.org", "telegram.org", "t.me",
@@ -50,12 +55,16 @@ object LinkScanner {
         "paytm.com", "phonepe.com", "bhimupi.org.in", "npci.org.in",
         "onlinesbi.sbi", "sbi.co.in", "hdfcbank.com", "icicibank.com", "axisbank.com",
         "kotak.com", "irctc.co.in", "indiapost.gov.in", "uidai.gov.in", "incometax.gov.in",
-        "zoom.us", "meet.google.com", "maps.google.com", "netflix.com", "spotify.com",
-        "reskilll.com", "iqoo.com", "community.iqoo.com"
+        "zoom.us", "meet.google.com", "maps.google.com", "netflix.com", "spotify.com"
+    )
+
+    /** Trusted sites where anyone can publish a page, so a trusted host name alone proves nothing. */
+    private val userContentHosts = setOf(
+        "docs.google.com", "sites.google.com", "drive.google.com", "forms.gle", "storage.googleapis.com", "t.me", "wa.me"
     )
 
     /** Brands criminals typosquat most often (checked with edit distance + subdomain abuse). */
-    private val protectedBrands = listOf(
+    internal val protectedBrands = listOf(
         "google", "whatsapp", "facebook", "instagram", "youtube", "amazon", "flipkart",
         "paytm", "phonepe", "gpay", "sbi", "onlinesbi", "hdfc", "hdfcbank", "icici",
         "icicibank", "axisbank", "irctc", "netflix", "microsoft", "apple", "airtel",
@@ -81,6 +90,13 @@ object LinkScanner {
     )
 
     private val credentialWords = listOf("login", "signin", "sign-in", "verify", "secure", "account", "update", "password", "otp")
+
+    private val freeHostingDomains = setOf(
+        "000webhostapp.com", "weebly.com", "wixsite.com", "blogspot.com", "webflow.io", "netlify.app",
+        "vercel.app", "pages.dev", "web.app", "firebaseapp.com", "glitch.me", "herokuapp.com", "github.io", "godaddysites.com"
+    )
+
+    private fun credWordPresent(lowerUrl: String) = credentialWords.any { lowerUrl.contains(it) }
 
     /** Valid URI scheme per RFC 3986: ALPHA *( ALPHA / DIGIT / "+" / "-" / "." ). */
     private val schemeRegex = Regex("[A-Za-z][A-Za-z0-9+.-]*")
@@ -133,6 +149,12 @@ object LinkScanner {
             reasons += "Uses an '@' trick — the real destination is '$host', not what appears at the start"
         }
 
+        // 0. A host on the phishing list that ships inside the app (checked offline).
+        ThreatHostList.listedAs(host)?.let { listed ->
+            score += 100
+            reasons += "Known phishing site: '$listed' is on the list of scam sites built into Tokito"
+        }
+
         // 2. Raw IP address instead of a domain
         if (isIpLiteral(host)) {
             score += 40
@@ -147,7 +169,8 @@ object LinkScanner {
         }
 
         // Trusted fast path — only if no hard red flag fired.
-        if (score == 0 && (registrable in trustedDomains || host in trustedDomains)) {
+        val userContent = host in userContentHosts
+        if (score == 0 && !userContent && (registrable in trustedDomains || host in trustedDomains)) {
             return LinkVerdict(trimmed, host, 0, RiskLevel.SAFE, listOf("Well-known verified domain"))
         }
 
@@ -173,6 +196,12 @@ object LinkScanner {
                 reasons += "Domain '$registrable' imitates '$brand' with a small spelling change"
                 break
             }
+            // Brand glued into a longer name: secure-paytm-login.com.
+            if (coreLabel != brand && registrable !in trustedDomains && coreLabel.split('-').any { it == brand }) {
+                score += 40
+                reasons += "'$brand' is used inside the name of '$registrable', which is not the real site"
+                break
+            }
             // Subdomain abuse: paytm.secure-verify.xyz — brand name buried under a stranger's domain.
             if (coreLabel != brand && subLabels.any { it == brand } && registrable !in trustedDomains) {
                 score += 40
@@ -182,6 +211,38 @@ object LinkScanner {
         }
 
         // ---- SOFT SIGNALS ----
+
+        // Obfuscated IP forms (http://3232235777, http://0xC0A80001) that browsers still open.
+        if (Regex("^(0x[0-9a-f]+|\\d{8,10})$", RegexOption.IGNORE_CASE).matches(host)) {
+            score += 40
+            reasons += "The address is a disguised number, not a website name"
+        }
+
+        // Names stuffed with hyphens and digits (sbi-kyc-update-2026.in) are how throw-away scam domains look.
+        if (coreLabel.count { it == '-' } >= 3 || (coreLabel.count { it.isDigit() } >= 4 && coreLabel.any { it.isLetter() })) {
+            score += 10
+            reasons += "The site name looks machine-made: many hyphens or digits"
+        }
+
+        // A brand named in the path of someone else's site (evil.xyz/paypal/login).
+        val pathLower = uri.path?.lowercase(Locale.ROOT).orEmpty()
+        val brandInPath = protectedBrands.firstOrNull { it.length >= 5 && pathLower.contains("/$it") && coreLabel != it }
+        if (brandInPath != null && registrable !in trustedDomains) {
+            score += 15
+            reasons += "'$brandInPath' is in the page path of a site that is not $brandInPath"
+        }
+
+        // Free hosting that scammers use for fake sign-in pages.
+        if (registrable in freeHostingDomains && (credWordPresent(fullUrlLower) || protectedBrands.any { it.length >= 5 && host.contains(it) })) {
+            score += 20
+            reasons += "A free-hosted page asking for sign-in or imitating a brand"
+        }
+
+        // Open redirect: the link bounces to another address given in the query.
+        if (Regex("[?&](url|redirect|redirect_uri|next|target|dest|goto|return)=https?(%3a|:)", RegexOption.IGNORE_CASE).containsMatchIn(trimmed) && registrable !in trustedDomains) {
+            score += 15
+            reasons += "The link forwards you to another address hidden in its query"
+        }
 
         if (scheme == "http") {
             score += 15
@@ -216,9 +277,10 @@ object LinkScanner {
         }
 
         val credWord = credentialWords.firstOrNull { fullUrlLower.contains(it) }
-        if (credWord != null && registrable !in trustedDomains) {
-            score += 10
-            reasons += "Asks for logins/verification on an unrecognised site"
+        if (credWord != null && (registrable !in trustedDomains || userContent)) {
+            score += if (userContent) 30 else 10
+            reasons += if (userContent) "Anyone can publish a page on '$host' — this one asks for logins or verification"
+            else "Asks for logins/verification on an unrecognised site"
         }
 
         if (uri.path?.lowercase(Locale.ROOT)?.substringBefore('?')?.endsWith(".apk") == true ||
@@ -264,6 +326,10 @@ object LinkScanner {
         val reasons = mutableListOf<String>()
         var score = 30 // any payment link deserves a pause by default
         reasons += "This is a payment link — confirm you trust the sender"
+        if (rawUrl.startsWith("upi://collect", ignoreCase = true)) {
+            score += 40
+            reasons += "A 'collect' request takes money from you; paying a shop never needs one"
+        }
 
         val query = rawUrl.substringAfter('?', "")
         val params = query.split('&').mapNotNull {

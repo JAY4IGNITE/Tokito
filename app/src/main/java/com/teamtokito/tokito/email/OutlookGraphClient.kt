@@ -32,7 +32,7 @@ class OutlookGraphClient(
             EmailFolder.DRAFTS -> "drafts"
             EmailFolder.SENT -> "sentitems"
         }
-        val select = "\$top=$maxResults&\$orderby=receivedDateTime%20desc&\$select=id,conversationId,subject,bodyPreview,body,from,toRecipients,receivedDateTime,isRead"
+        val select = "\$top=$maxResults&\$orderby=receivedDateTime%20desc&\$select=id,conversationId,subject,bodyPreview,body,from,toRecipients,receivedDateTime,isRead,internetMessageHeaders"
         val raw = EmailHttp.request("${cleanBase()}/mailFolders/$folderSegment/messages?$select", "GET", accessToken)
         val items = EmailJson.parseObject(raw).arrVal("value").mapNotNull {
             @Suppress("UNCHECKED_CAST")
@@ -54,7 +54,12 @@ class OutlookGraphClient(
 
             val bodyObj = item.objVal("body")
             val rawContent = bodyObj.str("content")
-            val bodyText = if (bodyObj.str("contentType").equals("html", ignoreCase = true)) {
+            val isHtml = bodyObj.str("contentType").equals("html", ignoreCase = true)
+            val authResults = item.arrVal("internetMessageHeaders")
+                .mapNotNull { it as? Map<*, *> }
+                .filter { (it["name"] as? String).equals("Authentication-Results", ignoreCase = true) }
+                .joinToString(" ") { it["value"]?.toString().orEmpty() }
+            val bodyText = if (isHtml) {
                 EmailHttp.stripHtml(rawContent)
             } else {
                 rawContent
@@ -70,7 +75,9 @@ class OutlookGraphClient(
                 snippet = item.str("bodyPreview").ifBlank { bodyText.take(140) },
                 bodyText = bodyText,
                 receivedAt = parseIso8601(item.str("receivedDateTime")),
-                isUnread = !item.bool("isRead")
+                isUnread = !item.bool("isRead"),
+                links = if (isHtml) EmailHttp.extractAnchors(rawContent) else emptyList(),
+                authFailed = EmailHttp.authFailed(authResults)
             )
         }
     }
@@ -90,6 +97,11 @@ class OutlookGraphClient(
 
     override suspend fun deleteMessage(accessToken: String, remoteId: String) {
         EmailHttp.request("${cleanBase()}/messages/$remoteId", "DELETE", accessToken)
+    }
+
+    override suspend fun markSpam(accessToken: String, remoteId: String) {
+        val body = EmailJson.obj("destinationId" to "junkemail")
+        EmailHttp.request("${cleanBase()}/messages/$remoteId/move", "POST", accessToken, body = body)
     }
 
     private fun messageJson(req: EmailComposeRequest): String {

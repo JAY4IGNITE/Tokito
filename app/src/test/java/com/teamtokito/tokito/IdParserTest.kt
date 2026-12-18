@@ -149,4 +149,93 @@ class IdParserTest {
         assertEquals(DocumentKind.OTHER, f.kind)
         assertTrue(f.isEmpty)
     }
+
+    // --- Regression: an Aadhaar card scanned in the Doc Vault was filed as an ATM / debit card, because
+    // the 16-digit Virtual ID printed on it matches the card-number pattern.
+
+    @Test fun aadhaarWithVirtualIdIsNotAnAtmCard() {
+        val text = """
+            Government of India
+            Ravi Kumar Reddy
+            DOB: 12/05/1998
+            MALE
+            $aadhaarSpaced
+            VID : 9123 4567 8901 2345
+            Unique Identification Authority of India
+        """.trimIndent()
+        assertEquals(DocumentKind.AADHAAR, IdParser.detectKind(text))
+    }
+
+    @Test fun aadhaarWithOneMisreadDigitIsStillAadhaar() {
+        val wrong = aadhaar.dropLast(1) + ((aadhaar.last() - '0' + 1) % 10)
+        val text = "Government of India\nRavi Kumar Reddy\nDOB: 12/05/1998\nMALE\n${IdParser.formatAadhaar(wrong)}\nVID: 9123 4567 8901 2345"
+        assertEquals(DocumentKind.AADHAAR, IdParser.detectKind(text))
+    }
+
+    @Test fun aadhaarWithOnlyTheVidAndNoWordsIsNotACard() {
+        // The number alone proves nothing: a bare Virtual ID with no card wording stays unclassified.
+        assertEquals(DocumentKind.OTHER, IdParser.detectKind("VID : 9123 4567 8901 2345"))
+    }
+
+    @Test fun realDebitCardIsStillAnAtmCard() {
+        val text = """
+            STATE BANK OF INDIA
+            DEBIT CARD
+            4111 1111 1111 1111
+            VALID THRU 08/29
+            RAVI KUMAR REDDY
+            VISA
+        """.trimIndent()
+        assertEquals(DocumentKind.ATM_CARD, IdParser.detectKind(text))
+    }
+
+    @Test fun cardWithoutWordsButLuhnNumberAndExpiryIsAnAtmCard() {
+        assertEquals(DocumentKind.ATM_CARD, IdParser.detectKind("5555 5555 5555 4444\n08/29\nRAVI KUMAR\nRuPay"))
+    }
+}
+
+class IdParserScanAccuracyTest {
+
+    private fun validAadhaar(first11: String): String = first11 + IdParser.aadhaarCheckDigit(first11)
+    private val aadhaar = validAadhaar("23456789012")
+
+    @Test fun misreadAadhaarIsOfferedButFlaggedAndNeverTrusted() {
+        val misread = aadhaar.take(5) + ((aadhaar[5] - '0' + 3) % 10) + aadhaar.drop(6)
+        val text = "Government of India\nRavi Kumar Reddy\nDOB: 12/05/1998\nMALE\n${IdParser.formatAadhaar(misread)}"
+        val f = IdParser.parse(text)
+        assertEquals(DocumentKind.AADHAAR, f.kind)
+        assertEquals(IdParser.formatAadhaar(misread), f.aadhaarNumber)
+        assertTrue(f.notes.isNotEmpty())
+        assertEquals("", IdParser.findAadhaar(text))
+    }
+
+    @Test fun validAadhaarHasNoNotes() {
+        val f = IdParser.parse("Government of India\nRavi Kumar Reddy\nDOB: 12/05/1998\nMALE\n${IdParser.formatAadhaar(aadhaar)}")
+        assertTrue(f.notes.isEmpty())
+    }
+
+    @Test fun panWithOcrLetterDigitSwapsIsRecovered() {
+        // ABCPE1234F read as A8CPEI234F: B->8 and 1->I
+        val text = "INCOME TAX DEPARTMENT\nPermanent Account Number\nA8CPEI234F\nRAVI KUMAR REDDY\n12/05/1998"
+        val f = IdParser.parse(text)
+        assertEquals(DocumentKind.PAN, f.kind)
+        assertEquals("ABCPE1234F", f.panNumber)
+    }
+
+    @Test fun panWithAnImpossibleHolderTypeIsRejected() {
+        assertEquals("", IdParser.findPan("ABCZE1234F"))
+    }
+
+    @Test fun devanagariDigitsAreRead() {
+        val deva = "०१२३४५६७८९"
+        assertEquals("0123456789", IdParser.normalise(deva))
+        val text = "जन्म तिथि/DOB: १२/०५/१९९८\nGovernment of India\nMALE\nRavi Kumar\n" + IdParser.formatAadhaar(aadhaar)
+        val f = IdParser.parse(text)
+        assertEquals("12/05/1998", f.dateOfBirth)
+        assertEquals(DocumentKind.AADHAAR, f.kind)
+    }
+
+    @Test fun hindiIncomeTaxHeadingIsAPan() {
+        assertEquals(DocumentKind.PAN, IdParser.detectKind("आयकर विभाग\nABCDE1234F"))
+    }
 }

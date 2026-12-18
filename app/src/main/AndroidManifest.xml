@@ -2,9 +2,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <!-- Core permissions -->
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SYSTEM_EXEMPTED"/>
-    <uses-permission android:name="android.permission.RECORD_AUDIO"/>
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
 
     <!-- Notification Listener -->
@@ -21,9 +18,8 @@
     <!-- Reminders / Alarms -->
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM"/>
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>
-    <uses-permission android:name="android.permission.USE_EXACT_ALARM"/>
 
-    <!-- Internet: only for Google Safe Browsing link checks. Everything else runs on the phone. -->
+    <!-- Internet: only for optional encrypted backups and for Gmail / Outlook when the user connects them. Links, QR codes, documents, chat and the AI model all work offline. -->
     <uses-permission android:name="android.permission.INTERNET"/>
 
     <uses-feature android:name="android.hardware.telephony" android:required="false"/>
@@ -41,9 +37,6 @@
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="http" />
-        </intent>
-        <intent>
-            <action android:name="android.speech.RecognitionService" />
         </intent>
         <package android:name="com.google.android.googlequicksearchbox" />
         <package android:name="com.google.android.tts" />
@@ -217,8 +210,7 @@
 
         <!-- Re-arms persisted reminders after a reboot or app update -->
         <receiver android:name=".automation.BootReceiver"
-                  android:exported="true"
-                  android:permission="android.permission.RECEIVE_BOOT_COMPLETED">
+                  android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED"/>
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>

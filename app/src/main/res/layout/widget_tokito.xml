@@ -51,7 +51,7 @@
             android:layout_height="wrap_content"
             android:ellipsize="end"
             android:maxLines="1"
-            android:text="Voice, camera &amp; quick tasks"
+            android:text="On-device assistant"
             android:textColor="#FFA9B7BA"
             android:textSize="11.5sp" />
     </LinearLayout>
@@ -73,18 +73,4 @@
             android:tint="#FFF7EFE6" />
     </FrameLayout>
 
-    <!-- Solid Burnt-Orange Mic button matching in-app Voice Dock -->
-    <FrameLayout
-        android:id="@+id/widget_tokito_mic_btn"
-        android:layout_width="42dp"
-        android:layout_height="42dp"
-        android:background="@drawable/widget_cta_pill_bg">
-
-        <ImageView
-            android:layout_width="19dp"
-            android:layout_height="19dp"
-            android:layout_gravity="center"
-            android:contentDescription="Voice Assistant"
-            android:src="@drawable/ic_mic_widget" />
-    </FrameLayout>
 </LinearLayout>

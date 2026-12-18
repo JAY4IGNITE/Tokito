@@ -1,7 +1,9 @@
 package com.teamtokito.tokito.email
 
 import android.content.Context
+import com.teamtokito.tokito.TokitoApp
 import com.teamtokito.tokito.db.AppDatabase
+import com.teamtokito.tokito.security.ThreatVectorClassifier
 import com.teamtokito.tokito.db.entities.CachedEmailEntity
 import com.teamtokito.tokito.db.entities.EmailAccountEntity
 import kotlinx.coroutines.sync.Mutex
@@ -70,7 +72,18 @@ object EmailRepository {
 
         return@withLock try {
             val remote = clientFor(provider).listMessages(token, folder, maxResults)
+            com.teamtokito.tokito.security.ThreatHostList.ensureLoaded(context)
+            val known = dao.idsInFolder(account.id, folder.name).toHashSet()
+            val app = context.applicationContext as? TokitoApp
+            val classifier = app?.threatVectorClassifier
             val entities = remote.map { m ->
+                // Only mail from other people is judged; drafts and sent mail are the user's own.
+                val verdict = if (folder == EmailFolder.INBOX) {
+                    val scam = classifier?.evaluate(m.subject + "\n" + m.bodyText.take(1500))
+                        ?.takeIf { it.isThreat }?.category?.let(::scamLabel)
+                    val injection = app?.promptInjectionGuard?.isDisclosureRisk(m.subject + "\n" + m.bodyText.take(2000))?.isBlocked == true
+                    EmailThreatScanner.scan(m.fromAddress, m.subject, m.bodyText, m.links, m.authFailed, scam, injection)
+                } else EmailThreatScanner.Verdict(EmailThreatScanner.SAFE, emptyList())
                 CachedEmailEntity(
                     id = "${account.id}:${m.remoteId}",
                     accountId = account.id,
@@ -84,12 +97,21 @@ object EmailRepository {
                     snippet = m.snippet,
                     bodyText = m.bodyText,
                     receivedAt = m.receivedAt,
-                    isUnread = m.isUnread
+                    isUnread = m.isUnread,
+                    threatLevel = verdict.level,
+                    threatReasons = verdict.reasons.joinToString("\n")
                 )
             }
-            dao.deleteFolderForAccount(account.id, folder.name)
-            dao.upsertEmails(entities)
+            dao.replaceFolder(account.id, folder.name, entities)
             dao.upsertAccount(account.copy(lastSyncedAt = System.currentTimeMillis(), syncError = null))
+            // Alert once per message: only mail this phone had not cached before, and only recent
+            // mail, so connecting an account does not replay old phishing as a burst of alerts.
+            if (folder == EmailFolder.INBOX) {
+                val fresh = System.currentTimeMillis() - 48 * 3_600_000L
+                entities.filter {
+                    it.id !in known && it.isUnread && it.receivedAt > fresh && it.threatLevel == EmailThreatScanner.DANGER
+                }.take(5).forEach { EmailThreatNotifier.alert(context, it) }
+            }
             Result.success(entities.size)
         } catch (e: Exception) {
             dao.upsertAccount(account.copy(syncError = e.message ?: "Sync failed"))
@@ -118,7 +140,16 @@ object EmailRepository {
         syncAccountFolder(context, accountId, EmailFolder.DRAFTS)
     }
 
+    private val address = Regex("^[^\\s@<>,;]+@[^\\s@<>,;]+\\.[^\\s@<>,;]{2,}$")
+
+    /** True when every comma or semicolon separated recipient looks like an address. */
+    fun recipientsValid(to: String): Boolean {
+        val parts = to.split(',', ';').map { it.trim().substringAfter('<').substringBefore('>') }.filter { it.isNotEmpty() }
+        return parts.isNotEmpty() && parts.all { address.matches(it) }
+    }
+
     suspend fun sendEmail(context: Context, accountId: String, req: EmailComposeRequest): Result<Unit> = runCatching {
+        require(recipientsValid(req.to)) { "\"${req.to}\" doesn't look like an email address." }
         val dao = AppDatabase.getDatabase(context).emailDao()
         val account = dao.getAccountById(accountId) ?: error("Email account not found.")
         val provider = EmailProvider.valueOf(account.provider)
@@ -137,10 +168,29 @@ object EmailRepository {
         dao.deleteEmailById(cachedEmail.id)
     }
 
+    /** Moves a flagged message to the provider's spam folder and drops it from the local inbox. */
+    suspend fun reportSpam(context: Context, cachedEmail: CachedEmailEntity): Result<Unit> = runCatching {
+        val provider = EmailProvider.valueOf(cachedEmail.provider)
+        val token = EmailOAuthManager.ensureFreshAccessToken(context, cachedEmail.accountId, provider)
+            ?: error("Reconnect the account first.")
+        clientFor(provider).markSpam(token, cachedEmail.remoteId)
+        AppDatabase.getDatabase(context).emailDao().deleteEmailById(cachedEmail.id)
+    }
+
+    private fun scamLabel(category: String): String = when (category) {
+        ThreatVectorClassifier.CATEGORY_DIGITAL_ARREST -> "a digital-arrest scam"
+        ThreatVectorClassifier.CATEGORY_ELECTRICITY_DISCONNECTION -> "an electricity-disconnection fraud"
+        ThreatVectorClassifier.CATEGORY_PART_TIME_JOB_FRAUD -> "a part-time job scam"
+        ThreatVectorClassifier.CATEGORY_MALICIOUS_APK_UPDATE -> "a fake banking-app update"
+        else -> "a pressure or threat scam"
+    }
+
     suspend fun disconnectAccount(context: Context, accountId: String) {
+        AppDatabase.getDatabase(context).emailDao().getAccountById(accountId)?.let { EmailOAuthManager.revoke(context, accountId, EmailProvider.valueOf(it.provider)) }
         EmailTokenStore.deleteTokens(context, accountId)
         val dao = AppDatabase.getDatabase(context).emailDao()
         dao.deleteAllEmailsForAccount(accountId)
         dao.deleteAccountById(accountId)
+        runCatching { EmailSyncWorker.refresh(context) }
     }
 }

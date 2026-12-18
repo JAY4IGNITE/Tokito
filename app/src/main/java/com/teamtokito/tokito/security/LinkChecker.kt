@@ -1,55 +1,27 @@
 package com.teamtokito.tokito.security
 
 import android.content.Context
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
- * One verdict for a link, from two independent checks:
- *  1. [LinkScanner] on the phone: always runs, instant, works offline, explains itself;
- *  2. [SafeBrowsingClient]: Google's list of known phishing / malware pages, when online.
- *
- * Google listing a page always makes it DANGER, whatever the local score. Otherwise the local
- * verdict stands, and [google] records what Google said so the screen can tell the user exactly
- * how the link was checked.
+ * One verdict for a link, decided entirely on the phone: no network request is made for any link, so
+ * checking works in airplane mode and nothing about what you open leaves the device. The verdict comes from
+ * [LinkScanner] (address, domain and scam-pattern checks) and [ThreatHostList] (known phishing hosts).
  */
 object LinkChecker {
-
-    enum class GoogleStatus { Listed, NotListed, Offline, NotConfigured, NotApplicable }
 
     data class Verdict(
         val url: String,
         val host: String,
         val level: LinkScanner.RiskLevel,
         val localScore: Int,
-        val reasons: List<String>,
-        val google: GoogleStatus
+        val reasons: List<String>
     )
 
     suspend fun check(context: Context, url: String): Verdict {
-        val local = LinkScanner.scan(url)
-        val isWeb = LinkScanner.isHttpUrl(url)
-        val google = if (isWeb) SafeBrowsingClient.check(context, url.trim()) else SafeBrowsingClient.Result.Unavailable("not a web link")
-
-        return when (google) {
-            is SafeBrowsingClient.Result.Listed -> Verdict(
-                url = local.url,
-                host = local.host,
-                level = LinkScanner.RiskLevel.DANGER,
-                localScore = local.score,
-                reasons = google.threatTypes.map(SafeBrowsingClient::explain) +
-                    local.reasons.filter { local.level != LinkScanner.RiskLevel.SAFE },
-                google = GoogleStatus.Listed
-            )
-            is SafeBrowsingClient.Result.NotListed -> Verdict(
-                local.url, local.host, local.level, local.score, local.reasons, GoogleStatus.NotListed
-            )
-            is SafeBrowsingClient.Result.Unavailable -> Verdict(
-                local.url, local.host, local.level, local.score, local.reasons,
-                when {
-                    !isWeb -> GoogleStatus.NotApplicable
-                    SafeBrowsingClient.isConfigured -> GoogleStatus.Offline
-                    else -> GoogleStatus.NotConfigured
-                }
-            )
-        }
+        withContext(Dispatchers.IO) { ThreatHostList.ensureLoaded(context) }
+        val v = LinkScanner.scan(url)
+        return Verdict(v.url, v.host, v.level, v.score, v.reasons)
     }
 }

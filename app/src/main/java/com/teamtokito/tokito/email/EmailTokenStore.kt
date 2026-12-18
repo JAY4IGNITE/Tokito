@@ -7,12 +7,12 @@ import org.json.JSONObject
 import java.nio.charset.StandardCharsets
 
 /**
- * Hardware-backed encrypted persistence for per-account OAuth tokens and optional custom
- * OAuth Client IDs, backed directly by Tink AES-256-GCM [Vault].
+ * Hardware-backed encrypted persistence for per-account OAuth tokens (Tink AES-256-GCM [Vault]).
+ * The OAuth client IDs are not secrets and are not asked of users: they are set once, by whoever
+ * builds the app, in local.properties (GOOGLE_OAUTH_CLIENT_ID, MICROSOFT_OAUTH_CLIENT_ID).
  */
 object EmailTokenStore {
 
-    private const val OAUTH_CONFIG_FILE = "email_oauth_cfg"
     private const val REFRESH_BUFFER_SEC = 60L
 
     fun tokenFileName(accountId: String): String {
@@ -46,26 +46,8 @@ object EmailTokenStore {
         runCatching { Vault.delete(context, tokenFileName(accountId)) }
     }
 
-    fun getClientId(context: Context, provider: EmailProvider): String {
-        val fromVault = runCatching { Vault.read(context, OAUTH_CONFIG_FILE) }.getOrNull()
-            ?.let { runCatching { JSONObject(String(it, StandardCharsets.UTF_8)) }.getOrNull() }
-        val key = when (provider) {
-            EmailProvider.GMAIL -> "googleClientId"
-            EmailProvider.OUTLOOK -> "microsoftClientId"
-        }
-        val override = fromVault?.optString(key)?.trim().orEmpty()
-        if (override.isNotEmpty()) return override
-        return when (provider) {
-            EmailProvider.GMAIL -> BuildConfig.GOOGLE_OAUTH_CLIENT_ID.trim()
-            EmailProvider.OUTLOOK -> BuildConfig.MICROSOFT_OAUTH_CLIENT_ID.trim()
-        }
-    }
-
-    fun saveClientIds(context: Context, googleClientId: String, microsoftClientId: String) {
-        val json = JSONObject()
-            .put("googleClientId", googleClientId.trim())
-            .put("microsoftClientId", microsoftClientId.trim())
-            .toString()
-        Vault.write(context, OAUTH_CONFIG_FILE, json.toByteArray(StandardCharsets.UTF_8))
+    fun getClientId(provider: EmailProvider): String = when (provider) {
+        EmailProvider.GMAIL -> BuildConfig.GOOGLE_OAUTH_CLIENT_ID.trim()
+        EmailProvider.OUTLOOK -> BuildConfig.MICROSOFT_OAUTH_CLIENT_ID.trim()
     }
 }

@@ -48,15 +48,13 @@ private fun Memory.matches(q: String) =
 
 /**
  * Library: Echo-Music-inspired quick shortcut pill grid, capsule search bar, and translucent
- * grouped lists for captured notifications ("What Tokito found") and personal facts ("What Tokito knows").
+ * grouped list of personal facts ("What Tokito knows").
  */
 @Composable
 fun LibraryScreen(
-    notifications: List<NotificationEntity>,
     memories: List<Memory>,
     categories: List<String>,
     actions: LibraryActions,
-    onOpenFound: () -> Unit,
     onOpenKnows: () -> Unit,
     onOpenVault: () -> Unit = {},
     onOpenEmail: () -> Unit = {},
@@ -68,17 +66,12 @@ fun LibraryScreen(
     var editing by remember { mutableStateOf<Memory?>(null) }
     var adding by remember { mutableStateOf(false) }
     val q = query.trim()
-    val found = remember(q, notifications) { if (q.isEmpty()) notifications else notifications.filter { it.matches(q) } }
     val known = remember(q, memories) { if (q.isEmpty()) memories else memories.filter { it.matches(q) } }
-    val newCount = remember(notifications) { notifications.count { !it.processed } }
-    val handledCount = notifications.size - newCount
 
     LargeTitleScaffold(
         title = "Library",
         subtitle = {
-            LargeTitleSubtitle(
-                if (newCount > 0) "$newCount you haven't dealt with" else "Everything Tokito has gathered"
-            )
+            LargeTitleSubtitle("What Tokito knows about you")
         },
         actions = {
             BarIconButton(
@@ -94,7 +87,7 @@ fun LibraryScreen(
             SearchField(
                 value = query,
                 onValueChange = { query = it },
-                placeholder = "Search notifications, facts & apps",
+                placeholder = "Search facts & apps",
                 modifier = Modifier.padding(horizontal = Space.gutter).padding(top = Space.s)
             )
         }
@@ -108,28 +101,6 @@ fun LibraryScreen(
                         .padding(top = Space.m),
                     verticalArrangement = Arrangement.spacedBy(Space.s)
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(Space.s)
-                    ) {
-                        ShortcutPillTile(
-                            title = "New Alerts",
-                            count = "$newCount",
-                            icon = AppleSymbols.Bell,
-                            tint = if (newCount > 0) colors.accent else colors.textHigh,
-                            highlighted = newCount > 0,
-                            onClick = onOpenFound,
-                            modifier = Modifier.weight(1f)
-                        )
-                        ShortcutPillTile(
-                            title = "Handled",
-                            count = "$handledCount",
-                            icon = AppleSymbols.CheckCircle,
-                            tint = colors.textHigh,
-                            onClick = onOpenFound,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(Space.s)
@@ -174,37 +145,12 @@ fun LibraryScreen(
         }
 
         if (loading) {
-            skeletonSection("found-loading", rows = 3)
             skeletonSection("knows-loading", rows = 2, withIcon = false)
             return@LargeTitleScaffold
         }
-        if (q.isNotEmpty() && found.isEmpty() && known.isEmpty()) {
+        if (q.isNotEmpty() && known.isEmpty()) {
             item(key = "no-results") {
-                EmptyState(icon = AppleSymbols.Search, title = "No results", message = "Nothing Tokito found or knows matches \"$q\".")
-            }
-        }
-
-        if (found.isNotEmpty() || q.isEmpty()) {
-            val shown = if (q.isEmpty()) found.take(PreviewCount) else found
-            insetSection(
-                key = "found",
-                header = "What Tokito found",
-                headerStyle = HeaderStyle.Prominent,
-                headerAction = if (q.isEmpty() && notifications.size > PreviewCount) "See all" to onOpenFound else null,
-                footer = if (notifications.isEmpty()) null else if (q.isEmpty()) "Swipe right when you've dealt with one, left to delete it." else null
-            ) {
-                if (shown.isEmpty()) {
-                    row("none") {
-                        EmptyState(
-                            icon = AppleSymbols.Tray,
-                            title = "Nothing yet",
-                            message = "Notifications from your apps collect here once Tokito has access.",
-                            compact = true
-                        )
-                    }
-                } else {
-                    rows(shown, key = { it.id }, separatorInset = Inset.iconInset) { NotificationRow(it, actions) }
-                }
+                EmptyState(icon = AppleSymbols.Search, title = "No results", message = "Nothing Tokito knows matches \"$q\".")
             }
         }
 
@@ -242,103 +188,6 @@ fun LibraryScreen(
                 actions.onSaveMemory(editing, key, value, category)
                 adding = false
                 editing = null
-            }
-        )
-    }
-}
-
-private val FoundFilters = listOf("All", "New", "Handled")
-
-@Composable
-fun FoundScreen(
-    notifications: List<NotificationEntity>,
-    actions: LibraryActions,
-    loading: Boolean = false,
-    onClearAll: () -> Unit = {},
-    onBack: (() -> Unit)? = null
-) {
-    val colors = Tokito.colors
-    val haptics = rememberHaptics()
-    var filter by rememberSaveable { mutableIntStateOf(0) }
-    var confirmClear by remember { mutableStateOf(false) }
-    val shown = when (filter) {
-        1 -> notifications.filter { !it.processed }
-        2 -> notifications.filter { it.processed }
-        else -> notifications
-    }
-    val newCount = notifications.count { !it.processed }
-    val now = rememberMinute()
-    val byDay = remember(shown, now) { shown.groupBy { dayBucket(it.postTime, now) } }
-
-    LargeTitleScaffold(
-        title = "What Tokito found",
-        subtitle = { LargeTitleSubtitle(if (newCount == 0) "You've dealt with everything" else "$newCount you haven't dealt with") },
-        actions = {
-            if (notifications.isNotEmpty()) {
-                LinkButton(
-                    text = "Clear all",
-                    color = colors.danger,
-                    onClick = {
-                        haptics.tick()
-                        confirmClear = true
-                    }
-                )
-            }
-        },
-        onBack = onBack
-    ) {
-        item(key = "filter") {
-            SegmentedTabs(
-                options = FoundFilters,
-                selectedIndex = filter,
-                onSelect = { filter = it },
-                modifier = Modifier.padding(horizontal = Space.gutter).padding(top = Space.m)
-            )
-        }
-        if (loading) {
-            skeletonSection("found-all-loading", rows = 5)
-            return@LargeTitleScaffold
-        }
-        if (shown.isEmpty()) {
-            item(key = "empty") {
-                EmptyState(
-                    icon = AppleSymbols.Tray,
-                    title = if (notifications.isEmpty()) "Nothing yet" else "Nothing here",
-                    message = when (filter) {
-                        1 -> "You've dealt with every notification Tokito found."
-                        2 -> "Notifications you mark as handled collect here."
-                        else -> "Notifications from your apps collect here once Tokito has access."
-                    }
-                )
-            }
-        }
-        byDay.forEach { (day, items) ->
-            insetSection(key = "found-$day", header = day) {
-                rows(items, key = { it.id }, separatorInset = Inset.iconInset) { NotificationRow(it, actions, removesWhenHandled = filter == 1) }
-            }
-        }
-    }
-
-    if (confirmClear) {
-        AlertDialog(
-            onDismissRequest = { confirmClear = false },
-            shape = MaterialTheme.shapes.extraLarge,
-            containerColor = colors.surface,
-            title = { Text("Clear everything Tokito found?") },
-            text = { Text("This removes all ${notifications.size} captured notifications.") },
-            confirmButton = {
-                LinkButton(
-                    text = "Clear all",
-                    color = colors.danger,
-                    onClick = {
-                        confirmClear = false
-                        haptics.confirm()
-                        onClearAll()
-                    }
-                )
-            },
-            dismissButton = {
-                LinkButton(text = "Cancel", onClick = { confirmClear = false })
             }
         )
     }

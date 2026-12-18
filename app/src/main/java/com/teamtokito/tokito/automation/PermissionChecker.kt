@@ -25,9 +25,6 @@ object PermissionChecker {
         return ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
     }
 
-    fun hasMicPermission(context: Context): Boolean =
-        isGranted(context, Manifest.permission.RECORD_AUDIO)
-
     fun hasNotificationListenerPermission(context: Context): Boolean =
         NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)
 

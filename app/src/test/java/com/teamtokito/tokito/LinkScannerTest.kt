@@ -14,7 +14,6 @@ class LinkScannerTest {
         assertEquals(RiskLevel.SAFE, LinkScanner.scan("https://meet.google.com/abc-defg-hij").level)
         assertEquals(RiskLevel.SAFE, LinkScanner.scan("https://www.amazon.in/dp/B0TEST").level)
         assertEquals(RiskLevel.SAFE, LinkScanner.scan("https://onlinesbi.sbi/").level)
-        assertEquals(RiskLevel.SAFE, LinkScanner.scan("https://community.iqoo.com/in/thread/167130").level)
     }
 
     @Test
@@ -177,5 +176,25 @@ class LinkScannerTest {
         // "ht!tp" is not a valid scheme, so the fallback must not invent one
         assertEquals(RiskLevel.CAUTION, LinkScanner.scan("ht!tp://???").level)
         assertEquals("", LinkScanner.scan("ht!tp://???").host)
+    }
+}
+
+class LinkScannerHardeningTest {
+    @Test
+    fun brandGluedIntoLongerNameIsFlagged() {
+        assertTrue(LinkScanner.scan("https://secure-paytm-login.com/").score >= 40)
+    }
+
+    @Test
+    fun loginPageOnUserContentHostIsNotFreePass() {
+        assertTrue(LinkScanner.scan("https://docs.google.com/forms/d/e/abc/viewform?login=1").level != RiskLevel.SAFE)
+        assertEquals(RiskLevel.SAFE, LinkScanner.scan("https://docs.google.com/document/d/abc/edit").level)
+    }
+
+    @Test
+    fun upiCollectIsRejectedByParserAndFlaggedByScanner() {
+        val uri = "upi://collect?pa=shop@okaxis&pn=Shop&am=10"
+        assertTrue(com.teamtokito.tokito.security.UpiQrParser.parse(uri) is com.teamtokito.tokito.security.UpiParseResult.Invalid)
+        assertTrue(LinkScanner.scan(uri).score >= 70)
     }
 }

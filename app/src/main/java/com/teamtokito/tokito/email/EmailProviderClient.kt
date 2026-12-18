@@ -15,6 +15,8 @@ interface EmailProviderClient {
     suspend fun createDraft(accessToken: String, req: EmailComposeRequest)
     suspend fun sendMessage(accessToken: String, req: EmailComposeRequest)
     suspend fun deleteMessage(accessToken: String, remoteId: String)
+    /** Moves the message out of the inbox into the provider's own spam / junk folder. */
+    suspend fun markSpam(accessToken: String, remoteId: String)
 }
 
 internal object EmailHttp {
@@ -63,6 +65,20 @@ internal object EmailHttp {
             conn.disconnect()
         }
     }
+
+    private val anchor = Regex("""(?is)<a\s[^>]*?href\s*=\s*(?:"([^"]*)"|'([^']*)')[^>]*>(.*?)</a>""")
+
+    /** Every http(s) anchor in [html], so a link whose text and target disagree can be caught. */
+    fun extractAnchors(html: String, limit: Int = 40): List<EmailLink> =
+        anchor.findAll(html).mapNotNull { m ->
+            val href = (m.groupValues[1].ifEmpty { m.groupValues[2] }).replace("&amp;", "&").trim()
+            if (!href.startsWith("http://", true) && !href.startsWith("https://", true)) return@mapNotNull null
+            EmailLink(stripHtml(m.groupValues[3]), href)
+        }.take(limit).toList()
+
+    /** True when a header value reports SPF, DKIM or DMARC failing. */
+    fun authFailed(authenticationResults: String): Boolean =
+        Regex("""(?i)\b(spf|dkim|dmarc)=fail\b""").containsMatchIn(authenticationResults)
 
     fun stripHtml(html: String): String = html
         .replace(Regex("(?is)<style.*?</style>"), " ")

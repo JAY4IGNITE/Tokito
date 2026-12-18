@@ -3,6 +3,9 @@ package com.teamtokito.tokito.email
 import com.teamtokito.tokito.email.EmailJson.arrVal
 import com.teamtokito.tokito.email.EmailJson.objVal
 import com.teamtokito.tokito.email.EmailJson.str
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.sync.withPermit
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 import java.util.Base64
@@ -36,14 +39,18 @@ class GmailRestClient(
         )
         val listObj = EmailJson.parseObject(listRaw)
         val refs = listObj.arrVal("messages").mapNotNull { it as? Map<*, *> }
-        val results = mutableListOf<RemoteEmailMessage>()
-        for (ref in refs.take(maxResults)) {
-            val id = (ref["id"] as? String).orEmpty()
-            if (id.isEmpty()) continue
-            val detailRaw = EmailHttp.request("${cleanBase()}/messages/$id?format=full", "GET", accessToken)
-            parseMessage(EmailJson.parseObject(detailRaw), folder)?.let { results += it }
+        // Four at a time: one request per message, in order, was 20 round trips back to back.
+        val gate = kotlinx.coroutines.sync.Semaphore(4)
+        return kotlinx.coroutines.coroutineScope {
+            refs.take(maxResults).mapNotNull { (it["id"] as? String)?.takeIf(String::isNotEmpty) }.map { id ->
+                async {
+                    gate.withPermit {
+                        val detailRaw = EmailHttp.request("${cleanBase()}/messages/$id?format=full", "GET", accessToken)
+                        parseMessage(EmailJson.parseObject(detailRaw), folder)
+                    }
+                }
+            }.awaitAll().filterNotNull()
         }
-        return results
     }
 
     override suspend fun createDraft(accessToken: String, req: EmailComposeRequest) {
@@ -62,6 +69,14 @@ class GmailRestClient(
         EmailHttp.request("${cleanBase()}/messages/$remoteId/trash", "POST", accessToken, body = "{}")
     }
 
+    override suspend fun markSpam(accessToken: String, remoteId: String) {
+        val body = EmailJson.obj(
+            "addLabelIds" to listOf("SPAM"),
+            "removeLabelIds" to listOf("INBOX")
+        )
+        EmailHttp.request("${cleanBase()}/messages/$remoteId/modify", "POST", accessToken, body = body)
+    }
+
     private fun parseMessage(msg: Map<String, Any?>, folder: EmailFolder): RemoteEmailMessage? {
         val id = msg.str("id")
         if (id.isEmpty()) return null
@@ -78,6 +93,9 @@ class GmailRestClient(
                 ?.get("value")?.toString().orEmpty()
 
         val bodyText = extractBody(payload).ifBlank { snippet }
+        val authResults = headers
+            .filter { (it["name"] as? String).equals("Authentication-Results", ignoreCase = true) }
+            .joinToString(" ") { it["value"]?.toString().orEmpty() }
         return RemoteEmailMessage(
             remoteId = id,
             threadId = threadId,
@@ -88,8 +106,23 @@ class GmailRestClient(
             snippet = snippet.ifBlank { bodyText.take(140) },
             bodyText = bodyText,
             receivedAt = receivedAt,
-            isUnread = isUnread
+            isUnread = isUnread,
+            links = EmailHttp.extractAnchors(findHtml(payload)),
+            authFailed = EmailHttp.authFailed(authResults)
         )
+    }
+
+    /** The decoded text/html part, wherever it sits in the MIME tree; empty when there is none. */
+    @Suppress("UNCHECKED_CAST")
+    private fun findHtml(part: Map<String, Any?>): String {
+        val data = part.objVal("body").str("data")
+        if (data.isNotEmpty() && part.str("mimeType").equals("text/html", ignoreCase = true)) {
+            return decodeBase64Url(data)
+        }
+        for (p in part.arrVal("parts").mapNotNull { it as? Map<String, Any?> }) {
+            findHtml(p).takeIf { it.isNotEmpty() }?.let { return it }
+        }
+        return ""
     }
 
     @Suppress("UNCHECKED_CAST")
@@ -121,12 +154,17 @@ class GmailRestClient(
         String(bytes, StandardCharsets.UTF_8)
     }.getOrDefault("")
 
+    // shortcut: one encoded-word, so a non-ASCII subject over ~45 characters is not split per RFC 2047; split it if long ones show up.
+    internal fun encodeHeader(value: String): String =
+        if (value.all { it.code < 128 }) value
+        else "=?UTF-8?B?" + java.util.Base64.getEncoder().encodeToString(value.toByteArray(StandardCharsets.UTF_8)) + "?="
+
     private fun encodeMimeBase64Url(req: EmailComposeRequest): String {
         val rfc2822 = buildString {
             append("To: ").append(req.to.replace("\r", "").replace("\n", "")).append("\r\n")
-            append("Subject: ").append(req.subject.replace("\r", "").replace("\n", "")).append("\r\n")
+            append("Subject: ").append(encodeHeader(req.subject.replace("\r", "").replace("\n", ""))).append("\r\n")
             append("MIME-Version: 1.0\r\n")
-            append("Content-Type: text/plain; charset=UTF-8\r\n\r\n")
+            append("Content-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\n")
             append(req.body)
         }
         return Base64.getUrlEncoder().withoutPadding().encodeToString(rfc2822.toByteArray(StandardCharsets.UTF_8))

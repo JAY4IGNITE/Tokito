@@ -26,7 +26,9 @@ data class ExtractedFields(
     val accountNumber: String = "",
     val ifscCode: String = "",
     val cardNumber: String = "",
-    val cardExpiry: String = ""
+    val cardExpiry: String = "",
+    /** Things the user should double-check before saving (a repaired number, for instance). */
+    val notes: List<String> = emptyList()
 ) {
     val isEmpty: Boolean
         get() = listOf(name, dateOfBirth, gender, fatherName, address, aadhaarNumber, panNumber, rationCardNumber, accountNumber, cardNumber, cardExpiry).all { it.isBlank() }
@@ -43,6 +45,7 @@ data class ExtractedFields(
 object IdParser {
 
     private val AADHAAR = Regex("(?<![\\d ])([2-9]\\d{3})\\s?(\\d{4})\\s?(\\d{4})(?!\\s?\\d)")
+    private val GROUPED_12 = Regex("(?<![\\d ])[2-9]\\d{3}[ -]\\d{4}[ -]\\d{4}(?![ -]?\\d)")
     private val PAN = Regex("\\b([A-Z]{5}[0-9]{4}[A-Z])\\b")
     private val DATE = Regex("\\b(\\d{1,2})[/\\-.](\\d{1,2})[/\\-.]((?:19|20)\\d{2})\\b")
     private val DOB_LABEL = Regex("(?i)(?:date\\s*of\\s*birth|d\\.?\\s*o\\.?\\s*b\\.?|birth\\s*date|\\bdob\\b)")
@@ -69,7 +72,8 @@ object IdParser {
             "invoice|receipt|bill|ticket|menu|order|summary|notes|report|starts|day"
     )
 
-    fun parse(text: String): ExtractedFields {
+    fun parse(rawText: String): ExtractedFields {
+        val text = normalise(rawText)
         val kind = detectKind(text)
         val lines = text.lines().map { it.trim() }.filter { it.isNotEmpty() }
         return when (kind) {
@@ -86,7 +90,7 @@ object IdParser {
                 val father = RELATION.find(text)?.groupValues?.get(1)?.trim().orEmpty()
                 val address = findAddress(text)
                 val aadhaar = findAadhaar(text)
-                val pan = PAN.find(text)?.value.orEmpty()
+                val pan = findPan(text)
                 val ration = RATION_NO.find(text)?.groupValues?.get(1)?.uppercase().orEmpty()
                 val account = ACCOUNT_NUMBER.find(text)?.groupValues?.get(1).orEmpty()
                 val ifsc = IFSC.find(text)?.value.orEmpty()
@@ -111,17 +115,60 @@ object IdParser {
         }
     }
 
-    fun detectKind(text: String): DocumentKind {
+    fun detectKind(rawText: String): DocumentKind {
+        val text = normalise(rawText)
         val t = text.lowercase()
-        return when {
-            "permanent account number" in t || "income tax department" in t || (PAN.containsMatchIn(text) && "income tax" in t) -> DocumentKind.PAN
-            "ration" in t || "civil supplies" in t || "food security" in t -> DocumentKind.RATION
-            "birth certificate" in t || "certificate of birth" in t || "registration of births" in t -> DocumentKind.BIRTH
-            "passbook" in t || "account no" in t || "ifsc" in t || IFSC.containsMatchIn(text) -> DocumentKind.BANK_PASSBOOK
-            "debit card" in t || "credit card" in t || "valid thru" in t || CARD_NUMBER.containsMatchIn(text) -> DocumentKind.ATM_CARD
-            "aadhaar" in t || "aadhar" in t || "unique identification" in t || findAadhaar(text).isNotEmpty() -> DocumentKind.AADHAAR
-            else -> DocumentKind.OTHER
+        // Documents with a unique heading are decided by it.
+        when {
+            "permanent account number" in t || "income tax department" in t || (findPan(text).isNotEmpty() && "income tax" in t) || "आयकर विभाग" in t || "स्थायी लेखा संख्या" in t -> return DocumentKind.PAN
+            "ration" in t || "civil supplies" in t || "food security" in t -> return DocumentKind.RATION
+            "birth certificate" in t || "certificate of birth" in t || "registration of births" in t -> return DocumentKind.BIRTH
         }
+
+        // Aadhaar and bank cards both carry long digit groups (the 16-digit Aadhaar VID looks exactly
+        // like a card number), so the number alone decides nothing: each kind collects evidence.
+        var aadhaar = 0
+        if (listOf("aadhaar", "aadhar", "uidai", "unique identification", "आधार", "mera aadhaar").any { it in t }) aadhaar += 50
+        if (findAadhaar(text).isNotEmpty()) aadhaar += 60
+        else if (GROUPED_12.containsMatchIn(text)) aadhaar += 25 // a misread digit fails the checksum but the layout is still Aadhaar's
+        if (Regex("\\bvid\\b").containsMatchIn(t)) aadhaar += 20
+        if ("government of india" in t || "भारत सरकार" in t) aadhaar += 10
+        if (GENDER.containsMatchIn(text) && (DOB_LABEL.containsMatchIn(text) || YEAR_OF_BIRTH.containsMatchIn(text))) aadhaar += 15
+
+        var atm = 0
+        if (listOf("debit card", "credit card", "atm card").any { it in t }) atm += 50
+        if (listOf("valid thru", "valid upto", "good thru", "expires end").any { it in t }) atm += 30
+        atm += 25 * listOf("visa", "mastercard", "rupay", "maestro", "amex", "cardholder", "platinum").count { it in t }.coerceAtMost(2)
+        val cardLike = CARD_NUMBER.findAll(text).map { it.value.filter(Char::isDigit) }
+        if (cardLike.any { luhnValid(it) && !isAfterVid(text, it) }) atm += 30
+        if (EXPIRY.containsMatchIn(text)) atm += 10
+
+        var passbook = 0
+        if ("passbook" in t) passbook += 60
+        if (IFSC.containsMatchIn(text)) passbook += 40
+        if ("account no" in t) passbook += 30
+
+        val best = listOf(DocumentKind.AADHAAR to aadhaar, DocumentKind.ATM_CARD to atm, DocumentKind.BANK_PASSBOOK to passbook)
+            .maxByOrNull { it.second }!!
+        return if (best.second >= 30) best.first else DocumentKind.OTHER
+    }
+
+    /** True when [digits] is printed right after the word VID, i.e. it is an Aadhaar Virtual ID, not a card. */
+    private fun isAfterVid(text: String, digits: String): Boolean {
+        val spaced = Regex(digits.chunked(4).joinToString("[ -]?"))
+        val m = spaced.find(text) ?: return false
+        return text.substring(maxOf(0, m.range.first - 12), m.range.first).contains("vid", ignoreCase = true)
+    }
+
+    private fun luhnValid(digits: String): Boolean {
+        if (digits.length !in 13..19) return false
+        var sum = 0
+        digits.reversed().forEachIndexed { i, c ->
+            var d = c - '0'
+            if (i % 2 == 1) { d *= 2; if (d > 9) d -= 9 }
+            sum += d
+        }
+        return sum % 10 == 0
     }
 
     private fun parseBankPassbook(text: String, lines: List<String>): ExtractedFields {
@@ -169,6 +216,7 @@ object IdParser {
                 lines.map { cleanCandidateName(it) }.firstOrNull { isName(it) }.orEmpty()
             }
 
+        val aadhaar = readAadhaar(text)
         return ExtractedFields(
             kind = DocumentKind.AADHAAR,
             name = titleCase(name),
@@ -176,7 +224,8 @@ object IdParser {
             gender = findGender(text),
             fatherName = titleCase(RELATION.find(text)?.groupValues?.get(1)?.trim().orEmpty()),
             address = findAddress(text),
-            aadhaarNumber = findAadhaar(text)
+            aadhaarNumber = aadhaar.first,
+            notes = aadhaar.second
         )
     }
 
@@ -194,7 +243,7 @@ object IdParser {
             name = titleCase(name.orEmpty()),
             fatherName = titleCase(father.orEmpty()),
             dateOfBirth = findDate(lines, text),
-            panNumber = PAN.find(text)?.value.orEmpty()
+            panNumber = findPan(text)
         )
     }
 
@@ -250,12 +299,67 @@ object IdParser {
         return NAME_LINE.matches(cleaned) && !NOT_A_NAME.containsMatchIn(cleaned) && cleaned.count { it.isLetter() } >= 3
     }
 
+    /** Only a number whose checksum is right. A wrong digit is never saved by this. */
     fun findAadhaar(text: String): String =
         AADHAAR.findAll(text)
             .map { it.groupValues[1] + it.groupValues[2] + it.groupValues[3] }
             .firstOrNull { isValidAadhaar(it) }
             ?.let { formatAadhaar(it) }
             .orEmpty()
+
+    /**
+     * The number as read from a scan. When its checksum fails, a digit was misread: the number is still
+     * offered (one wrong digit is faster to fix than typing twelve) but flagged, and the strict
+     * [findAadhaar] stays what decides whether a number is trusted. A repair by guessing is not safe: of
+     * the ~100 one-digit neighbours, about ten also pass the checksum.
+     */
+    internal fun readAadhaar(text: String): Pair<String, List<String>> {
+        findAadhaar(text).takeIf { it.isNotEmpty() }?.let { return it to emptyList() }
+        AADHAAR.find(text)?.let { m ->
+            val raw = m.groupValues[1] + m.groupValues[2] + m.groupValues[3]
+            return formatAadhaar(raw) to listOf("The Aadhaar number didn't pass its checksum, so a digit was probably misread. Check it against the card.")
+        }
+        return "" to emptyList()
+    }
+
+    /** Devanagari and Telugu digits to ASCII, odd spaces to plain ones: OCR of bilingual cards mixes them. */
+    internal fun normalise(text: String): String = buildString(text.length) {
+        for (ch in text) append(
+            when (ch) {
+                in '\u0966'..'\u096F' -> '0' + (ch - '\u0966')
+                in '\u0C66'..'\u0C6F' -> '0' + (ch - '\u0C66')
+                '\u00A0', '\u2007', '\u202F' -> ' '
+                else -> ch
+            }
+        )
+    }
+
+    private val AS_LETTER = mapOf('0' to 'O', '1' to 'I', '5' to 'S', '8' to 'B', '2' to 'Z', '6' to 'G')
+    private val AS_DIGIT = mapOf('O' to '0', 'I' to '1', 'L' to '1', 'S' to '5', 'B' to '8', 'Z' to '2', 'G' to '6', 'D' to '0')
+    private const val PAN_HOLDER_TYPES = "PCHABGJLFT"
+
+    /**
+     * A PAN (AAAAA9999A) from OCR text. Letters and digits are the two things OCR swaps (O/0, I/1, S/5, B/8),
+     * and a PAN's shape says which each position must be, so each of the ten characters is coerced to its
+     * position's kind, then the holder-type letter (4th) is checked. Returns "" when nothing fits.
+     */
+    internal fun findPan(text: String): String {
+        PAN.find(text)?.value?.takeIf { it[3] in PAN_HOLDER_TYPES }?.let { return it }
+        val compact = Regex("[A-Za-z0-9]{10}").findAll(text.uppercase().replace(Regex("[ \\-]"), " ").split(Regex("\\s+")).joinToString("\n"))
+        for (m in compact) {
+            val t = m.value
+            val fixed = buildString {
+                for ((i, c) in t.withIndex()) append(
+                    when {
+                        i < 5 || i == 9 -> if (c.isLetter()) c else AS_LETTER[c] ?: return@buildString
+                        else -> if (c.isDigit()) c else AS_DIGIT[c] ?: return@buildString
+                    }
+                )
+            }
+            if (fixed.length == 10 && PAN.matches(fixed) && fixed[3] in PAN_HOLDER_TYPES) return fixed
+        }
+        return ""
+    }
 
     private fun parseValidDateMatch(m: MatchResult): String? {
         val (d, mo, y) = m.destructured

@@ -69,9 +69,7 @@ private val TodayFilters = listOf("All", "Urgent", "Coming up")
 @Composable
 fun TodayScreen(
     events: List<CapturedEvent>,
-    history: List<AutomationHistory>,
     onDone: (CapturedEvent) -> Unit,
-    onOpenHistory: () -> Unit,
     onOpenUrgent: () -> Unit = {},
     onOpenAsk: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
@@ -98,11 +96,6 @@ fun TodayScreen(
             ) else if (!loading) TodayCounts(total = events.size, urgent = urgent.size)
         },
         actions = {
-            BarIconButton(
-                icon = AppleSymbols.History,
-                contentDescription = "Action history",
-                onClick = onOpenHistory
-            )
             AppMenuButton()
         }
     ) {
@@ -132,44 +125,7 @@ fun TodayScreen(
                     },
                     modifier = Modifier.weight(1f)
                 )
-                ShortcutPillTile(
-                    title = "Activity",
-                    count = "${history.size}",
-                    icon = AppleSymbols.History,
-                    tint = colors.textHigh,
-                    onClick = {
-                        haptics.tick()
-                        onOpenHistory()
-                    },
-                    modifier = Modifier.weight(1f)
-                )
             }
-        }
-
-        item(key = "activity-rings") {
-            val metrics = remember(history.size, events.size, urgent.size, colors) {
-                buildTodayActivityMetrics(
-                    handledCount = history.size,
-                    pendingCount = events.size,
-                    urgentCount = urgent.size,
-                    colors = colors
-                )
-            }
-            val totalWorkload = history.size + events.size
-            val activitySubtitle = if (totalWorkload == 0) {
-                "No activity yet"
-            } else {
-                "${history.size} of $totalWorkload handled"
-            }
-            AppleActivityCard(
-                title = "Today's Activity",
-                subtitle = activitySubtitle,
-                metrics = metrics,
-                onClick = onOpenHistory,
-                modifier = Modifier
-                    .padding(horizontal = Space.gutter)
-                    .padding(top = Space.s)
-            )
         }
 
         val showFilterTabs = events.isNotEmpty() && ((urgent.isNotEmpty() && rest.isNotEmpty()) || filterIndex != 0)
@@ -263,30 +219,6 @@ fun TodayScreen(
             )
         }
 
-        if (history.isNotEmpty()) {
-            val recent = history.take(5)
-            item(key = "recent-activity-stack") {
-                NotificationStack(
-                    title = "Recent activity",
-                    items = recent.map { item ->
-                        val (icon, tint, label) = outcomeLook(outcomeOf(item.result), colors)
-                        NotificationStackItem(
-                            id = item.id,
-                            title = humaniseAction(item.actionType),
-                            subtitle = actionDetail(item) ?: if (item.userConfirmed) "Confirmed action" else "Completed",
-                            timestamp = relativeTime(item.executedAt),
-                            badge = label,
-                            accentColor = tint,
-                            icon = icon
-                        )
-                    },
-                    onItemClick = { onOpenHistory() },
-                    modifier = Modifier
-                        .padding(horizontal = Space.gutter)
-                        .padding(top = Space.m, bottom = Space.s)
-                )
-            }
-        }
     }
 }
 

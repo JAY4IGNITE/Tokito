@@ -1,3 +1,5 @@
+import java.net.URL
+import java.security.MessageDigest
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import java.util.Properties
 
@@ -43,15 +45,7 @@ android {
         versionCode = tokitoVersionCode
         versionName = tokitoVersionName
 
-        // Google Safe Browsing key, restricted in Cloud Console to this package + signing SHA-1.
-        // Blank when absent: LinkGuard then checks links on the device only.
-        buildConfigField(
-            "String",
-            "SAFE_BROWSING_API_KEY",
-            "\"${localProperties.getProperty("SAFE_BROWSING_API_KEY", "")}\""
-        )
-
-        // Backend (encrypted backups) and HF Token. Read from
+        // Backend (encrypted backups). Read from
         // local.properties so no project config is committed; blank means "not set up".
         fun local(key: String, default: String = "") =
             "\"${localProperties.getProperty(key, default)}\""
@@ -66,7 +60,6 @@ android {
         )) {
             buildConfigField("String", key, local(key))
         }
-        buildConfigField("String", "HF_TOKEN", local("HF_TOKEN"))
     }
 
     signingConfigs {
@@ -169,16 +162,53 @@ dependencies {
     implementation("androidx.room:room-runtime:$roomVersion")
     ksp("androidx.room:room-compiler:$roomVersion")
     implementation("androidx.room:room-ktx:$roomVersion")
+    // Encryption at rest for the Room database (see db/DbEncryption.kt). 16 KB page-size aligned.
+    implementation("net.zetetic:sqlcipher-android:4.6.1@aar")
 
     // WorkManager
     implementation("androidx.work:work-runtime-ktx:2.11.2")
 
     // MediaPipe LLM Inference.
-    implementation("com.google.mediapipe:tasks-genai:0.10.20")
+    // On-device language model runtime (Qwen 3.5 ships as a .litertlm file).
+    implementation("com.google.ai.edge.litertlm:litertlm-android:0.21.0")
 
     // On-Device Pre-Inference Firewall & Guardrail
-    implementation("org.tensorflow:tensorflow-lite:2.16.1")
+    // The guard model uses the org.tensorflow.lite API, which LiteRT (pulled in by the line above) already provides;
+    // a separate TensorFlow Lite dependency would duplicate those classes.
 
     // Unit tests (app/src/test)
     testImplementation("junit:junit:4.13.2")
 }
+
+// ---- The language model ships inside the APK -------------------------------------------------------
+// Qwen 3.5 0.8B (mixed 4/8-bit). The 464 MiB file is not in git: it is fetched once into src/main/assets
+// (resumable by re-running), checked against the publisher's SHA-256, and packed into every build, where
+// the APK's own compression packs it as is. Skip with -PskipModel for UI-only work; the app
+// then runs in Instant Mode.
+val bundledModel = layout.projectDirectory.file("src/main/assets/models/qwen3.5-0.8b-mixed48.litertlm").asFile
+val bundledModelBytes = 486_539_264L
+val bundledModelSha256 = "61c65dbcaa86461184df1b60a82941c5d3e65fb535411d1b2192ccf222e98b35"
+val bundledModelUrl = "https://huggingface.co/litert-community/Qwen3.5-0.8B/resolve/main/" +
+    "Qwen3.5-0.8B_mixed48_h1024.litertlm"
+
+val fetchModel by tasks.registering {
+    group = "tokito"
+    description = "Downloads the bundled language model into src/main/assets if it is missing."
+    outputs.file(bundledModel)
+    onlyIf { !project.hasProperty("skipModel") && (!bundledModel.exists() || bundledModel.length() != bundledModelBytes) }
+    doLast {
+        bundledModel.parentFile.mkdirs()
+        val partial = File(bundledModel.path + ".partial").apply { delete() }
+        logger.lifecycle("Downloading the language model (464 MiB)...")
+        URL(bundledModelUrl).openStream().use { input -> partial.outputStream().use { input.copyTo(it, 1 shl 20) } }
+        val digest = MessageDigest.getInstance("SHA-256")
+        partial.inputStream().use { s -> val buf = ByteArray(1 shl 20); while (true) { val n = s.read(buf); if (n < 0) break; digest.update(buf, 0, n) } }
+        val actual = digest.digest().joinToString("") { "%02x".format(it) }
+        if (actual != bundledModelSha256) {
+            partial.delete()
+            throw GradleException("The downloaded model failed its checksum ($actual). Run the build again.")
+        }
+        check(partial.renameTo(bundledModel)) { "Could not move the model into place" }
+    }
+}
+tasks.matching { it.name == "preBuild" }.configureEach { dependsOn(fetchModel) }

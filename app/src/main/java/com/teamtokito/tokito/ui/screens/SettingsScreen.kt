@@ -4,7 +4,6 @@ import androidx.compose.ui.semantics.*
 import android.content.Context
 import android.content.Intent
 import android.provider.Settings
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
@@ -64,7 +63,6 @@ import com.teamtokito.tokito.automation.PermissionChecker
 import com.teamtokito.tokito.backup.BackupManager
 import com.teamtokito.tokito.security.AppLock
 import com.teamtokito.tokito.security.BrowserRouter
-import com.teamtokito.tokito.security.SafeBrowsingClient
 import com.teamtokito.tokito.security.findActivity
 import com.teamtokito.tokito.services.TtsEngine
 import com.teamtokito.tokito.services.VoiceManager
@@ -117,7 +115,6 @@ fun SettingsScreen(
     onOpenProfile: () -> Unit,
     onOpenBackup: () -> Unit,
     onOpenAppearance: () -> Unit = {},
-    onOpenModels: () -> Unit,
     onOpenEmail: () -> Unit = {},
     onBack: (() -> Unit)? = null
 ) {
@@ -145,7 +142,6 @@ fun SettingsScreen(
     }
     val lockAvailable = remember(refresh) { AppLock.isAvailable(context) }
     val listener = remember(refresh) { PermissionChecker.hasNotificationListenerPermission(context) }
-    val mic = remember(refresh) { PermissionChecker.hasMicPermission(context) }
     val calendar = remember(refresh) { PermissionChecker.isGranted(context, android.Manifest.permission.WRITE_CALENDAR) }
     val linkOpener = remember(refresh) { BrowserRouter.isLinkOpener(context) }
     val browsers = remember(refresh) { BrowserRouter.installedBrowsers(context) }
@@ -165,7 +161,7 @@ fun SettingsScreen(
         try {
             context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:${context.packageName}")))
         } catch (e: Exception) {
-            Toast.makeText(context, "Could not open app settings", Toast.LENGTH_SHORT).show()
+            com.teamtokito.tokito.ui.components.Messages.show("Could not open app settings")
         }
     }
 
@@ -393,9 +389,6 @@ fun SettingsScreen(
                         PermissionChecker.openSettingsSafely(context, Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
                     }
                 }
-                row("mic", Inset.iconInset) {
-                    PermissionRow("Microphone", "Hear you when you tap the mic", AppleSymbols.Mic, mic) { request(android.Manifest.permission.RECORD_AUDIO) }
-                }
                 row("calendar", Inset.iconInset) {
                     PermissionRow("Calendar", "Add what it finds to your calendar", AppleSymbols.Calendar, calendar) { request(android.Manifest.permission.WRITE_CALENDAR) }
                 }
@@ -406,9 +399,7 @@ fun SettingsScreen(
             insetSection(
                 key = "links",
                 header = "Links",
-                footer = if (SafeBrowsingClient.isConfigured)
-                    "Tokito checks links it opens locally and may send URLs to Google Safe Browsing when online."
-                else "Tokito checks links it opens on this device. Google Safe Browsing is unavailable."
+                footer = "Tokito checks every link on this phone, with no internet needed. Nothing you open is sent anywhere."
             ) {
                 row("notificationLinks", Inset.iconInset) {
                     CapturePreference("Check links in notifications", "check_notification_links")
@@ -437,14 +428,6 @@ fun SettingsScreen(
                         value = safeBrowser?.label ?: "No browser found",
                         chevron = browsers.size > 1,
                         onClick = if (browsers.size > 1) ({ pickingBrowser = true }) else null
-                    )
-                }
-                row("google", Inset.iconInset) {
-                    InsetRow(
-                        title = "Google Safe Browsing",
-                        icon = AppleSymbols.Globe,
-                        iconTint = colors.success,
-                        value = if (SafeBrowsingClient.isConfigured) "On" else "Not set up"
                     )
                 }
                 row("scanguard-open", Inset.iconInset) {
@@ -476,19 +459,8 @@ fun SettingsScreen(
             insetSection(
                 key = "models",
                 header = "On this phone",
-                footer = "Downloaded language models run on this phone."
+                footer = "Tokito's AI is built in and runs on this phone."
             ) {
-                row("llm", Inset.iconInset) {
-                    InsetRow(
-                        title = "AI models",
-                        subtitle = "Choose or download offline models",
-                        icon = AppleSymbols.Cpu,
-                        iconTint = colors.accent,
-                        value = activeModelName,
-                        chevron = true,
-                        onClick = onOpenModels
-                    )
-                }
                 row("emails-hub", Inset.iconInset) {
                     InsetRow(
                         title = "Connected emails",

@@ -54,8 +54,8 @@ object Motion {
     private val MomentumK = stiffness(0.28f)
     private val GentleK = stiffness(0.50f)
 
-    fun <T> standard(): SpringSpec<T> = spring(dampingRatio = 0.94f, stiffness = StandardK)
-    fun <T> snappy(): SpringSpec<T> = spring(dampingRatio = 0.96f, stiffness = SnappyK)
+    fun <T> standard(): SpringSpec<T> = spring(dampingRatio = 1f, stiffness = StandardK)
+    fun <T> snappy(): SpringSpec<T> = spring(dampingRatio = 1f, stiffness = SnappyK)
     fun <T> momentum(): SpringSpec<T> = spring(dampingRatio = 0.84f, stiffness = MomentumK)
     fun <T> gentle(): SpringSpec<T> = spring(dampingRatio = 1f, stiffness = GentleK)
 
@@ -64,17 +64,40 @@ object Motion {
         tween(durationMillis = durationMs, delayMillis = delayMs, easing = easing)
 }
 
-/** True when the system animator scale is 0 (Android's "Remove animations"). */
+/** One shared watcher: reading the setting per element would register hundreds of observers. */
+private object ReducedMotionSetting {
+    val reduced = androidx.compose.runtime.mutableStateOf(false)
+    private var watching = false
+
+    private fun read(context: android.content.Context): Boolean = try {
+        Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+    } catch (e: Exception) {
+        false
+    }
+
+    @Synchronized
+    fun ensure(context: android.content.Context) {
+        if (watching) return
+        watching = true
+        reduced.value = read(context)
+        context.contentResolver.registerContentObserver(
+            Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE),
+            false,
+            object : android.database.ContentObserver(android.os.Handler(android.os.Looper.getMainLooper())) {
+                override fun onChange(selfChange: Boolean) {
+                    reduced.value = read(context)
+                }
+            }
+        )
+    }
+}
+
+/** True when the system animator scale is 0 (Android's "Remove animations"); follows the setting live. */
 @Composable
 fun rememberReducedMotion(): Boolean {
-    val context = LocalContext.current
-    return remember {
-        try {
-            Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
-        } catch (e: Exception) {
-            false
-        }
-    }
+    val app = LocalContext.current.applicationContext
+    ReducedMotionSetting.ensure(app)
+    return ReducedMotionSetting.reduced.value
 }
 
 /**

@@ -73,7 +73,6 @@ class ActionExecutor(
                 ActionId.SHARE_TEXT -> shareText(params["text"] ?: "")
                 ActionId.OPEN_SETTINGS -> openSettings()
                 ActionId.TOGGLE_FLASHLIGHT -> toggleFlashlight(params["on"]?.toBooleanStrictOrNull())
-                ActionId.START_VOICE_INPUT -> ActionResult(true, "Voice input started")
                 ActionId.SET_PRIORITY -> setPriority(
                     params["taskId"]?.toIntOrNull() ?: 0,
                     params["priority"]?.toIntOrNull() ?: 0
@@ -116,7 +115,7 @@ class ActionExecutor(
     }
 
     private fun openDeepLink(url: String): ActionResult {
-        // LinkGuard checks every URL (on the phone, plus Google Safe Browsing when online) and
+        // LinkGuard checks every URL (entirely on the phone, no network) and
         // either hands it to the browser or explains why it is unsafe. The local verdict here is
         // only for the action log.
         val verdict = LinkScanner.scan(url)

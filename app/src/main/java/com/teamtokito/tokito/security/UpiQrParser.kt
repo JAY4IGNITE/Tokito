@@ -39,7 +39,10 @@ object UpiQrParser {
 
         val withoutScheme = trimmed.substring(6)
         val authority = withoutScheme.substringBefore('?').substringBefore('/').lowercase(Locale.ROOT)
-        if (authority != "pay" && authority != "collect") {
+        if (authority == "collect") {
+            return UpiParseResult.Invalid("This is a request that takes money from you, not a payment to a shop. Real shop QR codes never need this.")
+        }
+        if (authority != "pay") {
             return UpiParseResult.Invalid("Unsupported UPI action '$authority'.")
         }
 

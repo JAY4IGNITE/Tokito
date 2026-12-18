@@ -1,5 +1,9 @@
 package com.teamtokito.tokito.security
 
+import com.teamtokito.tokito.R
+
+import androidx.compose.ui.res.stringResource
+
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -12,7 +16,6 @@ import android.os.Build
 import android.os.Bundle
 import android.util.Size
 import android.view.ViewGroup
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -82,6 +85,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.teamtokito.tokito.ui.components.AppleSymbols
+import com.teamtokito.tokito.ui.components.Messages
 import com.teamtokito.tokito.ui.components.BarIconButton
 import com.teamtokito.tokito.ui.components.Inset
 import com.teamtokito.tokito.ui.components.InsetGroup
@@ -124,6 +128,8 @@ class ScanGuardActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        // After setContent has run (this is posted), so the overlay is added on top of the screen.
+        window.decorView.post { com.teamtokito.tokito.ui.components.installMessageHost(this) }
         setContent {
             val themeController = rememberTokitoThemeController(this)
             TokitoTheme(config = themeController.config) {
@@ -166,7 +172,7 @@ private fun ScanGuardScreen(onClose: () -> Unit) {
     ) { granted ->
         hasCameraPermission = granted
         if (!granted) {
-            statusBanner = "Camera permission is needed to scan QR codes. You can also scan an image or paste a link."
+            statusBanner = context.getString(R.string.sg_cam_needed_banner)
         }
     }
 
@@ -181,18 +187,7 @@ private fun ScanGuardScreen(onClose: () -> Unit) {
         statusBanner = null
         when (val classified = QrCodeDecoder.classifyPayload(raw)) {
             is ScanClassification.ValidUpi -> {
-                val defaultPkg = UpiRouter.preferredUpiPackage(context)
-                if (defaultPkg != null) {
-                    AppLock.beginExternalTask()
-                    val launched = UpiRouter.launch(context, classified.payment.rawUri, defaultPkg)
-                    if (launched) {
-                        haptics.confirm()
-                        val appLabel = UpiRouter.preferredUpiLabel(context) ?: "default UPI app"
-                        Toast.makeText(context, "Opening $appLabel…", Toast.LENGTH_SHORT).show()
-                        onClose()
-                        return
-                    }
-                }
+                // Always show who is being paid first: a swapped QR sticker looks exactly like a valid one.
                 haptics.confirm()
                 outcome = ScanOutcome.VerifiedUpi(classified.payment)
             }
@@ -230,7 +225,7 @@ private fun ScanGuardScreen(onClose: () -> Unit) {
                 handlePayload(decoded)
             } else {
                 haptics.reject()
-                statusBanner = "No QR code found in that image."
+                statusBanner = context.getString(R.string.sg_no_qr)
             }
         }
     }
@@ -251,27 +246,27 @@ private fun ScanGuardScreen(onClose: () -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 BarIconButton(
                     icon = AppleSymbols.ChevronLeft,
-                    contentDescription = "Close ScanGuard",
+                    contentDescription = stringResource(R.string.sg_close_cd),
                     tint = colors.textHigh,
                     onClick = onClose
                 )
                 Column {
                     Text("ScanGuard", style = MaterialTheme.typography.titleLarge, color = colors.textHigh)
-                    Text("QR, Web Link & UPI Safety", style = MaterialTheme.typography.bodySmall, color = colors.textMid)
+                    Text(stringResource(R.string.sg_title_sub), style = MaterialTheme.typography.bodySmall, color = colors.textMid)
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (hasCameraPermission && outcome is ScanOutcome.Scanning) {
                     BarIconButton(
                         icon = AppleSymbols.Bolt,
-                        contentDescription = if (torchEnabled) "Turn off flashlight" else "Turn on flashlight",
+                        contentDescription = if (torchEnabled) stringResource(R.string.sg_torch_off) else stringResource(R.string.sg_torch_on),
                         tint = if (torchEnabled) colors.accent else colors.textHigh,
                         onClick = { torchEnabled = !torchEnabled }
                     )
                 }
                 BarIconButton(
                     icon = AppleSymbols.Photo,
-                    contentDescription = "Scan QR from gallery",
+                    contentDescription = stringResource(R.string.sg_gallery_cd),
                     tint = colors.textHigh,
                     onClick = {
                         galleryLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
@@ -279,7 +274,7 @@ private fun ScanGuardScreen(onClose: () -> Unit) {
                 )
                 BarIconButton(
                     icon = AppleSymbols.Globe,
-                    contentDescription = "Check URL or link manually",
+                    contentDescription = stringResource(R.string.sg_manual_cd),
                     tint = colors.textHigh,
                     onClick = {
                         manualInput = ""
@@ -320,15 +315,15 @@ private fun ScanGuardScreen(onClose: () -> Unit) {
                         ) {
                             Icon(AppleSymbols.QrCode, contentDescription = null, tint = colors.accent, modifier = Modifier.size(56.dp))
                             Spacer(Modifier.height(Space.m))
-                            Text("Camera needed for live QR scanning", style = MaterialTheme.typography.titleMedium, color = colors.textHigh, textAlign = TextAlign.Center)
+                            Text(stringResource(R.string.sg_cam_needed), style = MaterialTheme.typography.titleMedium, color = colors.textHigh, textAlign = TextAlign.Center)
                             Spacer(Modifier.height(Space.s))
                             PrimaryButton(
-                                text = "Allow Camera",
+                                text = stringResource(R.string.sg_allow_cam),
                                 onClick = { cameraPermissionLauncher.launch(Manifest.permission.CAMERA) }
                             )
                             Spacer(Modifier.height(Space.s))
                             SecondaryButton(
-                                text = "Paste Link / Scan Gallery",
+                                text = stringResource(R.string.sg_paste_or_gallery),
                                 onClick = { showManualDialog = true }
                             )
                         }
@@ -345,7 +340,7 @@ private fun ScanGuardScreen(onClose: () -> Unit) {
                     ) {
                         CircularProgressIndicator(color = colors.accent)
                         Spacer(Modifier.height(Space.m))
-                        Text("Inspecting scanned link…", style = MaterialTheme.typography.titleMedium, color = colors.textHigh)
+                        Text(stringResource(R.string.sg_inspecting), style = MaterialTheme.typography.titleMedium, color = colors.textHigh)
                         Spacer(Modifier.height(Space.xs))
                         Text(current.url, style = MaterialTheme.typography.bodySmall, color = colors.textMid, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
@@ -356,7 +351,7 @@ private fun ScanGuardScreen(onClose: () -> Unit) {
                         onOpenSafe = {
                             AppLock.beginExternalTask()
                             if (BrowserRouter.open(context, current.verdict.url) == null) {
-                                Toast.makeText(context, "No browser found to open link", Toast.LENGTH_SHORT).show()
+                                com.teamtokito.tokito.ui.components.Messages.show(context.getString(R.string.sg_no_browser))
                             } else {
                                 onClose()
                             }
@@ -381,7 +376,7 @@ private fun ScanGuardScreen(onClose: () -> Unit) {
                                 onClose()
                             } else {
                                 haptics.reject()
-                                statusBanner = "Could not open ${app.label}."
+                                statusBanner = context.getString(R.string.sg_could_not_open, app.label)
                             }
                         },
                         onSystemChooser = {
@@ -389,7 +384,7 @@ private fun ScanGuardScreen(onClose: () -> Unit) {
                             if (UpiRouter.launch(context, current.payment.rawUri, null)) {
                                 onClose()
                             } else {
-                                statusBanner = "No UPI payment app installed on this device."
+                                statusBanner = context.getString(R.string.sg_no_upi)
                             }
                         },
                         onScanAgain = { outcome = ScanOutcome.Scanning }
@@ -397,7 +392,7 @@ private fun ScanGuardScreen(onClose: () -> Unit) {
                 }
                 is ScanOutcome.BlockedUpi -> {
                     BlockedWarningCard(
-                        headline = "Blocked unsafe UPI QR",
+                        headline = stringResource(R.string.sg_blocked_upi),
                         subtitle = current.reason,
                         rawPayload = current.raw,
                         onScanAgain = { outcome = ScanOutcome.Scanning },
@@ -414,20 +409,20 @@ private fun ScanGuardScreen(onClose: () -> Unit) {
                     ) {
                         TranslucentCard {
                             Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
-                                Text("Scanned QR Text", style = MaterialTheme.typography.titleMedium, color = colors.textHigh)
+                                Text(stringResource(R.string.sg_scanned_text), style = MaterialTheme.typography.titleMedium, color = colors.textHigh)
                                 Text(current.text, style = MaterialTheme.typography.bodyMedium, color = colors.textMid)
                             }
                         }
                         PrimaryButton(
-                            text = "Copy Text",
+                            text = stringResource(R.string.sg_copy_text),
                             onClick = {
                                 copyToClipboard(context, current.text)
                                 haptics.confirm()
                                 statusBanner = null
-                                Toast.makeText(context, "Copied", Toast.LENGTH_SHORT).show()
+                                if (android.os.Build.VERSION.SDK_INT < 33) Messages.show(context.getString(R.string.sg_copied))
                             }
                         )
-                        SecondaryButton(text = "Scan Another", onClick = { outcome = ScanOutcome.Scanning })
+                        SecondaryButton(text = stringResource(R.string.sg_scan_another), onClick = { outcome = ScanOutcome.Scanning })
                     }
                 }
             }
@@ -439,18 +434,18 @@ private fun ScanGuardScreen(onClose: () -> Unit) {
             onDismissRequest = { showManualDialog = false },
             containerColor = colors.surface,
             shape = MaterialTheme.shapes.extraLarge,
-            title = { Text("Inspect URL or QR Payload", style = MaterialTheme.typography.titleLarge, color = colors.textHigh) },
+            title = { Text(stringResource(R.string.sg_inspect_title), style = MaterialTheme.typography.titleLarge, color = colors.textHigh) },
             text = {
                 TokitoTextField(
                     value = manualInput,
                     onValueChange = { manualInput = it },
                     placeholder = "https://... or upi://pay?...",
-                    label = "Link or QR content"
+                    label = stringResource(R.string.sg_link_label)
                 )
             },
             confirmButton = {
                 LinkButton(
-                    text = "Scan",
+                    text = stringResource(R.string.sg_scan),
                     enabled = manualInput.isNotBlank(),
                     onClick = {
                         val payload = manualInput.trim()
@@ -461,7 +456,7 @@ private fun ScanGuardScreen(onClose: () -> Unit) {
                 )
             },
             dismissButton = {
-                LinkButton(text = "Cancel", onClick = { showManualDialog = false })
+                LinkButton(text = stringResource(R.string.lg_cancel), onClick = { showManualDialog = false })
             }
         )
     }
@@ -572,7 +567,7 @@ private fun QrCameraViewport(
                 .padding(horizontal = 16.dp, vertical = 10.dp)
         ) {
             Text(
-                text = "Point at any QR code. Malicious links are blocked; verified UPI opens directly.",
+                text = stringResource(R.string.sg_hint),
                 style = MaterialTheme.typography.bodySmall,
                 color = Color.White,
                 textAlign = TextAlign.Center
@@ -597,9 +592,9 @@ private fun ScanWebVerdictCard(
         LinkScanner.RiskLevel.DANGER -> colors.danger
     }
     val headline = when (verdict.level) {
-        LinkScanner.RiskLevel.SAFE -> "Verified safe link"
-        LinkScanner.RiskLevel.CAUTION -> "Caution — unverified link"
-        LinkScanner.RiskLevel.DANGER -> "Malicious QR / link blocked"
+        LinkScanner.RiskLevel.SAFE -> stringResource(R.string.sg_no_warning)
+        LinkScanner.RiskLevel.CAUTION -> stringResource(R.string.sg_caution_head)
+        LinkScanner.RiskLevel.DANGER -> stringResource(R.string.sg_blocked_head)
     }
 
     Column(
@@ -633,14 +628,14 @@ private fun ScanWebVerdictCard(
             )
             Spacer(Modifier.height(Space.xs))
             Text(
-                text = if (blocked) "Do NOT open this link. ScanGuard blocked automatic opening." else verdict.host.ifBlank { verdict.url },
+                text = if (blocked) stringResource(R.string.sg_do_not_open) else verdict.host.ifBlank { verdict.url },
                 style = MaterialTheme.typography.bodyMedium,
                 color = if (blocked) colors.danger else colors.textMid,
                 textAlign = TextAlign.Center
             )
         }
 
-        InsetGroup(header = if (blocked || caution) "Why ScanGuard flagged it" else "Safety check") {
+        InsetGroup(header = if (blocked || caution) stringResource(R.string.sg_why_flagged) else stringResource(R.string.sg_safety_check)) {
             verdict.reasons.forEachIndexed { idx, r ->
                 row("reason-$idx", Inset.iconInset) {
                     InsetRow(
@@ -669,16 +664,16 @@ private fun ScanWebVerdictCard(
         ) {
             when {
                 blocked -> {
-                    PrimaryButton(text = "Do Not Open — Close", onClick = onClose)
-                    SecondaryButton(text = "Scan Another QR", onClick = onScanAgain)
+                    PrimaryButton(text = stringResource(R.string.sg_dont_open_close), onClick = onClose)
+                    SecondaryButton(text = stringResource(R.string.sg_scan_another_qr), onClick = onScanAgain)
                 }
                 caution -> {
-                    PrimaryButton(text = "Stay Safe — Do Not Open", onClick = onScanAgain)
-                    LinkButton(text = "Open in browser anyway", color = colors.warning, onClick = onOpenSafe)
+                    PrimaryButton(text = stringResource(R.string.sg_stay_safe), onClick = onScanAgain)
+                    LinkButton(text = stringResource(R.string.sg_open_browser_anyway), color = colors.warning, onClick = onOpenSafe)
                 }
                 else -> {
-                    PrimaryButton(text = "Open Safe Link", onClick = onOpenSafe)
-                    SecondaryButton(text = "Scan Another QR", onClick = onScanAgain)
+                    PrimaryButton(text = stringResource(R.string.sg_open_link), onClick = onOpenSafe)
+                    SecondaryButton(text = stringResource(R.string.sg_scan_another_qr), onClick = onScanAgain)
                 }
             }
         }
@@ -696,7 +691,11 @@ private fun ScanUpiSheetCard(
 ) {
     val context = LocalContext.current
     val colors = Tokito.colors
-    val upiApps = remember { UpiRouter.installedUpiApps(context) }
+    // The app the user chose last time comes first, but the payee above is always shown before anything opens.
+    val upiApps = remember {
+        val preferred = UpiRouter.preferredUpiPackage(context)
+        UpiRouter.installedUpiApps(context).sortedBy { it.packageName != preferred }
+    }
 
     Column(
         modifier = Modifier
@@ -715,7 +714,7 @@ private fun ScanUpiSheetCard(
                 Icon(AppleSymbols.ShieldCheck, contentDescription = null, tint = colors.success, modifier = Modifier.size(40.dp))
             }
             Spacer(Modifier.height(Space.m))
-            Text("Verified UPI QR", style = MaterialTheme.typography.headlineSmall, color = colors.textHigh)
+            Text(stringResource(R.string.sg_check_payee), style = MaterialTheme.typography.headlineSmall, color = colors.textHigh)
             Spacer(Modifier.height(4.dp))
             Text(payment.payeeName, style = MaterialTheme.typography.titleMedium, color = colors.accentText, fontWeight = FontWeight.SemiBold)
             Text(payment.vpa, style = MaterialTheme.typography.bodyMedium, color = colors.textMid)
@@ -725,11 +724,11 @@ private fun ScanUpiSheetCard(
             }
         }
 
-        InsetGroup(header = "Open payment app") {
+        InsetGroup(header = stringResource(R.string.sg_open_pay_app)) {
             row("default-toggle", Inset.iconInset) {
                 InsetRow(
-                    title = "Always use chosen app for UPI",
-                    subtitle = "Directly opens your default app next time",
+                    title = stringResource(R.string.sg_always_use),
+                    subtitle = stringResource(R.string.sg_always_use_sub),
                     icon = AppleSymbols.Bolt,
                     iconTint = colors.accent,
                     trailing = {
@@ -740,8 +739,8 @@ private fun ScanUpiSheetCard(
             if (upiApps.isEmpty()) {
                 row("chooser") {
                     InsetRow(
-                        title = "Open UPI app",
-                        subtitle = "No PhonePe / Google Pay package visible; use system chooser",
+                        title = stringResource(R.string.sg_open_upi),
+                        subtitle = stringResource(R.string.sg_open_upi_sub),
                         icon = AppleSymbols.OpenExternal,
                         iconTint = colors.accent,
                         chevron = true,
@@ -756,7 +755,7 @@ private fun ScanUpiSheetCard(
                         }
                         InsetRow(
                             title = app.label,
-                            subtitle = "Pay securely via ${app.label}",
+                            subtitle = stringResource(R.string.sg_pay_via, app.label),
                             leading = if (iconBmp != null) {
                                 {
                                     Image(
@@ -777,7 +776,7 @@ private fun ScanUpiSheetCard(
         }
 
         Box(modifier = Modifier.fillMaxWidth().padding(horizontal = Space.gutter, vertical = Space.m)) {
-            SecondaryButton(text = "Scan Another QR", onClick = onScanAgain)
+            SecondaryButton(text = stringResource(R.string.sg_scan_another_qr), onClick = onScanAgain)
         }
     }
 }
@@ -818,9 +817,9 @@ private fun BlockedWarningCard(
         Spacer(Modifier.height(Space.m))
         Text(rawPayload.take(220), style = MaterialTheme.typography.bodySmall, color = colors.textMid, textAlign = TextAlign.Center)
         Spacer(Modifier.height(Space.xl))
-        PrimaryButton(text = "Close Safely", onClick = onClose)
+        PrimaryButton(text = stringResource(R.string.lg_close_safely), onClick = onClose)
         Spacer(Modifier.height(Space.s))
-        SecondaryButton(text = "Scan Another", onClick = onScanAgain)
+        SecondaryButton(text = stringResource(R.string.sg_scan_another), onClick = onScanAgain)
     }
 }
 

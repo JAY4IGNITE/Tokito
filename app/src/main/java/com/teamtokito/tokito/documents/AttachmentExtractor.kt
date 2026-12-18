@@ -12,7 +12,6 @@ import android.os.ParcelFileDescriptor
 import android.provider.OpenableColumns
 import android.util.Log
 import com.teamtokito.tokito.automation.ChatAttachment
-import com.teamtokito.tokito.cactus.MirageVLM
 import com.teamtokito.tokito.vision.VisualContextExtractor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -145,12 +144,7 @@ suspend fun extractAttachmentFromBitmap(
     label: String = "Camera photo"
 ): ChatAttachment? = withContext(Dispatchers.IO) {
     val extracted = VisualContextExtractor.extractVisualText(bitmap).trim()
-    val fraudReport = MirageVLM.detectVisualFraud(context, bitmap)
-    val warning = if (fraudReport?.isFraudSuspected == true && fraudReport.indicators.isNotEmpty()) {
-        fraudReport.indicators.joinToString(", ")
-    } else {
-        null
-    }
+    val warning: String? = null
     if (extracted.isBlank() && warning == null) return@withContext null
     ChatAttachment(
         label = label,

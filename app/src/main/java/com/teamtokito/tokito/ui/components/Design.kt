@@ -3,7 +3,6 @@ package com.teamtokito.tokito.ui.components
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.widget.Toast
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
@@ -78,11 +77,12 @@ import com.teamtokito.tokito.ui.theme.metricNumber
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
-/** Copies [text] to the system clipboard and confirms briefly via Toast. */
+/** Copies [text] to the system clipboard; Android 12 and older get a brief Toast. */
 fun copyToClipboard(context: Context, text: String, label: String = "Tokito") {
     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
     cm?.setPrimaryClip(ClipData.newPlainText(label, text))
-    Toast.makeText(context, "Copied to clipboard", Toast.LENGTH_SHORT).show()
+    // Android 13+ shows its own "copied" confirmation; a second one on top would be noise.
+    if (android.os.Build.VERSION.SDK_INT < 33) Messages.show("Copied to clipboard")
 }
 
 /** 4pt spacing scale. */

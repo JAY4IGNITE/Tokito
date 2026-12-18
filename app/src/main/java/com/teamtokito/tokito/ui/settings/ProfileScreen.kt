@@ -795,6 +795,14 @@ private fun ReviewSheet(
                 color = colors.textMid,
                 modifier = Modifier.padding(horizontal = Space.gutter, vertical = Space.xs)
             )
+            f.notes.forEach { note ->
+                Text(
+                    note,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.warning,
+                    modifier = Modifier.padding(horizontal = Space.gutter, vertical = Space.xs)
+                )
+            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()

@@ -62,7 +62,7 @@ class AppLauncher(private val context: Context) {
             .replace(Regex("\\s+(app|application)$"), "")
             .trim()
 
-        Log.d(tag, "Attempting to launch app for query: '$cleanQuery'")
+        Log.d(tag, "Attempting to launch an app")
 
         // 1. System actions
         when (cleanQuery) {
