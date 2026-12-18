@@ -54,6 +54,7 @@ local.properties
 *.pt
 *.safetensors
 *.gguf
+*.partial
 !app/src/main/assets/models/**/*.bin
 !app/src/main/assets/models/**/*.tflite
 
@@ -112,3 +113,4 @@ google-services.json
 # The bundled language model (547 MB) is fetched by the fetchModel Gradle task, not committed.
 app/src/main/assets/models/*.task
 app/src/main/assets/models/*.litertlm
+app/src/main/assets/models/*.partial
