@@ -1,6 +1,7 @@
 package com.teamtokito.tokito.email
 
 import android.content.Context
+import com.teamtokito.tokito.TokitoApp
 import com.teamtokito.tokito.automation.ActionCategory
 import com.teamtokito.tokito.automation.ActionExecutor
 import com.teamtokito.tokito.automation.ActionId
@@ -136,19 +137,25 @@ object EmailAgentController {
         return null
     }
 
+    private fun filterEmails(
+        emails: List<CachedEmailEntity>,
+        filter: String?,
+        unreadOnly: Boolean
+    ): List<CachedEmailEntity> = emails.filter { email ->
+        val okUnread = !unreadOnly || email.isUnread
+        val okFilter = filter.isNullOrBlank() ||
+            email.fromAddress.contains(filter, ignoreCase = true) ||
+            email.subject.contains(filter, ignoreCase = true) ||
+            email.snippet.contains(filter, ignoreCase = true)
+        okUnread && okFilter
+    }
+
     fun formatInboxSummary(
         emails: List<CachedEmailEntity>,
         filter: String? = null,
         unreadOnly: Boolean = false
     ): String {
-        val filtered = emails.filter { email ->
-            val okUnread = !unreadOnly || email.isUnread
-            val okFilter = filter.isNullOrBlank() ||
-                email.fromAddress.contains(filter, ignoreCase = true) ||
-                email.subject.contains(filter, ignoreCase = true) ||
-                email.snippet.contains(filter, ignoreCase = true)
-            okUnread && okFilter
-        }
+        val filtered = filterEmails(emails, filter, unreadOnly)
         if (filtered.isEmpty()) {
             return if (!filter.isNullOrBlank()) {
                 "No emails matching \"$filter\" found across your connected accounts."
@@ -241,7 +248,11 @@ object EmailAgentController {
                 val emails = matchingAccounts.flatMap { acc ->
                     dao.getRecentEmailsForAccountSync(acc.id, EmailFolder.INBOX.name, 25)
                 }.sortedByDescending { it.receivedAt }
-                val text = formatInboxSummary(emails, cmd.filterQuery, cmd.unreadOnly)
+                val filtered = filterEmails(emails, cmd.filterQuery, cmd.unreadOnly)
+                val llmSummary = if (filtered.isNotEmpty()) {
+                    (context.applicationContext as? TokitoApp)?.extractionEngine?.summarizeEmails(filtered)
+                } else null
+                val text = llmSummary ?: formatInboxSummary(emails, cmd.filterQuery, cmd.unreadOnly)
                 actionExecutor?.recordExternal(
                     ActionId.EMAIL_READ,
                     mapOf("accounts" to matchingAccounts.size.toString(), "filter" to (cmd.filterQuery ?: "")),
@@ -252,7 +263,7 @@ object EmailAgentController {
                     message = text,
                     spokenText = text.replace("**", "").replace("*", ""),
                     actionLabel = "On-Device Mail",
-                    routedModelBadge = "Gmail / Outlook · Local"
+                    routedModelBadge = if (llmSummary != null) "Gmail / Outlook · On-Device LLM" else "Gmail / Outlook · Local"
                 )
             }
             is EmailAgentCommand.DraftEmail -> {

@@ -16,8 +16,10 @@ import com.teamtokito.tokito.automation.ChatContextManager
 import com.teamtokito.tokito.automation.ChatSettings
 import com.teamtokito.tokito.automation.ContextWindowReport
 import com.teamtokito.tokito.db.CapturedEvent
+import com.teamtokito.tokito.db.entities.CachedEmailEntity
 import com.teamtokito.tokito.db.entities.ChatHistoryEntity
 import com.teamtokito.tokito.db.entities.Memory
+import com.teamtokito.tokito.email.EmailThreatScanner
 import com.teamtokito.tokito.models.ModelCatalog
 import java.io.File
 import kotlinx.coroutines.CompletableDeferred
@@ -658,6 +660,53 @@ class ExtractionEngine(
                 .trim()
             // A correct answer can be one character ("7"), so only blank output counts as no answer.
             return cleaned.takeIf { it.isNotBlank() }
+        } finally {
+            scheduleAutoUnload()
+        }
+    }
+
+    /**
+     * Summarizes safe cached emails using the loaded on-device LLM.
+     * Excludes emails flagged as [EmailThreatScanner.DANGER] from model input to prevent
+     * prompt injection, prepending a warning count if any were flagged.
+     * Returns null when no on-device model is loaded.
+     */
+    suspend fun summarizeEmails(emails: List<CachedEmailEntity>): String? {
+        if (emails.isEmpty()) return null
+        val flaggedCount = emails.count { it.threatLevel == EmailThreatScanner.DANGER }
+        val safeEmails = emails.filter { it.threatLevel != EmailThreatScanner.DANGER }.take(5)
+        if (safeEmails.isEmpty()) {
+            return "Warning: $flaggedCount email(s) were flagged as likely scams and excluded from summarization."
+        }
+
+        val llm = getOrLoadLlm() ?: return null
+        try {
+            val digest = safeEmails.joinToString("\n") { m ->
+                val sender = clamp(m.fromAddress.substringBefore('<').trim().ifBlank { m.fromAddress }, 40)
+                val subject = clamp(m.subject, 70)
+                val preview = clamp(m.snippet.ifBlank { m.bodyText }, 140)
+                "- From: $sender | Subject: $subject | Preview: $preview"
+            }
+            val prompt = clamp(
+                "Summarize these emails concisely in bullet points, highlighting any deadlines, action items, or important updates:\n" +
+                    digest +
+                    "\nSummary:",
+                MAX_PROMPT_CHARS
+            )
+
+            val raw = runLlm(llm, prompt) ?: return null
+            val cleaned = raw
+                .substringBefore("<end_of_turn>")
+                .replace("<eos>", " ")
+                .removePrefix("Summary:")
+                .trim()
+            if (cleaned.isBlank()) return null
+
+            return if (flaggedCount > 0) {
+                "Warning: $flaggedCount flagged scam email(s) excluded.\n\n$cleaned"
+            } else {
+                cleaned
+            }
         } finally {
             scheduleAutoUnload()
         }

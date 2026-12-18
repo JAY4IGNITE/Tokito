@@ -8,15 +8,11 @@ import androidx.compose.runtime.setValue
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.google.firebase.FirebaseNetworkException
-import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
-import com.google.firebase.auth.FirebaseAuthInvalidUserException
-import com.google.firebase.auth.FirebaseAuthUserCollisionException
-import com.google.firebase.auth.FirebaseAuthWeakPasswordException
+import com.teamtokito.tokito.account.AuthErrorCode
+import com.teamtokito.tokito.account.AuthException
 import com.teamtokito.tokito.account.SessionManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.tasks.await
 
 enum class AuthMode(val title: String) {
     Login("Sign in"),
@@ -60,7 +56,7 @@ class AuthViewModel : ViewModel() {
         google: Boolean = false,
         onAuthenticated: (Boolean) -> Unit
     ) {
-        val auth = SessionManager.auth ?: return
+        if (!SessionManager.isConfigured) return
         if (busy) return
         val address = email.trim()
         if (!google && !Patterns.EMAIL_ADDRESS.matcher(address).matches()) {
@@ -74,31 +70,31 @@ class AuthViewModel : ViewModel() {
         notice = ""
         viewModelScope.launch {
             try {
-                when {
-                    google -> SessionManager.google(context)
-                    activeMode == AuthMode.Reset -> {
-                        auth.sendPasswordResetEmail(address).await()
-                        mode = AuthMode.Login
-                        password = ""
-                        passwordVisible = false
-                        failed = false
-                        notice = "If an account exists, check your email for the reset link."
-                        return@launch
-                    }
-                    activeMode == AuthMode.Register -> auth.createUserWithEmailAndPassword(address, password).await()
-                    else -> auth.signInWithEmailAndPassword(address, password).await()
+                if (!google && activeMode == AuthMode.Reset) {
+                    SessionManager.sendPasswordResetEmail(address)
+                    mode = AuthMode.Login
+                    password = ""
+                    passwordVisible = false
+                    failed = false
+                    notice = "If an account exists, check your email for the reset link."
+                    return@launch
                 }
-                val user = requireNotNull(auth.currentUser)
+
+                val user = when {
+                    google -> SessionManager.google(context)
+                    activeMode == AuthMode.Register -> SessionManager.signUpWithEmail(address, password)
+                    else -> SessionManager.signInWithEmail(address, password)
+                }
+
                 if (user.isEmailVerified) {
-                    user.getIdToken(true).await()
+                    SessionManager.getAccessToken(forceRefresh = true)
                     password = ""
                     onAuthenticated(activeMode == AuthMode.Register)
                 } else {
-                    try {
-                        user.sendEmailVerification().await()
-                    } finally {
-                        auth.signOut()
+                    if (activeMode != AuthMode.Register) {
+                        runCatching { SessionManager.resendVerificationEmail(address) }
                     }
+                    SessionManager.signOut()
                     mode = AuthMode.Login
                     password = ""
                     passwordVisible = false
@@ -110,21 +106,42 @@ class AuthViewModel : ViewModel() {
             } catch (_: GetCredentialCancellationException) {
                 failed = false
                 notice = "Sign-in cancelled."
-            } catch (_: FirebaseAuthWeakPasswordException) {
-                failed = true
-                notice = "Choose a stronger password (at least 6 characters)."
-            } catch (_: FirebaseAuthUserCollisionException) {
-                failed = true
-                notice = "An account already exists with this email. Sign in instead."
-            } catch (_: FirebaseAuthInvalidUserException) {
-                failed = true
-                notice = "No account found with this email, or it has been disabled."
-            } catch (_: FirebaseAuthInvalidCredentialsException) {
-                failed = true
-                notice = "Invalid email or password. Check your details and try again."
-            } catch (_: FirebaseNetworkException) {
-                failed = true
-                notice = "Could not connect. Check your internet connection and try again."
+            } catch (e: AuthException) {
+                when (e.code) {
+                    AuthErrorCode.EmailNotConfirmed -> {
+                        runCatching { SessionManager.resendVerificationEmail(address) }
+                        SessionManager.signOut()
+                        mode = AuthMode.Login
+                        password = ""
+                        passwordVisible = false
+                        failed = false
+                        notice = "Open the verification link in your email, then sign in. Sign in again to resend it."
+                    }
+                    AuthErrorCode.WeakPassword -> {
+                        failed = true
+                        notice = "Choose a stronger password (at least 6 characters)."
+                    }
+                    AuthErrorCode.UserCollision -> {
+                        failed = true
+                        notice = "An account already exists with this email. Sign in instead."
+                    }
+                    AuthErrorCode.InvalidUser -> {
+                        failed = true
+                        notice = "No account found with this email, or it has been disabled."
+                    }
+                    AuthErrorCode.InvalidCredentials -> {
+                        failed = true
+                        notice = "Invalid email or password. Check your details and try again."
+                    }
+                    AuthErrorCode.Network -> {
+                        failed = true
+                        notice = "Could not connect. Check your internet connection and try again."
+                    }
+                    AuthErrorCode.Other -> {
+                        failed = true
+                        notice = e.message ?: "Could not complete this request. Check your details and connection, then try again."
+                    }
+                }
             } catch (_: Exception) {
                 failed = true
                 notice = "Could not complete this request. Check your details and connection, then try again."
