@@ -1,45 +1,105 @@
-# Tokito (`v1.1.0`)
+<p align="center">
+  <img src="branding/tokito-logo/png/tokito-icon-primary/tokito-icon-primary-192.png" alt="Tokito" width="88" height="88" />
+</p>
 
-**On-Device AI Assistant & Security Sentry for Android**
+<h1 align="center">Tokito</h1>
 
-Tokito captures notifications, extracts commitments, protects links and messages, and stores identity documents in a hardware-backed encrypted vault—running inference locally on Android (API 26+) with a Terracotta Teal Liquid Glass UI (`#0F2E35` / `#D96B2B` / `#F7EFE6` / `#0B1217`), voice-reactive assistant overlay, and optional zero-knowledge cloud backups.
+<p align="center">
+  <strong>On-device AI personal assistant and security sentry for Android.</strong><br />
+  Captures commitments, blocks phishing and scams offline, and seals identity documents in a hardware-backed encrypted vault — with zero cloud dependency required.
+</p>
+
+<p align="center">
+  <a href="https://github.com/NandiVardhan2007/Tokito/releases/latest">
+    <img src="https://img.shields.io/badge/release-v1.1.0-D96B2B?style=flat-square" alt="Release v1.1.0" />
+  </a>
+  <img src="https://img.shields.io/badge/Android-API%2026%2B-0F2E35?style=flat-square" alt="Android API 26+" />
+  <img src="https://img.shields.io/badge/AI-100%25%20On--Device-0B1217?style=flat-square" alt="100% On-Device AI" />
+  <img src="https://img.shields.io/badge/Database-SQLCipher%20AES--256-0F2E35?style=flat-square" alt="SQLCipher AES-256" />
+</p>
+
+---
+
+## Download
+
+Get the latest signed release APK and its SHA-256 checksum from the [GitHub Releases](https://github.com/NandiVardhan2007/Tokito/releases/latest) page.
+
+- **Minimum Android:** 8.0 Oreo (`API 26`)
+- **Target SDK:** `API 36` (`compileSdk 37`)
+- **Model included:** Qwen 3.5 0.8B ships inside the APK (no runtime model download)
 
 ---
 
 ## Core Capabilities
 
-- **Notification Capture & Task Extraction**: `NotificationCaptureService` deduplicates incoming notifications, filters noise (`NotificationFilter`), classifies category/urgency (`LayaDecisionEngine`), and extracts tasks using an on-device MediaPipe LLM (`ExtractionEngine`) or built-in rule-based fallback.
-- **On-Device Security Screening**:
-  - `PromptInjectionGuard` (`sec_guard.tflite`) screens untrusted text before LLM extraction.
-  - `ThreatVectorClassifier` (`Model2VecEmbedder`) flags known scam patterns (digital arrest, electricity disconnection, job fraud, malicious APK updates).
-  - `LinkScanner`, `SafeBrowsingClient`, and `LinkGuardActivity` inspect tapped URLs and `upi://` links before forwarding to a browser.
-- **Hardware-Sealed Identity Vault & Autofill**: Scans ID documents with ML Kit OCR and `IdParser` (including Verhoeff checksum validation for Aadhaar), seals them with Google Tink (`AES256_GCM` + Android Keystore) in `Vault`, and gates `TokitoAutofillService` behind `BiometricPrompt` (`AppLock`).
-- **Assistant, Voice & Camera Vision**: `AssistantIntentDispatcher`, `ActionExecutor`, `SpeechToTextManager` (single-tap listening sessions), `TtsEngine`, `VisualContextExtractor`, `AskScreen` (`Instant Mode` local chat), and `VoiceOverlay` (floating pill dock, voice-reactive perimeter waves, expanding mic orb ripples, and thinking indicator) handle local queries, reminders, app launches, and camera OCR questions.
-- **Liquid Glass UI & Navigation**: Brand-matched Terracotta Teal / Warm Cream / Obsidian themes (`TokitoColors`), per-scaffold frosted `GlassSurface` + `FloatingTabBar`, Profile/Avatar quick menu (`AppMenu`), `HistoryScreen` clear workflow, and non-minimizing predictive-back transitions (`TokitoNavHost`).
-- **Zero-Knowledge Encrypted Backup**: `BackupCrypto` encrypts Room + Vault snapshots client-side with `PBKDF2-HMAC-SHA256` (600,000 rounds) and `STREAM AES-GCM` (1 MiB chunks), stored as opaque ciphertext in MongoDB GridFS by `backend/`.
+- **Notification Capture & Task Extraction** — `NotificationCaptureService` deduplicates incoming notifications, filters noise (`NotificationFilter`), classifies category and urgency (`LayaDecisionEngine`), and extracts structured tasks (`what`, `when`, `who`, `category`, `urgency`) locally via the bundled LiteRT-LM model with a built-in rule-based fallback.
+- **Offline Scam, Phishing & Link Protection**
+  - `LinkScanner` checks URLs and `upi://` payment links locally for homographs, `@` userinfo tricks, raw IP hosts, brand typosquatting, and suspicious collect requests.
+  - `ThreatHostList` runs a binary search against a bundled offline snapshot of ~390,000 known phishing hosts (`threat-hosts.bin`) without sending any URL to a server.
+  - `PromptInjectionGuard` (`sec_guard.tflite` + regex fallback) screens untrusted notifications before LLM extraction.
+  - `ThreatVectorClassifier` compares 64-dim `Model2Vec` embeddings against scam patterns (digital arrest, utility disconnection, job fraud, malicious APK updates).
+  - `EmailThreatScanner` scores inbox messages for failed SPF/DKIM/DMARC, forged sender names, mismatched links, and scam phrasing.
+- **Hardware-Sealed Identity Vault & Autofill** — Scans ID documents (images and PDFs) using ML Kit OCR and `IdParser` (including Verhoeff checksum validation for Aadhaar), encrypts them with Google Tink (`AES256_GCM` + Android Keystore), and gates `TokitoAutofillService` and sensitive screens behind `BiometricPrompt` + `FLAG_SECURE`.
+- **Voice, Chat & Camera Assistant** — Local `Ask` chat, `VoiceOverlay` (voice-reactive perimeter waves and single-tap speech recognition), `ActionExecutor` for reminders and app launches, and camera OCR context extraction (`VisualContextExtractor`).
+- **Liquid Glass UI** — Terracotta Teal (`#0F2E35` / `#D96B2B`), Warm Cream (`#F7EFE6`), and Pure Black OLED (`#0B1217`) themes with frosted `GlassSurface` navigation, adaptive layout widths, and predictive-back transitions.
+- **Optional Zero-Knowledge Encrypted Backup** — `BackupCrypto` encrypts the Room database and Vault snapshot client-side with `PBKDF2-HMAC-SHA256` (600,000 rounds) and `STREAM AES-GCM` (1 MiB chunks). The optional backup server stores only opaque ciphertext and public KDF metadata.
 
 ---
 
-## Project Structure- `app/` — Android application (Kotlin, Jetpack Compose, Room, MediaPipe GenAI, TFLite, Tink)
-- `backend/` — Express 5 + MongoDB GridFS backup server
-- `branding/` — SVG and PNG app icon assets
-- `docs/` — [Architecture](docs/ARCHITECTURE.md), [Security Model](docs/SECURITY.md), and [Setup Guide](docs/SETUP.md)
+## On-Device AI Stack
+
+All inference runs locally on the device.
+
+| Component | Model / Artifact | Size | Role |
+|---|---|---|---|
+| Local Language Model | `qwen3.5-0.8b-mixed48.litertlm` (LiteRT-LM) | ~464 MB | Task extraction & offline chat |
+| Semantic Embeddings | `Model2Vec` (`m2v_weights.bin`, `m2v_vocab.txt`) | ~3.8 MB | Scam classification & decision engine |
+| Prompt Injection Guard | `sec_guard.tflite` + regex fallback | ~2.7 MB | Screens untrusted notification text |
+| Offline Phishing List | `threat-hosts.bin` (sorted SHA-256 prefixes) | ~3.0 MB | Instant offline host lookup |
+| Document & Camera OCR | Google ML Kit Text Recognition | Bundled | ID parsing & visual queries |
 
 ---
 
-## Quick Start
+## Security & Privacy
 
-### Android
+- **Local-first by design:** Notifications, links, QR codes, documents, chat, and AI inference stay on the phone. Network calls happen only for optional sign-in (Supabase), Gmail (when explicitly connected), and optional encrypted backups.
+- **Encrypted local storage:** The Room database is encrypted with **SQLCipher (AES-256)** using a random passphrase sealed inside the Tink/Keystore `Vault`.
+- **Biometric & screenshot protection:** Identity documents, profile details, and autofill require `BiometricPrompt` authentication and apply `FLAG_SECURE` to block screenshots and recents previews.
+- **Zero-knowledge cloud backups:** Passwords and encryption keys never leave the device; the backup server cannot read uploaded `.chtb` archives.
 
-```bash
-# Run unit tests
-./gradlew testDebugUnitTest
+For full threat boundaries and cryptographic details, see [docs/SECURITY.md](docs/SECURITY.md).
 
-# Build debug APK
-./gradlew assembleDebug
+---
+
+## Repository Structure
+
+```text
+Tokito/
+├── app/         Android application (Kotlin, Jetpack Compose, Room, SQLCipher, LiteRT-LM, TFLite, Tink)
+├── backend/     Optional Node.js 22 / Express 5 + MongoDB GridFS encrypted backup server
+├── website/     Landing page (React 19, Vite, TypeScript, Supabase)
+├── branding/    App icons and vector logo assets (SVG & PNG)
+├── docs/        Architecture, security model, setup guide, and release instructions
+└── scripts/     Utility scripts (e.g., rebuilding the offline phishing host list)
 ```
 
-Optional API keys (`BACKEND_URL`) go in `local.properties`. See [docs/SETUP.md](docs/SETUP.md) for full details.
+---
+
+## Getting Started
+
+### Android App
+
+Prerequisites: **JDK 17** and **Android SDK** (`compileSdk 37`).
+
+```bash
+# Run unit tests (skip downloading the bundled LLM asset)
+./gradlew :app:testDebugUnitTest -PskipModel
+
+# Build debug APK
+./gradlew :app:assembleDebug
+```
+
+Optional configuration keys (`SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_WEB_CLIENT_ID`, `BACKEND_URL`, and release signing properties) go in the git-ignored `local.properties` file. Leaving optional keys blank builds cleanly with those features disabled. See [docs/SETUP.md](docs/SETUP.md) for details.
 
 ### Backup Backend (Optional)
 
@@ -50,6 +110,23 @@ npm test
 npm start
 ```
 
+### Website
+
+```bash
+cd website
+npm install
+npm run dev
+```
+
+---
+
+## CI & Signed Releases
+
+- **CI** ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) — Runs automated checks on pushes and pull requests.
+- **Release APK** ([`.github/workflows/release.yml`](.github/workflows/release.yml)) — Builds, R8-shrinks, signs, verifies with `apksigner`, generates a `.sha256` checksum, and publishes the APK to GitHub Releases. Trigger manually from the Actions tab or by pushing a `vMAJOR.MINOR.PATCH` tag matching `tokito.versionName` in [`gradle.properties`](gradle.properties).
+
+See [docs/RELEASING.md](docs/RELEASING.md) for keystore setup and required GitHub Actions secrets.
+
 ---
 
 ## Documentation
@@ -57,3 +134,4 @@ npm start
 - [Architecture Overview](docs/ARCHITECTURE.md)
 - [Security & Cryptography](docs/SECURITY.md)
 - [Developer Setup & Build Guide](docs/SETUP.md)
+- [Releasing the Signed APK](docs/RELEASING.md)
