@@ -4,16 +4,19 @@ const { spawn } = require("node:child_process");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
+const crypto = require("crypto");
 const { seal, open } = require("../src/crypto");
+const rand = () => crypto.randomBytes(16).toString("hex");
 
 // The real agent process, the real pairing file, and a phone that talks the same protocol the app does.
 test("end to end: start the agent, pair from its code, block a domain from the phone, see it blocked on the laptop", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tokito-e2e-"));
   const hosts = path.join(dir, "hosts");
   fs.writeFileSync(hosts, "127.0.0.1 localhost\n");
+  const jwt = rand(), adminPass = rand();
   const port = 20000 + Math.floor(Math.random() * 20000);
   const agent = spawn(process.execPath, [path.join(__dirname, "..", "src", "index.js")], {
-    env: { ...process.env, PORT: String(port), JWT_SECRET: "e2e-secret-value", ADMIN_USER: "admin", ADMIN_PASSWORD: "e2e-admin-pass", HOSTS_FILE: hosts, DATA_DIR: dir },
+    env: { ...process.env, PORT: String(port), JWT_SECRET: jwt, ADMIN_USER: "admin", ADMIN_PASSWORD: adminPass, HOSTS_FILE: hosts, DATA_DIR: dir },
     stdio: ["ignore", "pipe", "pipe"]
   });
   try {
@@ -36,7 +39,7 @@ test("end to end: start the agent, pair from its code, block a domain from the p
     assert.ok(Date.now() - t0 < 10_000);
 
     // The laptop owner signs in and sees the same domain and the sync history.
-    const login = await (await fetch(base + "/api/login", { method: "POST", body: JSON.stringify({ username: "admin", password: "e2e-admin-pass" }) })).json();
+    const login = await (await fetch(base + "/api/login", { method: "POST", body: JSON.stringify({ username: "admin", password: adminPass }) })).json();
     const list = await (await fetch(base + "/api/blocklist", { headers: { Authorization: "Bearer " + login.token } })).json();
     assert.deepStrictEqual(list.domains, ["fake-bank-login.com"]);
     const audit = await (await fetch(base + "/api/audit", { headers: { Authorization: "Bearer " + login.token } })).json();

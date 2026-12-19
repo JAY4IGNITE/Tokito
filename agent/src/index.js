@@ -7,10 +7,10 @@ const { applyBlocklist } = require("./blocker");
 
 (async () => {
   const config = load();
-  if (!config.jwtSecret || config.jwtSecret === "change-me") { console.error("Set JWT_SECRET in agent/.env (copy .env.example)."); process.exit(1); }
+  if (!config.jwtSecret || config.jwtSecret.length < 16) { console.error("Set JWT_SECRET in agent/.env (copy .env.example)."); process.exit(1); }
   const store = new Store(config.dataDir);
   if (!Object.keys(store.state.users).length) {
-    if (!config.adminPassword || config.adminPassword.startsWith("change-me")) { console.error("Set ADMIN_PASSWORD in agent/.env to create the first admin."); process.exit(1); }
+    if (!config.adminPassword || config.adminPassword.length < 8) { console.error("Set ADMIN_PASSWORD in agent/.env to create the first admin."); process.exit(1); }
     store.state.users[config.adminUser] = { role: "admin", hash: await hashPassword(config.adminPassword) };
     store.save();
     console.log(`Created admin "${config.adminUser}".`);

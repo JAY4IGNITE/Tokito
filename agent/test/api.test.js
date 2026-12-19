@@ -19,8 +19,8 @@ test("roles: owner writes, family is read-only (403), admin reads the audit log,
     assert.ok(audit.some((a) => a.action === "blocklist.add" && a.outcome === "ok"));
     assert.ok(audit.some((a) => a.action === "blocklist.add" && a.outcome === "forbidden"));
     assert.ok(!JSON.stringify(audit).includes("evil.com"), "audit holds a hash, not the domain");
-    assert.strictEqual((await s.call("POST", "/api/users", { token: owner, body: { username: "kid1", password: "longenough1", role: "family" } })).status, 403);
-    assert.strictEqual((await s.call("POST", "/api/users", { token: admin, body: { username: "kid1", password: "longenough1", role: "family" } })).status, 201);
+    assert.strictEqual((await s.call("POST", "/api/users", { token: owner, body: { username: "kid1", password: s.rand(), role: "family" } })).status, 403);
+    assert.strictEqual((await s.call("POST", "/api/users", { token: admin, body: { username: "kid1", password: s.rand(), role: "family" } })).status, 201);
     assert.strictEqual((await s.call("DELETE", "/api/blocklist/evil.com", { token: owner })).status, 200);
   } finally { await s.close(); }
 });
@@ -30,9 +30,9 @@ test("login is rate limited to 5 a minute (429 + Retry-After) and validates inpu
   try {
     assert.strictEqual((await s.call("POST", "/api/login", { body: { username: "x", password: 5 } })).status, 400);
     const codes = [];
-    for (let i = 0; i < 6; i++) codes.push((await s.call("POST", "/api/login", { body: { username: "alice", password: "wrong-pass" } })).status);
+    for (let i = 0; i < 6; i++) codes.push((await s.call("POST", "/api/login", { body: { username: "alice", password: s.rand() } })).status);
     assert.deepStrictEqual(codes.slice(0, 4), [401, 401, 401, 401]);
-    const last = await s.call("POST", "/api/login", { body: { username: "alice", password: "wrong-pass" } });
+    const last = await s.call("POST", "/api/login", { body: { username: "alice", password: s.rand() } });
     assert.strictEqual(last.status, 429);
     assert.ok(Number(last.headers.get("retry-after")) >= 1);
   } finally { await s.close(); }
