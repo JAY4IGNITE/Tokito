@@ -41,6 +41,9 @@ import kotlinx.coroutines.launch
 import java.text.DateFormat
 import java.util.Date
 
+/** While the screen is open and a laptop is paired, pick up its changes this often. */
+private const val POLL_MS = 5_000L
+
 /** Pair with the laptop agent, block a domain on both, and see what was synced. */
 @Composable
 fun DeviceSyncScreen(onBack: () -> Unit) {
@@ -79,7 +82,7 @@ fun DeviceSyncScreen(onBack: () -> Unit) {
     LaunchedEffect(paired) {
         while (paired != null && Rbac.can(context, Permission.ManageSync)) {
             ThreatSync.sync(context).onSuccess { tick++ }
-            delay(5000)
+            delay(POLL_MS)
         }
     }
 
@@ -166,7 +169,7 @@ fun DeviceSyncScreen(onBack: () -> Unit) {
                     val status = context.getString(when (e.status) { "applied" -> R.string.ds_status_applied; "failed" -> R.string.ds_status_failed; else -> R.string.ds_status_rejected })
                     InsetRow(
                         title = what,
-                        subtitle = listOf(status, dir, "${e.latencyMs} ms", DateFormat.getTimeInstance(DateFormat.MEDIUM).format(Date(e.ts))).plus(listOfNotNull(e.reason.takeIf { it.isNotEmpty() && e.value.isNotEmpty() })).joinToString(" · "),
+                        subtitle = listOf(status, dir, "${e.latencyMs} ms", DateFormat.getTimeInstance(DateFormat.MEDIUM).format(Date(e.ts))).plus(listOfNotNull(e.reason.takeIf { it.isNotEmpty() && e.value.isNotEmpty() })).joinToString(" Â· "),
                         iconTint = if (e.status == "applied") colors.textMid else colors.danger
                     )
                 }

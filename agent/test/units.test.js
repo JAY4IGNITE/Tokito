@@ -10,11 +10,12 @@ const { RateLimiter } = require("../src/ratelimit");
 const { applyBlocklist, BEGIN } = require("../src/blocker");
 
 test("passwords are hashed, not stored", async () => {
-  const h = await hashPassword("hunter2hunter2");
-  assert.ok(!h.includes("hunter2"));
+  const pw = crypto.randomBytes(12).toString("hex");
+  const h = await hashPassword(pw);
+  assert.ok(!h.includes(pw));
   assert.ok(h.startsWith("$2") && h.split("$")[2] === "12", "bcrypt, cost 12");
-  assert.ok(await verifyPassword("hunter2hunter2", h));
-  assert.ok(!(await verifyPassword("nope", h)));
+  assert.ok(await verifyPassword(pw, h));
+  assert.ok(!(await verifyPassword(pw + "x", h)));
 });
 
 test("tokens verify, expire and reject forgeries", () => {

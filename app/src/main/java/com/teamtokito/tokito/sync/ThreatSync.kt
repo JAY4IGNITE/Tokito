@@ -56,7 +56,15 @@ data class ThreatItem(
  */
 object ThreatSync {
     private const val FILE = "session_sync"
-    private val limiter = RateLimiter(30, 60_000)
+    private const val SERVICE_TYPE = "_tokito._tcp" // what the agent announces over mDNS
+    private const val SYNCS_PER_WINDOW = 30
+    private const val SYNC_WINDOW_MS = 60_000L
+    private const val CONNECT_TIMEOUT_MS = 3_000
+    private const val READ_TIMEOUT_MS = 5_000
+    private const val DISCOVERY_TIMEOUT_MS = 2_500L
+    private const val MAX_HISTORY = 200
+    private const val MAX_DEVICE_NAME = 40
+    private val limiter = RateLimiter(SYNCS_PER_WINDOW, SYNC_WINDOW_MS)
 
     @Volatile private var loaded = false
     private var me: SyncCrypto.Identity? = null
@@ -95,7 +103,7 @@ object ThreatSync {
     private fun persist(context: Context) {
         val root = JSONObject().put("lamport", lamport).put("cursor", cursor).put("seq", seq).put("peerSeq", peerSeq)
             .put("items", JSONArray(items.values.map { it.toJson() })).put("outbox", JSONArray(outbox.map { it.toJson() }))
-            .put("history", JSONArray(history.takeLast(200).map { JSONObject().put("id", it.id).put("ts", it.ts).put("dir", it.direction).put("peer", it.peerName).put("kind", it.kind).put("value", it.value).put("action", it.action).put("status", it.status).put("ms", it.latencyMs).put("reason", it.reason) }))
+            .put("history", JSONArray(history.takeLast(MAX_HISTORY).map { JSONObject().put("id", it.id).put("ts", it.ts).put("dir", it.direction).put("peer", it.peerName).put("kind", it.kind).put("value", it.value).put("action", it.action).put("status", it.status).put("ms", it.latencyMs).put("reason", it.reason) }))
         me?.let { root.put("me", JSONObject().put("id", it.deviceId).put("edPk", b64(it.edPk)).put("edSk", b64(it.edSk)).put("xPk", b64(it.xPk)).put("xSk", b64(it.xSk))) }
         peer?.let { root.put("peer", it.toJson()) }
         Vault.write(context, FILE, root.toString().toByteArray())
@@ -115,7 +123,7 @@ object ThreatSync {
         return generateSequence(h) { it.substringAfter('.', "").takeIf { rest -> rest.contains('.') } }.any { it in blocked }
     }
 
-    private fun addHistory(e: SyncEvent) { history = (history + e).takeLast(200) }
+    private fun addHistory(e: SyncEvent) { history = (history + e).takeLast(MAX_HISTORY) }
     private fun row(direction: String, peerName: String, i: ThreatItem?, status: String, ms: Long, reason: String, kind: String = i?.kind ?: "") =
         SyncEvent(UUID.randomUUID().toString().take(8), System.currentTimeMillis(), direction, peerName, kind, i?.value ?: "", i?.action ?: "", status, ms, reason)
 
@@ -125,7 +133,7 @@ object ThreatSync {
             ensureLoaded(context)
             val q = Pairing.parse(code) ?: error("That is not a Tokito pairing code.")
             val id = synchronized(this@ThreatSync) { me ?: SyncCrypto.newIdentity().also { me = it } }
-            val body = JSONObject().put("device_id", id.deviceId).put("name", Build.MODEL.orEmpty().ifBlank { "Phone" }.take(40))
+            val body = JSONObject().put("device_id", id.deviceId).put("name", Build.MODEL.orEmpty().ifBlank { Build.DEVICE }.take(MAX_DEVICE_NAME))
                 .put("ed25519_pubkey", b64(id.edPk)).put("x25519_pubkey", b64(id.xPk))
                 .put("proof", SyncCrypto.proof(q.secret, "pair", id.deviceId, b64(id.edPk), b64(id.xPk), q.deviceId)).toString()
             var last: Exception? = null
@@ -238,8 +246,8 @@ object ThreatSync {
     /** Plain HTTP/1.1 over a socket: the body is already encrypted and signed, so cleartext HTTP policy isn't needed. Returns status and body. */
     private fun post(host: String, port: Int, path: String, body: String): Pair<Int, String> {
         Socket().use { s ->
-            s.connect(InetSocketAddress(host, port), 3000)
-            s.soTimeout = 5000
+            s.connect(InetSocketAddress(host, port), CONNECT_TIMEOUT_MS)
+            s.soTimeout = READ_TIMEOUT_MS
             val bytes = body.toByteArray()
             s.getOutputStream().apply {
                 write("POST $path HTTP/1.1\r\nHost: $host\r\nContent-Type: application/json\r\nContent-Length: ${bytes.size}\r\nConnection: close\r\n\r\n".toByteArray())
@@ -292,8 +300,8 @@ object ThreatSync {
             }
         }
         val result = runCatching {
-            nsd.discoverServices("_tokito._tcp", NsdManager.PROTOCOL_DNS_SD, listener)
-            withTimeoutOrNull(2500) { found.await() } ?: emptyList()
+            nsd.discoverServices(SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, listener)
+            withTimeoutOrNull(DISCOVERY_TIMEOUT_MS) { found.await() } ?: emptyList()
         }.getOrDefault(emptyList())
         runCatching { nsd.stopServiceDiscovery(listener) }
         result

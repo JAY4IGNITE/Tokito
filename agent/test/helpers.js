@@ -16,7 +16,7 @@ async function start(opts = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tokito-agent-"));
   const hosts = path.join(dir, "hosts");
   fs.writeFileSync(hosts, "127.0.0.1 localhost\n");
-  const config = { jwtSecret: rand() + rand(), pepper: rand() + rand(), hostsFile: hosts, dataDir: dir, limits: { login: 5, write: 30, read: 120, sync: 120, ...opts.limits } };
+  const config = { jwtSecret: rand() + rand(), pepper: rand() + rand(), hostsFile: hosts, dataDir: dir, limits: { login: 5, write: 30, read: 120, sync: 120, pair: 10, ...opts.limits }, rateWindowMs: 60_000, accessTtl: 900, refreshTtlDays: 7, pairTtlMs: 120_000, maxSkewMs: 60_000 };
   const store = new Store(dir);
   for (const [name, role, group] of [["alice", "device_owner", "alice"], ["bob", "family_member", "alice"], ["carol", "device_owner", "carol"], ["root1", "admin", "root1"]]) {
     passwords[name] = rand();

@@ -13,11 +13,12 @@ const RETURN_FIELDS = (u, name) => ({ username: name, role: u.role }); // allow-
 
 function createServer({ store, config, now = Date.now }) {
   const L = config.limits;
-  const loginLimit = new RateLimiter(L.login, 60_000, now);
-  const writeLimit = new RateLimiter(L.write, 60_000, now);
-  const readLimit = new RateLimiter(L.read, 60_000, now);
-  const syncLimit = new RateLimiter(L.sync, 60_000, now);
-  const pairLimit = new RateLimiter(10, 60_000, now);
+  const W = config.rateWindowMs;
+  const loginLimit = new RateLimiter(L.login, W, now);
+  const writeLimit = new RateLimiter(L.write, W, now);
+  const readLimit = new RateLimiter(L.read, W, now);
+  const syncLimit = new RateLimiter(L.sync, W, now);
+  const pairLimit = new RateLimiter(L.pair, W, now);
   const sync = createSync({ store, config, now });
   const lanAddresses = () => Object.values(require("os").networkInterfaces()).flat().filter((i) => i.family === "IPv4" && !i.internal).map((i) => i.address);
 
@@ -170,8 +171,8 @@ function createServer({ store, config, now = Date.now }) {
 
   function issue(username, user) {
     const refresh = crypto.randomBytes(32).toString("base64url");
-    store.state.refresh[sha(refresh)] = { sub: username, exp: Date.now() + 7 * 864e5 }; store.save();
-    return { access_token: signToken(config.jwtSecret, { sub: username, role: user.role, group: user.group || username }, 900), refresh_token: refresh, expires_in: 900, role: user.role };
+    store.state.refresh[sha(refresh)] = { sub: username, exp: now() + config.refreshTtlDays * 864e5 }; store.save();
+    return { access_token: signToken(config.jwtSecret, { sub: username, role: user.role, group: user.group || username }, config.accessTtl), refresh_token: refresh, expires_in: config.accessTtl, role: user.role };
   }
 
   async function refresh(req, res, ctx) {
@@ -254,7 +255,7 @@ function dashboard(store) {
   const rows = store.history(100).map((h) => `<tr><td>${esc(new Date(h.ts).toLocaleTimeString())}</td><td>${esc(h.direction)}</td><td>${esc(h.peer_name)}</td><td>${esc(h.action)} ${esc(h.kind)}</td><td>${esc(h.value)}</td><td>${esc(h.status)}</td><td>${esc(h.latency_ms)} ms</td><td>${esc(h.reason)}</td></tr>`).join("");
   return `<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Tokito agent</title>
 <style>body{font:15px system-ui;margin:1rem auto;max-width:60rem;padding:0 1rem;background:#f7efe6;color:#0b1217}h1{font-size:1.4rem}table{width:100%;border-collapse:collapse}td,th{padding:.35rem;border-bottom:1px solid #d8c9b8;text-align:left}</style>
-<h1>Tokito agent</h1><p>${store.domains().length} blocked domains · ${Object.keys(store.state.peers).length} paired devices · this laptop's fingerprint <b>${esc(store.fingerprint)}</b></p>
+<h1>Tokito agent</h1><p>${store.domains().length} blocked domains Â· ${Object.keys(store.state.peers).length} paired devices Â· this laptop's fingerprint <b>${esc(store.fingerprint)}</b></p>
 <table><tr><th>Time</th><th>Dir</th><th>Peer</th><th>Change</th><th>Value</th><th>Status</th><th>Latency</th><th>Reason</th></tr>${rows || "<tr><td colspan=8>Nothing synced yet.</td></tr>"}</table>`;
 }
 

@@ -39,7 +39,7 @@ const store = new Store(config.dataDir);
     process.exit(hit ? 1 : 0);
   }
   if (cmd === "pair") { // asks the running agent for a one-time QR; the account must be a device owner
-    const base = `http://127.0.0.1:${config.port}`, h = { "Content-Type": "application/json" };
+    const base = config.agentUrl, h = { "Content-Type": "application/json" };
     const login = await (await fetch(base + "/api/login", { method: "POST", headers: h, body: JSON.stringify({ username: process.env.TOKITO_USER, password: process.env.TOKITO_PASSWORD }) })).json();
     if (!login.access_token) { console.error("login failed: set TOKITO_USER and TOKITO_PASSWORD"); process.exit(1); }
     const r = await fetch(base + "/api/pair/start", { method: "POST", headers: { ...h, Authorization: "Bearer " + login.access_token }, body: "{}" });

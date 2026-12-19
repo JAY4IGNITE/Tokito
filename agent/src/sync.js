@@ -21,7 +21,7 @@ function createSync({ store, config, now = Date.now }) {
   /** The QR payload. The secret is one-use and dies after 120 seconds. */
   function pairStart(user, hosts) {
     const secret = crypto.randomBytes(32).toString("base64");
-    store.pairing = { secret, exp: now() + 120_000, owner: user.sub, group: user.group };
+    store.pairing = { secret, exp: now() + config.pairTtlMs, owner: user.sub, group: user.group };
     return { v: 2, device_id: store.me.device_id, name: config.deviceName, ed25519_pubkey: store.me.ed_pk, x25519_pubkey: store.me.x_pk, hosts, port: config.port, secret, expires_at: store.pairing.exp, fingerprint: store.fingerprint };
   }
 
@@ -59,7 +59,7 @@ function createSync({ store, config, now = Date.now }) {
     const peer = store.state.peers[env && env.sender_id];
     if (!peer) return refuse("unknown peer");
     let msg;
-    try { msg = openEnvelope({ env, peerEdPk: peer.ed_pk, rx: sessionFor(peer).rx, now: receivedAt }); }
+    try { msg = openEnvelope({ env, peerEdPk: peer.ed_pk, rx: sessionFor(peer).rx, now: receivedAt, maxSkewMs: config.maxSkewMs }); }
     catch (e) { return refuse(e.reason === "bad-signature" ? "bad signature" : e.reason === "stale" ? "stale timestamp" : e.reason === "bad-envelope" ? "malformed envelope" : "tampered message", peer); }
     if (env.seq <= peer.last_seq) return refuse("replayed message", peer);
     peer.last_seq = env.seq; // only after the signature and the decryption passed, so a forger can't push it forward

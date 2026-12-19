@@ -41,12 +41,12 @@ function sealEnvelope({ me, tx, seq, obj, ts = Date.now() }) {
 const fail = (reason) => Object.assign(new Error(reason), { reason });
 
 /** The decrypted object, or throws an Error whose .reason is bad-envelope | bad-signature | stale | tampered. Replay (seq) is the caller's check. */
-function openEnvelope({ env, peerEdPk, rx, now = Date.now() }) {
+function openEnvelope({ env, peerEdPk, rx, now = Date.now(), maxSkewMs = 60_000 }) {
   if (!env || env.v !== 2 || !Number.isSafeInteger(env.seq) || !Number.isFinite(env.ts) || ["sender_id", "nonce", "ciphertext", "sig"].some((k) => typeof env[k] !== "string")) throw fail("bad-envelope");
   let ok = false;
   try { ok = sodium.crypto_sign_verify_detached(unb64(env.sig), signInput(env), unb64(peerEdPk)); } catch { /* malformed signature */ }
   if (!ok) throw fail("bad-signature");
-  if (Math.abs(now - env.ts) > 60_000) throw fail("stale");
+  if (Math.abs(now - env.ts) > maxSkewMs) throw fail("stale");
   try {
     const pt = sodium.crypto_aead_xchacha20poly1305_ietf_decrypt(null, unb64(env.ciphertext), `${env.v}|${env.sender_id}|${env.seq}|${env.ts}`, unb64(env.nonce), rx);
     return JSON.parse(Buffer.from(pt).toString("utf8"));

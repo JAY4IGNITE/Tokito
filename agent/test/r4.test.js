@@ -62,15 +62,16 @@ test("R4-2 validation: unknown fields, wrong types, bad enums and oversize bodie
   try {
     const admin = await s.login("root1"), owner = await s.login("alice");
     const post = (p, token, body) => s.call("POST", p, { token, body });
-    assert.strictEqual((await post("/api/users", admin, { username: "x", password: "longenough", role: "admin" })).status, 422, "short username");
-    assert.strictEqual((await post("/api/users", admin, { username: "newguy", password: "longenough", role: "superuser" })).status, 422, "bad role");
-    assert.strictEqual((await post("/api/users", admin, { username: "newguy", password: "longenough", role: "admin", isAdmin: true })).status, 422, "unknown field");
+    assert.strictEqual((await post("/api/users", admin, { username: "x", password: s.rand(), role: "admin" })).status, 422, "short username");
+    assert.strictEqual((await post("/api/users", admin, { username: "newguy", password: s.rand(), role: "superuser" })).status, 422, "bad role");
+    assert.strictEqual((await post("/api/users", admin, { username: "newguy", password: s.rand(), role: "admin", isAdmin: true })).status, 422, "unknown field");
     assert.strictEqual((await post("/api/blocklist", owner, { domain: "1.2.3.4" })).status, 422, "ip");
     assert.strictEqual((await post("/api/blocklist", owner, { domain: "*.evil.com" })).status, 422, "wildcard");
     const big = await fetch(s.base + "/api/blocklist", { method: "POST", headers: { Authorization: "Bearer " + owner }, body: "x".repeat(200_000) }).catch(() => ({ status: 413 }));
     assert.ok([413, 400].includes(big.status));
-    const bad = await s.call("POST", "/api/users", { token: admin, body: { username: "newguy", password: "SECRETVALUE-123", role: "nope" } });
-    assert.ok(!JSON.stringify(bad.body).includes("SECRETVALUE"), "an error never echoes the input");
+    const echo = s.rand();
+    const bad = await s.call("POST", "/api/users", { token: admin, body: { username: "newguy", password: echo, role: "nope" } });
+    assert.ok(!JSON.stringify(bad.body).includes(echo), "an error never echoes the input");
     assert.ok(bad.body.request_id, "errors carry a request_id");
     assert.ok(!JSON.stringify(bad.body).includes(" at "), "no stack trace");
     assert.strictEqual((await s.call("GET", "/health")).status, 200);
@@ -85,7 +86,7 @@ test("R4-2 rate limits: login 429 per ip+username, writes 429, both audited, wit
     for (let i = 0; i < 5; i++) codes.push((await s.call("POST", "/api/blocklist", { token: owner, body: { domain: `d${i}.example.com` } })).status);
     assert.deepStrictEqual(codes, [201, 201, 201, 429, 429]);
     // another user from the same IP is unaffected by alice's login attempts
-    for (let i = 0; i < 6; i++) await s.call("POST", "/api/login", { body: { username: "carol", password: "wrong-wrong" } });
+    for (let i = 0; i < 6; i++) await s.call("POST", "/api/login", { body: { username: "carol", password: s.rand() } });
     assert.strictEqual((await s.call("POST", "/api/login", { body: { username: "bob", password: s.passwords.bob } })).status, 200);
     const admin = await s.login("root1");
     const entries = (await s.call("GET", "/api/audit?outcome=denied", { token: admin })).body.entries;

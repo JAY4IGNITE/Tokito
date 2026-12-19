@@ -150,10 +150,12 @@ In the app, scan the QR with ScanGuard (Scan tab) or paste the code in Settings 
 | `JWT_SECRET` | Signs login tokens. Required, 32+ characters. |
 | `HMAC_PEPPER` | Keys the HMAC that makes message indicators irreversible. Required, 32+ characters. |
 | `ADMIN_USER`, `ADMIN_PASSWORD`, `OWNER_USER`, `OWNER_PASSWORD` | The first admin and the first device owner, created on first start |
-| `PORT` | Port the agent listens on (default 8443) |
+| `HOST`, `PORT` | Address and port the agent listens on (default `0.0.0.0:8443`) |
+| `AGENT_URL` | Where `npm run pair` and `npm run accept` find the running agent (default `http://127.0.0.1:PORT`) |
 | `HOSTS_FILE` | The file domains are blocked in (default: the system hosts file; needs administrator/root) |
 | `DATA_DIR` | Where the agent keeps its keys, peers, blocklist, history and audit log |
-| `RATE_LOGIN`, `RATE_WRITE`, `RATE_READ`, `RATE_SYNC` | Requests per minute (defaults 5, 30, 120, 120). Set `RATE_LOGIN=2` to see a 429 fast. |
+| `RATE_LOGIN`, `RATE_WRITE`, `RATE_READ`, `RATE_SYNC`, `RATE_PAIR` | Requests per minute (defaults 5, 30, 120, 120, 10). Set `RATE_LOGIN=2` to see a 429 fast. |
+| `RATE_WINDOW_SECONDS`, `ACCESS_TTL_SECONDS`, `REFRESH_TTL_DAYS`, `PAIR_TTL_SECONDS`, `MAX_CLOCK_SKEW_SECONDS` | Rate window, token lifetimes, how long a pairing QR works (default 120 s) and the allowed phone/laptop clock difference (default 60 s) |
 
 **Security model**
 

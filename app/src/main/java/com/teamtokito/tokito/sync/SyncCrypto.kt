@@ -16,6 +16,9 @@ import javax.crypto.spec.SecretKeySpec
  * Envelope: {v:2, sender_id, seq, ts, nonce, ciphertext, sig}.
  */
 object SyncCrypto {
+    /** How far the phone and laptop clocks may differ before a message counts as stale. Must match the agent's MAX_CLOCK_SKEW_SECONDS. */
+    const val MAX_SKEW_MS = 60_000L
+
     /** Tests put the desktop build of libsodium here; the app uses the Android one. */
     @Volatile var sodium: LazySodium? = null
     private val ls: LazySodium get() = sodium ?: synchronized(this) { sodium ?: LazySodiumAndroid(SodiumAndroid()).also { sodium = it } }
@@ -59,14 +62,14 @@ object SyncCrypto {
     }
 
     /** The decrypted object, or throws [Refused]. Replay (seq) is the caller's check. */
-    fun open(env: JSONObject, signerEdPk: ByteArray, rx: ByteArray, now: Long = System.currentTimeMillis()): JSONObject {
+    fun open(env: JSONObject, signerEdPk: ByteArray, rx: ByteArray, now: Long = System.currentTimeMillis(), maxSkewMs: Long = MAX_SKEW_MS): JSONObject {
         val sig: ByteArray; val input: ByteArray
         try {
             if (env.optInt("v") != 2) throw Refused("bad-envelope")
             sig = unb64(env.getString("sig")); input = signInput(env)
         } catch (e: Refused) { throw e } catch (e: Exception) { throw Refused("bad-envelope") }
         if (sig.size != 64 || !ls.cryptoSignVerifyDetached(sig, input, input.size, signerEdPk)) throw Refused("bad-signature")
-        if (kotlin.math.abs(now - env.getLong("ts")) > 60_000) throw Refused("stale")
+        if (kotlin.math.abs(now - env.getLong("ts")) > maxSkewMs) throw Refused("stale")
         try {
             val c = unb64(env.getString("ciphertext")); val nonce = unb64(env.getString("nonce"))
             val ad = "2|${env.getString("sender_id")}|${env.getLong("seq")}|${env.getLong("ts")}".toByteArray()

@@ -5,10 +5,11 @@
 // Real-phone latency is enforced_at (laptop clock) minus created_at (phone clock): keep both on the same network time.
 const dns = require("dns").promises;
 const { load } = require("../src/config");
-const LIMIT = 10_000;
+const LIMIT = Number(process.env.ACCEPT_LIMIT_MS) || 10_000; // the requirement: enforced within 10 s
+const WAIT = Number(process.env.ACCEPT_WAIT_MS) || 120_000; // how long to wait for the phone
 const [domain, flag] = process.argv.slice(2);
 if (!domain) { console.error("usage: accept.js <domain> [--simulate]"); process.exit(2); }
-const config = load(), base = `http://127.0.0.1:${config.port}`;
+const config = load(), base = config.agentUrl;
 const api = async (p, token, body) => (await fetch(base + p, { method: body ? "POST" : "GET", headers: { "Content-Type": "application/json", ...(token ? { Authorization: "Bearer " + token } : {}) }, body: body && JSON.stringify(body) })).json();
 
 (async () => {
@@ -24,7 +25,7 @@ const api = async (p, token, body) => (await fetch(base + p, { method: body ? "P
   } else console.log(`Waiting for a sync of ${domain}. Block it on the phone now...`);
 
   let row;
-  while (!row && Date.now() - started < 120_000) {
+  while (!row && Date.now() - started < WAIT) {
     row = (await api("/api/history", token)).history.find((h) => h.value === domain && h.direction === "in" && h.action === "add" && h.ts >= started - 1000);
     if (!row) await new Promise((r) => setTimeout(r, 250));
   }

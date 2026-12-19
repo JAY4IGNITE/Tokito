@@ -26,7 +26,7 @@ const { applyBlocklist } = require("./blocker");
   try { applyBlocklist(config.hostsFile, store.domains(), path.join(config.dataDir, "hosts.bak")); } catch (e) { log.warn(`${e.message}. Blocking will not work until the agent runs with those rights, or HOSTS_FILE points somewhere writable.`); }
 
   const server = createServer({ store, config });
-  server.listen(config.port, "0.0.0.0", () => {
+  server.listen(config.port, config.host, () => {
     console.log(`Tokito agent listening on :${config.port}`);
     console.log(`This laptop's fingerprint: ${store.fingerprint}  (compare it with the phone's screen)`);
     console.log("To pair a phone, run:  npm run pair   (needs TOKITO_USER and TOKITO_PASSWORD of a device owner)");
