@@ -57,3 +57,7 @@
     public static int d(...);
     public static int i(...);
 }
+
+# sherpa-onnx (voice mode): its native code reads these classes' fields by name, so R8 must not rename or drop them.
+-keep class com.k2fsa.sherpa.onnx.** { *; }
+-dontwarn com.k2fsa.sherpa.onnx.**
