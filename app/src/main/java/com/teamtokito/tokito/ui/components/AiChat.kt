@@ -1,7 +1,10 @@
 package com.teamtokito.tokito.ui.components
 
+import com.teamtokito.tokito.R
+import com.teamtokito.tokito.ui.T
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
@@ -25,6 +28,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -37,7 +41,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,7 +67,7 @@ private const val WAVE_STEP = 0.07f / 1.6f // the next letter lags by 70 ms of t
 @Composable
 fun AiTextLoading(
     modifier: Modifier = Modifier,
-    texts: List<String> = listOf("Thinking…", "Reading your context…", "Working it out…", "Almost there…"),
+    texts: List<String> = listOf(T.s(R.string.ai_t1), T.s(R.string.ai_t2), T.s(R.string.ai_t3), T.s(R.string.ai_t4)),
     intervalMs: Long = 1500,
     style: TextStyle = MaterialTheme.typography.titleMedium,
     label: String = "Thinking"
@@ -123,7 +126,7 @@ fun AiTextLoading(
     }
 }
 
-/** Appears when the list is scrolled away from the bottom; says "New reply" while one is still being written. */
+/** Appears when the list is scrolled away from the bottom; says T.s(R.string.ai_new_reply) while one is still being written. */
 @Composable
 fun JumpPill(show: Boolean, streaming: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val colors = Tokito.colors
@@ -144,7 +147,7 @@ fun JumpPill(show: Boolean, streaming: Boolean, onClick: () -> Unit, modifier: M
                 .border(0.5.dp, colors.cardBorder, CircleShape)
                 .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick)
                 .padding(horizontal = Space.m)
-                .semantics { contentDescription = if (streaming) "Jump to the new reply" else "Jump to latest" },
+                .semantics { contentDescription = if (streaming) T.s(R.string.ai_jump_new) else T.s(R.string.ai_jump) },
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Space.s)
         ) {
@@ -153,7 +156,7 @@ fun JumpPill(show: Boolean, streaming: Boolean, onClick: () -> Unit, modifier: M
                     1f, 0.3f, infiniteRepeatable(tween(1000), RepeatMode.Reverse), label = "pillDotAlpha"
                 )
                 Box(Modifier.size(8.dp).graphicsLayer { alpha = pulse }.clip(CircleShape).background(colors.accent))
-                Text("New reply", style = MaterialTheme.typography.labelLarge, color = colors.textHigh)
+                Text(T.s(R.string.ai_new_reply), style = MaterialTheme.typography.labelLarge, color = colors.textHigh)
             }
             Icon(AppleSymbols.ArrowDown, contentDescription = null, tint = colors.textHigh, modifier = Modifier.size(16.dp))
         }
@@ -161,14 +164,12 @@ fun JumpPill(show: Boolean, streaming: Boolean, onClick: () -> Unit, modifier: M
 }
 
 /**
- * Under every finished reply: Copy (turns into a check for 1.6 s), rate up or down (tap again to take
- * it back), and Retry / Read aloud where they apply.
+ * Under every finished reply: Copy (turns into a check for 1.6 s), Retry, and a labelled Listen / Stop
+ * pill where read aloud applies.
  */
 @Composable
 fun ReplyActions(
-    ratingKey: String,
     onCopy: () -> Unit,
-    onFeedback: (Int) -> Unit,
     onRetry: (() -> Unit)?,
     speaking: Boolean,
     onToggleSpeak: (() -> Unit)?,
@@ -177,34 +178,61 @@ fun ReplyActions(
     val colors = Tokito.colors
     val haptics = rememberHaptics()
     var copied by remember { mutableStateOf(false) }
-    var rating by rememberSaveable(ratingKey) { mutableIntStateOf(0) } // 1 up, -1 down, 0 none
     LaunchedEffect(copied) {
         if (copied) {
             delay(1600)
             copied = false
         }
     }
-    Row(modifier = modifier.padding(start = Space.xs), verticalAlignment = Alignment.CenterVertically) {
-        ActionIcon(if (copied) AppleSymbols.Checkmark else AppleSymbols.Copy, if (copied) "Copied" else "Copy reply",
+    // The icons sit in a touch-sized box; pull the row left so the glyphs line up with the reply text.
+    Row(
+        modifier = modifier.offset(x = -((Space.touch - 18.dp) / 2)),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        ActionIcon(if (copied) AppleSymbols.Checkmark else AppleSymbols.Copy, if (copied) T.s(R.string.ask_copied_s) else T.s(R.string.ai_copy),
             if (copied) colors.accentText else colors.textMid, swap = copied) {
             haptics.tick(); copied = true; onCopy()
         }
-        ActionIcon(if (rating == 1) AppleSymbols.ThumbUpFill else AppleSymbols.ThumbUp, "Good reply",
-            if (rating == 1) colors.accentText else colors.textMid, swap = rating == 1) {
-            haptics.tick(); rating = if (rating == 1) 0 else 1; onFeedback(rating)
-        }
-        ActionIcon(if (rating == -1) AppleSymbols.ThumbDownFill else AppleSymbols.ThumbDown, "Bad reply",
-            if (rating == -1) colors.danger else colors.textMid, swap = rating == -1) {
-            haptics.tick(); rating = if (rating == -1) 0 else -1; onFeedback(rating)
-        }
-        if (onRetry != null) ActionIcon(AppleSymbols.ArrowCounterClockwise, "Retry", colors.textMid, false) { haptics.tick(); onRetry() }
+        if (onRetry != null) ActionIcon(AppleSymbols.ArrowCounterClockwise, T.s(R.string.ai_retry), colors.textMid, false) { haptics.tick(); onRetry() }
         if (onToggleSpeak != null) {
-            ActionIcon(if (speaking) AppleSymbols.StopFill else AppleSymbols.Speaker, if (speaking) "Stop reading" else "Read aloud",
-                if (speaking) colors.accentText else colors.textMid, false) { haptics.tick(); onToggleSpeak() }
+            ListenPill(speaking) { haptics.tick(); onToggleSpeak() }
         }
         AnimatedVisibility(copied, enter = fadeIn(Motion.fade(180)), exit = fadeOut(Motion.fade(180))) {
-            Text("Copied", style = MaterialTheme.typography.labelMedium, color = colors.textMid, modifier = Modifier.padding(start = Space.xs))
+            Text(T.s(R.string.ask_copied_s), style = MaterialTheme.typography.labelMedium, color = colors.textMid, modifier = Modifier.padding(start = Space.xs))
         }
+    }
+}
+
+/** Read aloud: a pill that says what it does, fills with the accent and pulses its icon while speaking. */
+@Composable
+private fun ListenPill(speaking: Boolean, onClick: () -> Unit) {
+    val colors = Tokito.colors
+    val interaction = remember { MutableInteractionSource() }
+    val container by animateColorAsState(if (speaking) colors.accent else colors.surfaceRaised, Motion.fade(200), label = "listenBg")
+    val content by animateColorAsState(if (speaking) colors.onAccent else colors.textHigh, Motion.fade(200), label = "listenFg")
+    val pulse by rememberInfiniteTransition(label = "listenPulse").animateFloat(
+        1f, 0.45f, infiniteRepeatable(tween(700), RepeatMode.Reverse), label = "listenPulseAlpha"
+    )
+    Row(
+        modifier = Modifier
+            .padding(start = Space.xs)
+            .height(36.dp)
+            .animateContentSize(Motion.standard())
+            .pressScale(interaction, 0.94f)
+            .clip(CircleShape)
+            .background(container)
+            .border(0.5.dp, colors.cardBorder, CircleShape)
+            .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick)
+            .padding(horizontal = Space.m)
+            .semantics { contentDescription = if (speaking) T.s(R.string.ai_stop_read) else T.s(R.string.ai_read) },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Icon(
+            if (speaking) AppleSymbols.StopFill else AppleSymbols.Speaker, contentDescription = null, tint = content,
+            modifier = Modifier.size(16.dp).graphicsLayer { if (speaking) alpha = pulse }
+        )
+        Text(if (speaking) T.s(R.string.lg_stop) else T.s(R.string.lg_listen), style = MaterialTheme.typography.labelLarge, color = content)
     }
 }
 

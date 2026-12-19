@@ -121,17 +121,6 @@ class AssistantIntentDispatcher(
             return@withContext reply("I didn't catch that. Please say or type a question or command.", success = false, label = "Assistant")
         }
 
-        if (lower.trimEnd('?', '.', '!') in setOf("what can you do", "help")) {
-            return@withContext reply(
-                "I can set reminders, open apps and check your saved commitments. Try “Remind me to take a break in 10 minutes.”",
-                modelName = "Instant Mode", modelBadge = "On-device commands"
-            )
-        }
-
-        // Greetings and thanks are answered instantly and the same way every time. A 0.5B model asked to
-        // answer "hi" is the one place it reliably rambles (it once replied with a Python snippet).
-        smallTalkReply(lower)?.let { return@withContext reply(it, modelName = "Instant Mode", modelBadge = "On-device") }
-
         // 1. Reminders: "remind me to call mom in 30 minutes", "set a reminder at 5 pm to submit the deck"
         if (Regex("^(remind me|set (a )?reminder|reminder)\\b").containsMatchIn(lower)) {
             return@withContext handleReminder(cleaned) { m, s, t, ok, lbl ->
@@ -440,25 +429,6 @@ class AssistantIntentDispatcher(
         }
 
         return null
-    }
-
-    /** A fixed reply for plain greetings, thanks and "who are you"; null for anything else. */
-    internal fun smallTalkReply(lower: String): String? {
-        val t = lower.trim().trimEnd('!', '.', '?', ' ')
-        return when {
-            Regex("(hi+|hello+|hey+|hey there|hi there|namaste|namaskar|vanakkam|yo)").matches(t) ->
-                "Hi! I'm Tokito. I can set reminders, open apps, check your commitments and answer questions. What would you like?"
-            Regex("good (morning|afternoon|evening)( tokito)?").matches(t) ->
-                "Good ${t.substringAfter("good ").substringBefore(" tokito")}! What can I do for you?"
-            Regex("good night( tokito)?").matches(t) -> "Good night! I'll be here when you need me."
-            Regex("(thanks|thank you|thankyou|thx|ty|thanks a lot|thank you so much)( tokito)?").matches(t) -> "You're welcome!"
-            Regex("(how are you|how are you doing|how's it going|hows it going|what's up|whats up|sup)").matches(t) ->
-                "Doing well, thanks for asking! What can I help you with?"
-            Regex("(who are you|what are you|what is your name|what's your name|your name)").matches(t) ->
-                "I'm Tokito, your assistant. I run on this phone, so what you tell me stays here."
-            Regex("(ok|okay|cool|nice|great|alright|got it)").matches(t) -> "👍"
-            else -> null
-        }
     }
 
     private fun parseRememberFact(text: String): Pair<String, String>? {

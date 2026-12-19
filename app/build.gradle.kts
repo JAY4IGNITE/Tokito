@@ -95,7 +95,7 @@ android {
         buildConfig = true
     }
     androidResources {
-        noCompress += listOf("tflite", "bin")
+        noCompress += listOf("tflite", "bin", "onnx")
     }
     testOptions {
         unitTests.isReturnDefaultValues = true
@@ -172,7 +172,10 @@ dependencies {
     // a separate TensorFlow Lite dependency would duplicate those classes.
 
     // Unit tests (app/src/test)
+    // Offline speech engine for the Piper neural voices (Voice mode). Fetch with scripts/fetch-voices.sh.
+    implementation(mapOf("name" to "sherpa-onnx-1.12.23", "ext" to "aar"))
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
 }
 
 // ---- The language model ships inside the APK -------------------------------------------------------

@@ -1,5 +1,7 @@
 package com.teamtokito.tokito.ui.components
 
+import com.teamtokito.tokito.R
+import com.teamtokito.tokito.ui.T
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
@@ -71,7 +73,7 @@ data class NotificationStackItem(
 fun NotificationStack(
     items: List<NotificationStackItem>,
     modifier: Modifier = Modifier,
-    title: String = "Notifications",
+    title: String = T.s(R.string.pm_notif_h),
     initiallyExpanded: Boolean = false,
     onItemClick: ((NotificationStackItem) -> Unit)? = null
 ) {
@@ -125,7 +127,7 @@ fun NotificationStack(
 
             if (items.size > 1) {
                 LinkButton(
-                    text = if (expanded) "Show less" else "Expand",
+                    text = if (expanded) T.s(R.string.lr_less) else T.s(R.string.ns_expand),
                     onClick = {
                         haptics.tick()
                         expanded = !expanded

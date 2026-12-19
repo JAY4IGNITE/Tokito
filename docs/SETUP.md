@@ -2,7 +2,7 @@
 
 ## Prerequisites
 
-- **Android**: JDK 17, Android SDK (Compile SDK 37, Target SDK 36, Min SDK 26), Gradle wrapper (`./gradlew` / `.\gradlew.bat`). Current app version is defined in `gradle.properties` (`tokito.versionName=1.1.2`, deriving `versionCode=10102`).
+- **Android**: JDK 17, Android SDK (Compile SDK 37, Target SDK 36, Min SDK 26), Gradle wrapper (`./gradlew` / `.\gradlew.bat`). Current app version is defined in `gradle.properties` (`tokito.versionName=1.2.0`, deriving `versionCode=10200`).
 
 ## Android Configuration
 
@@ -82,3 +82,5 @@ With a blank ID, the connect button is hidden. Tokito checks connected inboxes e
 ## The bundled language model
 
 The APK contains Qwen 3.5 0.8B (mixed 4/8-bit, 464 MiB) so nobody has to download or choose a model. It is not in git. The first Gradle build runs `fetchModel`, which downloads it into `app/src/main/assets/models/` and verifies its SHA-256; later builds reuse the file. Use `-PskipModel` to build without it (the app then stays in Instant Mode). On first launch the app copies the model to private storage (about 500 MB of free space needed, plus the APK itself) and loads it; until then it answers with the instant, rule-based path.
+
+- **Voice mode voices and speech engine** (not in git, about 450 MB): run `scripts/fetch-voices.sh` once before building an APK you want to run Voice mode in. It needs curl, tar and Docker. Unit tests only need the engine library: `mkdir -p app/libs` and download `sherpa-onnx-1.12.23.aar` from the sherpa-onnx v1.12.23 release (the CI workflow shows the exact command).

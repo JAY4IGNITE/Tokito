@@ -1,5 +1,7 @@
 package com.teamtokito.tokito.ui.components
 
+import com.teamtokito.tokito.R
+import com.teamtokito.tokito.ui.T
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -62,12 +64,13 @@ fun AppMenuButton() {
                     haptics.tick()
                     open = true
                 }
-                .semantics { contentDescription = "Profile & Menu" },
+                .semantics { contentDescription = T.s(R.string.am_menu) },
             contentAlignment = Alignment.Center
         ) {
             val initial = actions.profileName?.trim()?.takeIf { it.isNotEmpty() }
-            if (initial != null) {
-                Avatar(initial = initial, size = 34.dp, fallback = AppleSymbols.Person)
+            val photoUrl = com.teamtokito.tokito.account.SessionManager.currentUser?.photoUrl
+            if (initial != null || photoUrl != null) {
+                Avatar(initial = initial, size = 34.dp, fallback = AppleSymbols.Person, photoUrl = photoUrl)
             } else {
                 Box(
                     modifier = Modifier
@@ -88,11 +91,11 @@ fun AppMenuButton() {
             containerColor = colors.surface,
             modifier = Modifier.widthIn(min = 230.dp)
         ) {
-            MenuItem("Personal details", AppleSymbols.PersonCard, colors.textHigh) { open = false; actions.onPersonalDetails() }
-            MenuItem("Backup", AppleSymbols.Cloud, colors.textHigh) { open = false; actions.onBackup() }
-            MenuItem("Appearance & Glass", AppleSymbols.Appearance, colors.textHigh) { open = false; actions.onAppearance() }
+            MenuItem(T.s(R.string.am_personal), AppleSymbols.PersonCard, colors.textHigh) { open = false; actions.onPersonalDetails() }
+            MenuItem(T.s(R.string.am_backup), AppleSymbols.Cloud, colors.textHigh) { open = false; actions.onBackup() }
+            MenuItem(T.s(R.string.am_appearance), AppleSymbols.Appearance, colors.textHigh) { open = false; actions.onAppearance() }
             HorizontalDivider(color = colors.separator, thickness = 0.5.dp)
-            MenuItem("Settings", AppleSymbols.Gear, colors.textHigh) { open = false; actions.onSettings() }
+            MenuItem(T.s(R.string.am_settings), AppleSymbols.Gear, colors.textHigh) { open = false; actions.onSettings() }
         }
     }
 }

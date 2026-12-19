@@ -6,6 +6,7 @@ import android.content.Context
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -446,9 +447,11 @@ fun BarIconButton(
 fun Avatar(
     initial: String?,
     size: Dp = 32.dp,
-    fallback: ImageVector? = null
+    fallback: ImageVector? = null,
+    photoUrl: String? = null
 ) {
     val colors = Tokito.colors
+    val photo = rememberAvatarPhoto(photoUrl)
     Box(
         modifier = Modifier
             .size(size)
@@ -466,8 +469,34 @@ fun Avatar(
         } else if (fallback != null) {
             Icon(fallback, contentDescription = null, tint = colors.accent, modifier = Modifier.size(size * 0.56f))
         }
+        photo?.let {
+            androidx.compose.foundation.Image(
+                bitmap = it,
+                contentDescription = null,
+                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
     }
 }
+
+/** Downloads the profile picture once (in-memory cache for the process) and returns null until it is ready. */
+@Composable
+private fun rememberAvatarPhoto(url: String?): androidx.compose.ui.graphics.ImageBitmap? {
+    if (url.isNullOrBlank()) return null
+    val bitmap by androidx.compose.runtime.produceState<androidx.compose.ui.graphics.ImageBitmap?>(AvatarPhotoCache[url], url) {
+        if (value != null) return@produceState
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                java.net.URL(url).openStream().use { android.graphics.BitmapFactory.decodeStream(it) }
+                    ?.asImageBitmap()
+            }.getOrNull()
+        }?.also { AvatarPhotoCache[url] = it }
+    }
+    return bitmap
+}
+
+private val AvatarPhotoCache = HashMap<String, androidx.compose.ui.graphics.ImageBitmap>()
 
 @Composable
 fun StatusPill(

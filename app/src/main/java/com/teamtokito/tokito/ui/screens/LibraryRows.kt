@@ -1,5 +1,7 @@
 package com.teamtokito.tokito.ui.screens
 
+import com.teamtokito.tokito.R
+import com.teamtokito.tokito.ui.T
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -117,14 +119,14 @@ fun NotificationRow(notification: NotificationEntity, actions: LibraryActions, r
     )
     SwipeActionBox(
         startAction = if (notification.processed) null else SwipeAction(
-            label = "Handled",
+            label = T.s(R.string.lr_handled),
             icon = AppleSymbols.Checkmark,
             tint = colors.success,
             removes = removesWhenHandled,
             onCommit = { actions.onMarkHandled(notification) }
         ),
         endAction = SwipeAction(
-            label = "Delete",
+            label = T.s(R.string.c_delete),
             icon = AppleSymbols.Trash,
             tint = colors.danger,
             removes = true,
@@ -139,9 +141,9 @@ fun NotificationRow(notification: NotificationEntity, actions: LibraryActions, r
                     interactionSource = interaction,
                     indication = null,
                     role = Role.Button,
-                    onClickLabel = if (expanded) "Show less" else "Read all"
+                    onClickLabel = if (expanded) T.s(R.string.lr_less) else T.s(R.string.lr_all)
                 ) { expanded = !expanded }
-                .semantics { stateDescription = if (notification.processed) "Handled" else "New" }
+                .semantics { stateDescription = if (notification.processed) T.s(R.string.lr_handled) else T.s(R.string.lr_new) }
                 .padding(horizontal = Inset.textInset, vertical = Space.m),
             verticalAlignment = Alignment.Top
         ) {
@@ -183,7 +185,7 @@ fun MemoryRow(memory: Memory, actions: LibraryActions, onEdit: (Memory) -> Unit,
     val colors = Tokito.colors
     SwipeActionBox(
         endAction = SwipeAction(
-            label = "Forget",
+            label = T.s(R.string.lr_forget),
             icon = AppleSymbols.Trash,
             tint = colors.danger,
             removes = true,
@@ -242,18 +244,18 @@ fun MemoryEditor(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    if (initial != null) "Edit memory" else "Something to know",
+                    if (initial != null) T.s(R.string.lr_edit) else T.s(R.string.lr_know),
                     style = MaterialTheme.typography.headlineSmall,
                     color = colors.textHigh
                 )
-                LinkButton(text = "Cancel", color = colors.textMid, onClick = onDismiss)
+                LinkButton(text = T.s(R.string.c_cancel), color = colors.textMid, onClick = onDismiss)
             }
             Spacer(Modifier.height(Space.m))
-            TokitoTextField(value = key, onValueChange = { key = it }, placeholder = "My branch", label = "What")
+            TokitoTextField(value = key, onValueChange = { key = it }, placeholder = T.s(R.string.lr_what_ph), label = T.s(R.string.lr_what))
             Spacer(Modifier.height(Space.m))
-            TokitoTextField(value = value, onValueChange = { value = it }, placeholder = "CSE - AIML", label = "Answer", singleLine = false)
+            TokitoTextField(value = value, onValueChange = { value = it }, placeholder = T.s(R.string.lr_ans_ph), label = T.s(R.string.lr_answer), singleLine = false)
             Spacer(Modifier.height(Space.m))
-            Text("Kind", style = MaterialTheme.typography.labelMedium, color = colors.textMid, modifier = Modifier.padding(start = Space.xs))
+            Text(T.s(R.string.lr_kind), style = MaterialTheme.typography.labelMedium, color = colors.textMid, modifier = Modifier.padding(start = Space.xs))
             Spacer(Modifier.height(Space.xs))
             JellyRadio(
                 items = remember(options) { options.map { JellyRadioItem(it, it.titleCase()) } },
@@ -263,7 +265,7 @@ fun MemoryEditor(
             )
             Spacer(Modifier.height(Space.xl))
             PrimaryButton(
-                text = if (initial != null) "Save changes" else "Save fact",
+                text = if (initial != null) T.s(R.string.lr_save_changes) else T.s(R.string.lr_save_fact),
                 enabled = canSave,
                 onClick = {
                     haptics.confirm()

@@ -93,8 +93,8 @@ class NotificationCaptureService : NotificationListenerService() {
                     NotificationEntity(
                         packageName = packageName,
                         postTime = System.currentTimeMillis(),
-                        rawTitle = title,
-                        rawText = text,
+                        rawTitle = com.teamtokito.tokito.security.Privacy.storable(applicationContext, title),
+                        rawText = com.teamtokito.tokito.security.Privacy.storable(applicationContext, text),
                         processed = false,
                         hash = hash
                     )
@@ -107,13 +107,19 @@ class NotificationCaptureService : NotificationListenerService() {
         }
         Log.d(TAG, "Stored raw notification #$notifId from $packageName")
 
+        val senderKey = com.teamtokito.tokito.security.ThreatReview.senderKey(packageName, title)
+        val trustedSender = com.teamtokito.tokito.security.ThreatReview.isTrusted(applicationContext, senderKey)
+
         // STEP 3.5: LinkGuard — scan any URLs in the message, warn on danger
         val choices = getSharedPreferences("tokito_prefs", 0)
-        if (choices.getBoolean("check_notification_links", true)) try {
+        if (!trustedSender && choices.getBoolean("check_notification_links", true)) try {
             for (url in LinkScanner.extractUrls(text)) {
                 // Fully on-device: no link is ever sent anywhere.
                 val verdict = LinkChecker.check(applicationContext, url)
                 if (verdict.level == LinkScanner.RiskLevel.DANGER) {
+                    com.teamtokito.tokito.security.AuditLog.record(applicationContext, "threat.link", "flagged", verdict.host)
+                    com.teamtokito.tokito.security.ThreatReview.flag(applicationContext, com.teamtokito.tokito.security.ThreatReview.Flag(
+                        System.currentTimeMillis(), senderKey, title.ifBlank { packageName }, "link", com.teamtokito.tokito.sync.SyncCrypto.indicator(verdict.host), verdict.localScore))
                     LinkGuardNotifier.showDangerAlert(applicationContext, url, verdict)
                     Log.w(TAG, "LinkGuard flagged dangerous URL: $url (score ${verdict.localScore})")
                 }
@@ -129,7 +135,7 @@ class NotificationCaptureService : NotificationListenerService() {
             app.database.taskDao().insertTask(
                 Task(
                     title = "⚠️ Security Alert: Prompt Injection Blocked",
-                    description = "Adversarial exploit attempt detected from $packageName.\nReason: ${guardVerdict.reason}\nSnippet: ${text.take(200)}",
+                    description = "Adversarial exploit attempt detected from $packageName.\nReason: ${guardVerdict.reason}\nIndicator: #${com.teamtokito.tokito.sync.SyncCrypto.indicator(text)}",
                     status = "pending",
                     priority = 2,
                     sourceType = "security_sentinel",
@@ -142,9 +148,13 @@ class NotificationCaptureService : NotificationListenerService() {
 
         // STEP 3.7: Sub-Millisecond Threat Vector Classifier (Digital Arrest, Smishing, Power Cut Scam)
         val threatVerdict = app.threatVectorClassifier?.evaluate(text)
-        if (threatVerdict != null && threatVerdict.isThreat) {
-            Log.w(TAG, "THREAT DETECTED: ${threatVerdict.category} (similarity=${threatVerdict.similarity}, latency=${threatVerdict.latencyMs}ms)")
-            val humanCategory = when (threatVerdict.category) {
+        // The trained message model: a second opinion that also catches wording the anchors miss.
+        val phishModel = if (trustedSender) null else com.teamtokito.tokito.ml.PhishModel.get(applicationContext)
+        val modelScore = phishModel?.messageScore(text) ?: 0f
+        val modelFlag = phishModel != null && modelScore >= phishModel.messageThreshold
+        if (!trustedSender && ((threatVerdict != null && threatVerdict.isThreat) || modelFlag)) {
+            Log.w(TAG, "THREAT DETECTED: ${threatVerdict?.category} (similarity=${(threatVerdict?.similarity ?: modelScore)}, latency=${(threatVerdict?.latencyMs ?: 0)}ms)")
+            val humanCategory = when (threatVerdict?.category) {
                 ThreatVectorClassifier.CATEGORY_DIGITAL_ARREST -> "Digital Arrest Scam"
                 ThreatVectorClassifier.CATEGORY_ELECTRICITY_DISCONNECTION -> "Electricity Disconnection Fraud"
                 ThreatVectorClassifier.CATEGORY_PART_TIME_JOB_FRAUD -> "Part-Time Job Scam"
@@ -154,10 +164,13 @@ class NotificationCaptureService : NotificationListenerService() {
                 ThreatVectorClassifier.CATEGORY_UPI_REFUND -> "UPI Refund / Collect-Request Scam"
                 else -> "Cyber Coercion Threat"
             }
+            com.teamtokito.tokito.security.ThreatReview.flag(applicationContext, com.teamtokito.tokito.security.ThreatReview.Flag(
+                System.currentTimeMillis(), senderKey, title.ifBlank { packageName }, "message", com.teamtokito.tokito.sync.SyncCrypto.indicator(text), ((threatVerdict?.similarity ?: modelScore) * 100).toInt()))
+            com.teamtokito.tokito.security.AuditLog.record(applicationContext, "threat." + (threatVerdict?.category ?: "text"), "flagged", com.teamtokito.tokito.sync.SyncCrypto.indicator(text))
             app.database.taskDao().insertTask(
                 Task(
                     title = "🚨 SCAM ALERT: $humanCategory",
-                    description = "Critical cyber threat detected in notification from $packageName!\nThreat category: ${threatVerdict.category}\nMatch confidence: ${(threatVerdict.similarity * 100).toInt()}%\nDo NOT send money or click unverified links.\n\nOriginal Text: ${text.take(400)}",
+                    description = "Critical cyber threat detected in notification from $packageName!\nThreat category: ${threatVerdict?.category}\nMatch confidence: ${((threatVerdict?.similarity ?: modelScore) * 100).toInt()}%\nDo NOT send money or click unverified links.\n\nIndicator: #${com.teamtokito.tokito.sync.SyncCrypto.indicator(text)} (the message itself is not kept)",
                     status = "pending",
                     priority = 2,
                     sourceType = "cyber_sentinel",
@@ -225,7 +238,7 @@ class NotificationCaptureService : NotificationListenerService() {
             val eventId = app.database.eventDao().insertEvent(
                 CapturedEvent(
                     sourceApp = packageName,
-                    rawText = text,
+                    rawText = com.teamtokito.tokito.security.Privacy.storable(applicationContext, text),
                     extractedWhat = extracted.what,
                     extractedWhen = extracted.whenTime.ifBlank { null },
                     extractedWho = extracted.who.ifBlank { null },

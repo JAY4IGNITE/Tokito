@@ -7,6 +7,7 @@ import androidx.compose.ui.res.stringResource
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import kotlinx.coroutines.launch
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -98,6 +99,10 @@ class LinkGuardActivity : ComponentActivity() {
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             )
         }
+    }
+
+    override fun attachBaseContext(newBase: android.content.Context) {
+        super.attachBaseContext(com.teamtokito.tokito.ui.AppLanguage.wrap(newBase))
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -335,6 +340,7 @@ private fun Result(
                 LinkButton(text = stringResource(R.string.lg_cancel), onClick = onGoBack)
             } else {
                 PrimaryButton(text = if (blocked) stringResource(R.string.lg_close_safely) else stringResource(R.string.lg_go_back), onClick = onGoBack)
+                ThreatActions(v)
                 if (!blocked) {
                     Spacer(Modifier.height(Space.s))
                     if (v.level == LinkScanner.RiskLevel.DANGER) {
@@ -359,3 +365,30 @@ private fun Result(
 
 private fun hostOf(url: String): String =
     runCatching { android.net.Uri.parse(url).host }.getOrNull()?.let(LinkScanner::normalizeHost) ?: url
+
+/** Block this site on the phone and the paired laptop, and read the warning aloud in the app's language. */
+@Composable
+private fun ThreatActions(v: LinkChecker.Verdict) {
+    val context = LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val haptics = rememberHaptics()
+    var blockedNow by remember { mutableStateOf(com.teamtokito.tokito.sync.ThreatSync.isBlocked(context, v.host)) }
+    var speaking by remember { mutableStateOf(false) }
+    val tts = remember { com.teamtokito.tokito.services.TtsEngine(context) }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { tts.shutdown() } }
+    Spacer(Modifier.height(Space.xs))
+    if (!blockedNow && com.teamtokito.tokito.security.Rbac.can(context, com.teamtokito.tokito.security.Permission.ManageBlocklist)) {
+        SecondaryButton(text = stringResource(R.string.lg_block_site), onClick = {
+            haptics.confirm()
+            scope.launch { com.teamtokito.tokito.sync.ThreatSync.block(context, v.host); blockedNow = true }
+        })
+    } else if (blockedNow) {
+        Text(stringResource(R.string.lg_site_blocked), style = MaterialTheme.typography.bodyMedium, color = Tokito.colors.success)
+    }
+    LinkButton(text = stringResource(if (speaking) R.string.lg_stop else R.string.lg_listen), onClick = {
+        if (speaking) { tts.stop(); speaking = false } else {
+            speaking = true
+            tts.speak(context.getString(R.string.lg_spoken, v.reasons.firstOrNull() ?: context.getString(R.string.lg_unsafe)), onDone = { speaking = false })
+        }
+    })
+}

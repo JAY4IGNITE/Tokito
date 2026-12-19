@@ -1,5 +1,6 @@
 package com.teamtokito.tokito.ui
 
+import com.teamtokito.tokito.R
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.animateColorAsState
@@ -76,10 +77,13 @@ import com.teamtokito.tokito.ui.theme.GlassComponent
 import com.teamtokito.tokito.ui.theme.LocalThemeConfig
 import com.teamtokito.tokito.ui.theme.Tokito
 
-enum class Tab(val route: String, val label: String, val icon: ImageVector, val activeIcon: ImageVector) {
-    Today(Routes.TODAY, "Today", AppleSymbols.Calendar, AppleSymbols.CalendarFill),
-    Ask(Routes.ASK, "Ask", AppleSymbols.ChatBubble, AppleSymbols.ChatBubbleFill),
-    Library(Routes.LIBRARY, "Library", AppleSymbols.Stack, AppleSymbols.StackFill)
+enum class Tab(val route: String, @androidx.annotation.StringRes val labelRes: Int, val icon: ImageVector, val activeIcon: ImageVector) {
+    Today(Routes.TODAY, com.teamtokito.tokito.R.string.tab_today, AppleSymbols.Calendar, AppleSymbols.CalendarFill),
+    Ask(Routes.ASK, com.teamtokito.tokito.R.string.tab_ask, AppleSymbols.ChatBubble, AppleSymbols.ChatBubbleFill),
+    Library(Routes.LIBRARY, com.teamtokito.tokito.R.string.tab_library, AppleSymbols.Stack, AppleSymbols.StackFill);
+
+    val label: String
+        @androidx.compose.runtime.Composable get() = androidx.compose.ui.res.stringResource(labelRes)
 }
 
 val TabBarHeight = 66.dp
@@ -256,7 +260,7 @@ fun TokitoTabBar(
                     key = "scan_guard",
                     title = {
                         if (showLabels) Text(
-                            text = "Scan",
+                            text = T.s(R.string.tb_scan),
                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp, lineHeight = 12.sp),
                             fontWeight = FontWeight.Medium,
                             color = unselectedColor,
@@ -267,7 +271,7 @@ fun TokitoTabBar(
                     icon = {
                         Icon(
                             imageVector = AppleSymbols.QrCode,
-                            contentDescription = if (showLabels) null else "Scan QR",
+                            contentDescription = if (showLabels) null else T.s(R.string.tb_scan_cd),
                             tint = colors.accent,
                             modifier = Modifier.size(21.dp)
                         )
@@ -382,6 +386,8 @@ private fun DockedTabItem(
         else -> colors.textMid
     }
     val tint by animateColorAsState(targetTint, Motion.snappy(), label = "tabTint")
+    val tabLabel = tab.label
+    val tabDescription = androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.tab_cd, tabLabel)
 
     Column(
         modifier = modifier
@@ -396,7 +402,7 @@ private fun DockedTabItem(
             .semantics {
                 role = Role.Tab
                 this.selected = selected
-                this.contentDescription = "${tab.label} tab"
+                this.contentDescription = tabDescription
             },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
@@ -439,7 +445,7 @@ private fun DockedScanTabItem(
             )
             .semantics {
                 role = Role.Button
-                contentDescription = "ScanGuard QR Scanner"
+                contentDescription = T.s(R.string.tb_scan_sg)
             },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
@@ -452,7 +458,7 @@ private fun DockedScanTabItem(
         )
         Spacer(Modifier.height(2.dp))
         if (androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.3f) Text(
-            text = "Scan",
+            text = T.s(R.string.tb_scan),
             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, lineHeight = 12.sp),
             color = tint,
             fontWeight = FontWeight.Medium

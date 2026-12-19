@@ -25,7 +25,9 @@ import java.security.SecureRandom
 data class AuthUser(
     val uid: String,
     val email: String?,
-    val isEmailVerified: Boolean
+    val isEmailVerified: Boolean,
+    /** Google profile picture URL, when the account has one. */
+    val photoUrl: String? = null
 )
 
 enum class AuthErrorCode {
@@ -111,7 +113,10 @@ object SessionManager {
         val uid = saved?.optString("uid").orEmpty()
         if (saved != null && access.isNotBlank() && uid.isNotBlank()) {
             tokens = Tokens(access, saved.optString("refresh").takeIf { it.isNotBlank() }, saved.optLong("exp"))
-            currentUser = AuthUser(uid, saved.optString("email").takeIf { it.isNotBlank() }, saved.optBoolean("verified"))
+            currentUser = AuthUser(
+                uid, saved.optString("email").takeIf { it.isNotBlank() }, saved.optBoolean("verified"),
+                saved.optString("photo").takeIf { it.isNotBlank() }
+            )
         } else {
             runCatching { Vault.delete(app, SESSION_FILE) }
         }
@@ -262,7 +267,7 @@ object SessionManager {
         val ctx = appContext ?: return
         val json = JSONObject()
             .put("access", t.access).put("refresh", t.refresh ?: "").put("exp", t.expiresAt)
-            .put("uid", user.uid).put("email", user.email ?: "").put("verified", user.isEmailVerified)
+            .put("uid", user.uid).put("email", user.email ?: "").put("verified", user.isEmailVerified).put("photo", user.photoUrl ?: "")
         runCatching { Vault.write(ctx, SESSION_FILE, json.toString().toByteArray(Charsets.UTF_8)) }
     }
 
@@ -282,7 +287,10 @@ object SessionManager {
         val email = userObj.optString("email", "").takeIf { it.isNotBlank() }
         val confirmedAt = userObj.optString("email_confirmed_at", "").takeIf { it.isNotBlank() && it != "null" }
             ?: userObj.optString("confirmed_at", "").takeIf { it.isNotBlank() && it != "null" }
-        return AuthUser(uid = uid, email = email, isEmailVerified = confirmedAt != null)
+        val meta = userObj.optJSONObject("user_metadata")
+        val photo = (meta?.optString("avatar_url", "").orEmpty().ifBlank { meta?.optString("picture", "").orEmpty() })
+            .takeIf { it.startsWith("https://") }
+        return AuthUser(uid = uid, email = email, isEmailVerified = confirmedAt != null, photoUrl = photo)
     }
 
     private suspend fun requestJson(

@@ -1,5 +1,7 @@
 package com.teamtokito.tokito.ui.screens
 
+import com.teamtokito.tokito.R
+import com.teamtokito.tokito.ui.T
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.animateDpAsState
@@ -108,7 +110,7 @@ fun OnboardingStepperScreen(onFinished: () -> Unit) {
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (_: Exception) {
-                saveError = "Could not save your choices. Try again."
+                saveError = T.s(R.string.ob_save_err)
             } finally {
                 saving = false
             }
@@ -139,9 +141,9 @@ fun OnboardingStepperScreen(onFinished: () -> Unit) {
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Box(Modifier.size(width = 80.dp, height = Space.touch), contentAlignment = Alignment.CenterStart) {
-                    if (step > 0) LinkButton(text = "Back", enabled = !saving, onClick = { go(step - 1) })
+                    if (step > 0) LinkButton(text = androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.c_back), enabled = !saving, onClick = { go(step - 1) })
                 }
-                LinkButton(text = "Skip", enabled = !saving, color = colors.textMid, onClick = onFinished)
+                LinkButton(text = androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.c_skip), enabled = !saving, color = colors.textMid, onClick = onFinished)
             }
 
             AnimatedContent(
@@ -170,33 +172,33 @@ fun OnboardingStepperScreen(onFinished: () -> Unit) {
                         0 -> {
                             TokitoLogo(colors = colors, modifier = Modifier.size(96.dp).appear(0))
                             PageText(
-                                "Welcome to Tokito",
-                                "It catches deadlines in your notifications, checks links before you open them, and runs its AI on your phone.",
+                                androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.ob_welcome_t),
+                                androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.ob_welcome_d),
                                 index = 1
                             )
                         }
                         1 -> {
                             Hero(AppleSymbols.Shield)
-                            PageText("Choose what Tokito watches", "You can change these any time in Settings.", index = 1)
+                            PageText(androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.ob_watch_t), androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.ob_watch_d), index = 1)
                             Spacer(Modifier.height(Space.xxl))
                             Column(
                                 modifier = Modifier.appear(2).fillMaxWidth(),
                                 verticalArrangement = Arrangement.spacedBy(Space.s)
                             ) {
-                                ToggleCard("Catch commitments", "Show urgent tasks on Today", watchDeadlines) { watchDeadlines = it; haptics.tick() }
-                                ToggleCard("Check notification links", "Warn about risky links", guardLinks) { guardLinks = it; haptics.tick() }
+                                ToggleCard(androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.ob_commit_t), androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.ob_commit_d), watchDeadlines) { watchDeadlines = it; haptics.tick() }
+                                ToggleCard(androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.ob_links_t), androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.ob_links_d), guardLinks) { guardLinks = it; haptics.tick() }
                             }
                         }
                         2 -> {
                             Hero(AppleSymbols.Person)
-                            PageText("What should we call you?", "Used on this phone for greetings and form autofill.", index = 1)
+                            PageText(androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.ob_name_t), androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.ob_name_d), index = 1)
                             Spacer(Modifier.height(Space.xxl))
                             Box(Modifier.appear(2)) {
                                 TokitoTextField(
                                     value = displayName,
                                     onValueChange = { displayName = it },
-                                    placeholder = "Your name",
-                                    label = "First name",
+                                    placeholder = androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.ob_name_ph),
+                                    label = androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.ob_name_label),
                                     imeAction = ImeAction.Done,
                                     onImeAction = { go(3) }
                                 )
@@ -205,8 +207,8 @@ fun OnboardingStepperScreen(onFinished: () -> Unit) {
                         else -> {
                             Hero(AppleSymbols.CheckCircle)
                             PageText(
-                                if (displayName.isNotBlank()) "You're set, ${displayName.trim()}" else "You're set",
-                                "Next you'll choose which permissions to allow.",
+                                if (displayName.isNotBlank()) androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.ob_set_name, displayName.trim()) else androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.ob_set),
+                                androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.ob_set_d),
                                 index = 1
                             )
                             Spacer(Modifier.height(Space.xxl))
@@ -214,8 +216,8 @@ fun OnboardingStepperScreen(onFinished: () -> Unit) {
                                 modifier = Modifier.appear(2).fillMaxWidth(),
                                 verticalArrangement = Arrangement.spacedBy(Space.s)
                             ) {
-                                SummaryRow("Commitments", if (watchDeadlines) "On" else "Paused")
-                                SummaryRow("Notification links", if (guardLinks) "On" else "Paused")
+                                SummaryRow(androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.ob_sum_commit), if (watchDeadlines) androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.c_on) else androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.c_paused))
+                                SummaryRow(androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.ob_sum_links), if (guardLinks) androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.c_on) else androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.c_paused))
                             }
                         }
                     }
@@ -246,9 +248,9 @@ fun OnboardingStepperScreen(onFinished: () -> Unit) {
             Box(Modifier.fillMaxWidth().padding(horizontal = Space.xxl).padding(bottom = Space.xl)) {
                 PrimaryButton(
                     text = when {
-                        saving -> "Saving…"
-                        step == STEP_COUNT - 1 -> "Get started"
-                        else -> "Continue"
+                        saving -> androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.ob_saving)
+                        step == STEP_COUNT - 1 -> androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.ob_get_started)
+                        else -> androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.c_continue)
                     },
                     enabled = !saving,
                     onClick = { if (step == STEP_COUNT - 1) finish() else go(step + 1) }
@@ -315,6 +317,6 @@ private fun SummaryRow(label: String, value: String) {
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Text(label, style = MaterialTheme.typography.bodyLarge, color = colors.textHigh)
-        Text(value, style = MaterialTheme.typography.bodyLarge, color = if (value == "On") colors.success else colors.textMid)
+        Text(value, style = MaterialTheme.typography.bodyLarge, color = if (value == androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.c_on)) colors.success else colors.textMid)
     }
 }

@@ -9,6 +9,7 @@
 
     <!-- Live Camera Vision Mode -->
     <uses-permission android:name="android.permission.CAMERA"/>
+    <uses-permission android:name="android.permission.RECORD_AUDIO"/>
     <uses-feature android:name="android.hardware.camera" android:required="false"/>
 
     <!-- Calendar Integration -->
@@ -27,6 +28,9 @@
 
     <!-- App Visibility Queries for Android 11+ -->
     <queries>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
@@ -171,6 +175,8 @@
                 <data android:scheme="https" />
             </intent-filter>
         </activity>
+
+        <receiver android:name=".security.LinkAlertReceiver" android:exported="false" />
 
         <service android:name=".services.NotificationCaptureService"
                  android:label="Tokito Notification Listener"

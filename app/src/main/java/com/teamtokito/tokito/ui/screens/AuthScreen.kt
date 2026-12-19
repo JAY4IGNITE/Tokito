@@ -1,5 +1,7 @@
 package com.teamtokito.tokito.ui.screens
 
+import com.teamtokito.tokito.R
+import com.teamtokito.tokito.ui.T
 import android.net.Uri
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
@@ -91,16 +93,16 @@ fun AuthScreen(
     }
 
     LargeTitleScaffold(
-        title = if (!configured) "Welcome" else mode.title,
+        title = if (!configured) T.s(R.string.auth_welcome) else mode.title,
         modifier = Modifier.imePadding(),
         subtitle = {
             LargeTitleSubtitle(
                 when {
-                    !configured -> "Your assistant runs on this phone."
-                    mode == AuthMode.Login -> "Sign in to back up your data, encrypted."
-                    mode == AuthMode.Register -> "Your backups are encrypted on this phone first."
-                    mode == AuthMode.Reset -> "We'll email you a link to choose a new password."
-                    else -> "Choose a password you don't use anywhere else."
+                    !configured -> T.s(R.string.auth_sub_local)
+                    mode == AuthMode.Login -> T.s(R.string.auth_sub_login)
+                    mode == AuthMode.Register -> T.s(R.string.auth_sub_reg)
+                    mode == AuthMode.Reset -> T.s(R.string.auth_sub_reset)
+                    else -> T.s(R.string.auth_sub_new)
                 }
             )
         },
@@ -132,12 +134,12 @@ fun AuthScreen(
                                 // No Supabase keys in this build: accounts can't work, so local use is the only way in.
                                 var unavailable by remember { androidx.compose.runtime.mutableStateOf(false) }
                                 Column(verticalArrangement = Arrangement.spacedBy(Space.l)) {
-                                    PrimaryButton(text = "Continue on this phone", onClick = guest)
+                                    PrimaryButton(text = T.s(R.string.auth_guest), onClick = guest)
                                     AuthDivider()
                                     GoogleContinueButton(onClick = { unavailable = true })
                                     if (unavailable) {
                                         Text(
-                                            "Accounts aren't set up in this build, so Google sign-in is unavailable.",
+                                            T.s(R.string.auth_no_accounts),
                                             style = MaterialTheme.typography.bodySmall,
                                             color = Tokito.colors.danger,
                                             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
@@ -160,8 +162,8 @@ fun AuthScreen(
                                         TokitoTextField(
                                             value = vm.email,
                                             onValueChange = { vm.email = it },
-                                            placeholder = "you@example.com",
-                                            label = "Email",
+                                            placeholder = T.s(R.string.auth_email_ph),
+                                            label = T.s(R.string.auth_email),
                                             leadingIcon = AppleSymbols.Envelope,
                                             keyboardType = KeyboardType.Email,
                                             imeAction = if (current == AuthMode.Reset) ImeAction.Done else ImeAction.Next,
@@ -171,14 +173,14 @@ fun AuthScreen(
                                         )
                                     }
                                     if (current != AuthMode.Reset) {
-                                        PasswordField(vm, label = if (current == AuthMode.NewPassword) "New password" else "Password") {
+                                        PasswordField(vm, label = if (current == AuthMode.NewPassword) T.s(R.string.auth_newpw) else T.s(R.string.auth_pw)) {
                                             if (!busy && vm.password.isNotEmpty() && (current == AuthMode.NewPassword || vm.email.isNotBlank())) submit()
                                         }
                                     }
                                     if (current == AuthMode.Login) {
                                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                                             LinkButton(
-                                                text = "Forgot password?",
+                                                text = T.s(R.string.auth_forgot),
                                                 enabled = !busy,
                                                 style = MaterialTheme.typography.bodyMedium,
                                                 onClick = { vm.switchMode(AuthMode.Reset) }
@@ -187,7 +189,7 @@ fun AuthScreen(
                                     }
                                     if (current == AuthMode.Register || current == AuthMode.NewPassword) {
                                         Text(
-                                            text = "At least ${SessionManager.MIN_PASSWORD} characters, not only numbers.",
+                                            text = T.s(R.string.auth_rule, SessionManager.MIN_PASSWORD),
                                             style = MaterialTheme.typography.bodySmall,
                                             color = colors.textMid
                                         )
@@ -206,9 +208,9 @@ fun AuthScreen(
                                     if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                                     PrimaryButton(
                                         text = when {
-                                            vm.lockSeconds > 0 && current == AuthMode.Login -> "Try again in ${vm.lockSeconds}s"
-                                            current == AuthMode.Reset -> "Send reset link"
-                                            current == AuthMode.NewPassword -> "Save password"
+                                            vm.lockSeconds > 0 && current == AuthMode.Login -> T.s(R.string.auth_retry, vm.lockSeconds)
+                                            current == AuthMode.Reset -> T.s(R.string.auth_send_reset)
+                                            current == AuthMode.NewPassword -> T.s(R.string.auth_save_pw)
                                             else -> current.title
                                         },
                                         enabled = !busy && vm.lockSeconds == 0 &&
@@ -230,7 +232,7 @@ fun AuthScreen(
                                         horizontalAlignment = Alignment.CenterHorizontally
                                     ) {
                                         LinkButton(
-                                            text = if (current == AuthMode.Login) "New to Tokito? Create an account" else "Have an account? Sign in",
+                                            text = if (current == AuthMode.Login) T.s(R.string.auth_create) else T.s(R.string.auth_have),
                                             enabled = !busy,
                                             onClick = { vm.switchMode(if (current == AuthMode.Login) AuthMode.Register else AuthMode.Login) }
                                         )
@@ -251,7 +253,7 @@ private fun PasswordField(vm: AuthViewModel, label: String, onDone: () -> Unit) 
     TokitoTextField(
         value = vm.password,
         onValueChange = { vm.password = it },
-        placeholder = "Password",
+        placeholder = T.s(R.string.auth_pw),
         label = label,
         leadingIcon = AppleSymbols.Lock,
         keyboardType = KeyboardType.Password,
@@ -268,7 +270,7 @@ private fun PasswordField(vm: AuthViewModel, label: String, onDone: () -> Unit) 
             ) {
                 Icon(
                     imageVector = if (vm.passwordVisible) AppleSymbols.EyeSlash else AppleSymbols.Eye,
-                    contentDescription = if (vm.passwordVisible) "Hide password" else "Show password",
+                    contentDescription = if (vm.passwordVisible) T.s(R.string.auth_hide_pw) else T.s(R.string.auth_show_pw),
                     tint = colors.textMid,
                     modifier = Modifier.size(20.dp)
                 )
@@ -286,17 +288,17 @@ private fun ResetSent(email: String, busy: Boolean, onResend: () -> Unit, onBack
         verticalArrangement = Arrangement.spacedBy(Space.m)
     ) {
         Icon(AppleSymbols.Envelope, contentDescription = null, tint = colors.accent, modifier = Modifier.size(40.dp))
-        Text("Check your email", style = MaterialTheme.typography.titleLarge, color = colors.textHigh)
+        Text(T.s(R.string.auth_check_mail), style = MaterialTheme.typography.titleLarge, color = colors.textHigh)
         Text(
-            text = "If $email has an account, a reset link is on its way. Open it on this phone to choose a new password.",
+            text = T.s(R.string.auth_sent, email),
             style = MaterialTheme.typography.bodyMedium,
             color = colors.textMid,
             textAlign = TextAlign.Center,
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
         )
         Spacer(Modifier.size(Space.xs))
-        PrimaryButton(text = "Back to sign in", onClick = onBack)
-        LinkButton(text = "Send it again", enabled = !busy, onClick = onResend)
+        PrimaryButton(text = T.s(R.string.auth_back), onClick = onBack)
+        LinkButton(text = T.s(R.string.auth_resend), enabled = !busy, onClick = onResend)
     }
 }
 
@@ -315,7 +317,7 @@ private fun AuthDivider() {
 }
 
 /**
- * Google's button: Google logo, "Continue with Google", neutral surface. Same capsule shape and
+ * Google's button: Google logo, T.s(R.string.auth_google), neutral surface. Same capsule shape and
  * height as the primary button so the two read as a pair; the logo is never recoloured.
  */
 @Composable
@@ -347,7 +349,7 @@ private fun GoogleContinueButton(enabled: Boolean = true, onClick: () -> Unit) {
         GoogleLogo(modifier = Modifier.size(20.dp))
         Spacer(Modifier.size(Space.m))
         Text(
-            text = "Continue with Google",
+            text = T.s(R.string.auth_google),
             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
             color = if (colors.isDark) Color(0xFFE3E3E3) else Color(0xFF1F1F1F),
             maxLines = 1

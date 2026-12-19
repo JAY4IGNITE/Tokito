@@ -1,5 +1,7 @@
 package com.teamtokito.tokito.ui.screens
 
+import com.teamtokito.tokito.R
+import com.teamtokito.tokito.ui.T
 import androidx.compose.ui.semantics.*
 import android.content.Context
 import android.content.Intent
@@ -44,6 +46,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -116,6 +119,10 @@ fun SettingsScreen(
     onOpenBackup: () -> Unit,
     onOpenAppearance: () -> Unit = {},
     onOpenEmail: () -> Unit = {},
+    onOpenSync: () -> Unit = {},
+    onOpenRoles: () -> Unit = {},
+    onOpenProtection: () -> Unit = {},
+    onReplayOnboarding: () -> Unit = {},
     onBack: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
@@ -161,7 +168,7 @@ fun SettingsScreen(
         try {
             context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:${context.packageName}")))
         } catch (e: Exception) {
-            com.teamtokito.tokito.ui.components.Messages.show("Could not open app settings")
+            com.teamtokito.tokito.ui.components.Messages.show(T.s(R.string.st_cant_open))
         }
     }
 
@@ -182,15 +189,57 @@ fun SettingsScreen(
         launcher.launch(permission)
     }
 
+    var showLanguageDialog by remember { mutableStateOf(false) }
+    val voicePreview = remember { com.teamtokito.tokito.voice.NeuralTts(context) }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { voicePreview.release() } }
+    val voiceScope = androidx.compose.runtime.rememberCoroutineScope()
+    var voiceGender by remember { mutableStateOf(com.teamtokito.tokito.voice.VoiceCatalog.gender(context)) }
+    if (showLanguageDialog) {
+        val selected = com.teamtokito.tokito.ui.AppLanguage.current(context)
+        AlertDialog(
+            onDismissRequest = { showLanguageDialog = false },
+            containerColor = colors.surface,
+            title = { Text(androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.language_title), color = colors.textHigh) },
+            text = {
+                Column {
+                    com.teamtokito.tokito.ui.AppLanguage.options.forEach { option ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    showLanguageDialog = false
+                                    if (option.code != selected) {
+                                        generateSequence(context) { (it as? android.content.ContextWrapper)?.baseContext }
+                                            .filterIsInstance<android.app.Activity>().firstOrNull()
+                                            ?.let { com.teamtokito.tokito.ui.AppLanguage.set(it, option.code) }
+                                    }
+                                }
+                                .padding(vertical = Space.m),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            androidx.compose.material3.RadioButton(selected = option.code == selected, onClick = null)
+                            Spacer(Modifier.width(Space.m))
+                            Text(
+                                option.nativeName.ifEmpty { androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.language_system) },
+                                style = MaterialTheme.typography.bodyLarge, color = colors.textHigh
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {}
+        )
+    }
+
     LargeTitleScaffold(
-        title = "Settings",
+        title = T.s(R.string.am_settings),
         onBack = onBack
     ) {
         item(key = "settings-search") {
             SearchField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
-                placeholder = "Search settings",
+                placeholder = T.s(R.string.st_search),
                 modifier = Modifier.padding(horizontal = Space.gutter).padding(top = Space.xs, bottom = Space.xs)
             )
         }
@@ -200,17 +249,20 @@ fun SettingsScreen(
                 if (matches("profile", "local account", profileName.orEmpty())) {
                     row("profile", separatorInset = Inset.iconInset) {
                         InsetRow(
-                            title = profileName?.takeIf { it.isNotBlank() } ?: "Personal Profile",
-                            subtitle = com.teamtokito.tokito.account.SessionManager.currentUser?.takeIf { it.isEmailVerified }?.email ?: "Guest · On this phone",
-                            leading = { Avatar(initial = profileName, size = 44.dp, fallback = AppleSymbols.Person) }
+                            title = profileName?.takeIf { it.isNotBlank() } ?: T.s(R.string.st_profile),
+                            subtitle = com.teamtokito.tokito.account.SessionManager.currentUser?.takeIf { it.isEmailVerified }?.email ?: T.s(R.string.st_guest),
+                            leading = { Avatar(
+                                initial = profileName, size = 44.dp, fallback = AppleSymbols.Person,
+                                photoUrl = com.teamtokito.tokito.account.SessionManager.currentUser?.photoUrl
+                            ) }
                         )
                     }
                 }
                 if (matches("appearance", "theme", "liquid glass", "glass", "dark", "oled", "font", "color")) {
                     row("appearance", separatorInset = Inset.iconInset) {
                         InsetRow(
-                            title = "Appearance & Liquid Glass",
-                            subtitle = "${themeConfig.themeMode.label} · ${if (themeConfig.glass.globalEnabled) "Glass On" else "Solid"}",
+                            title = T.s(R.string.st_appearance),
+                            subtitle = "${themeConfig.themeMode.label} · ${if (themeConfig.glass.globalEnabled) T.s(R.string.st_glass_on) else T.s(R.string.st_solid)}",
                             icon = AppleSymbols.Appearance,
                             iconTint = colors.accent,
                             value = themeConfig.themeMode.label,
@@ -219,11 +271,26 @@ fun SettingsScreen(
                         )
                     }
                 }
+                if (matches("language", "hindi", "telugu", "english", "भाषा", "భాష")) {
+                    row("language", separatorInset = Inset.iconInset) {
+                        val current = com.teamtokito.tokito.ui.AppLanguage.current(context)
+                        InsetRow(
+                            title = androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.language_title),
+                            subtitle = androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.language_sub),
+                            icon = AppleSymbols.Globe,
+                            iconTint = colors.accent,
+                            value = com.teamtokito.tokito.ui.AppLanguage.options.first { it.code == current }
+                                .nativeName.ifEmpty { androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.language_system) },
+                            chevron = true,
+                            onClick = { showLanguageDialog = true }
+                        )
+                    }
+                }
                 if (matches("personal", "details", "id", "documents", "autofill")) {
                     row("personal", separatorInset = Inset.iconInset) {
                         InsetRow(
-                            title = "Personal details",
-                            subtitle = "ID documents and details for autofill",
+                            title = T.s(R.string.am_personal),
+                            subtitle = T.s(R.string.st_personal_d),
                             icon = AppleSymbols.PersonCard,
                             iconTint = colors.accent,
                             chevron = true,
@@ -235,18 +302,80 @@ fun SettingsScreen(
                     row("backup", separatorInset = Inset.iconInset) {
                         val last = remember(refresh) { BackupManager.status(context).lastBackupAt }
                         InsetRow(
-                            title = "Backup",
-                            subtitle = "End-to-end encrypted",
+                            title = T.s(R.string.am_backup),
+                            subtitle = T.s(R.string.st_e2e),
                             icon = AppleSymbols.Cloud,
                             iconTint = colors.info,
                             value = when {
-                                !com.teamtokito.tokito.account.Backend.isConfigured -> "Unavailable"
-                                !com.teamtokito.tokito.account.SessionManager.verified -> "Sign in"
-                                last == 0L -> "Never"
+                                !com.teamtokito.tokito.account.Backend.isConfigured -> T.s(R.string.st_unavailable)
+                                !com.teamtokito.tokito.account.SessionManager.verified -> T.s(R.string.auth_signin)
+                                last == 0L -> T.s(R.string.st_never)
                                 else -> relativeTime(last)
                             },
                             chevron = true,
                             onClick = onOpenBackup
+                        )
+                    }
+                }
+            }
+        }
+
+        if (matches("sync", "laptop", "block", "devices", "roles", "family", "admin", "audit", "onboarding", "tour", "privacy")) {
+            insetSection(key = "protection") {
+                row("sync", separatorInset = Inset.iconInset) {
+                    InsetRow(
+                        title = androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.st_sync_title),
+                        subtitle = androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.st_sync_sub),
+                        icon = AppleSymbols.ShieldAlert, iconTint = colors.accent, chevron = true, onClick = onOpenSync
+                    )
+                }
+                row("protection", separatorInset = Inset.iconInset) {
+                    InsetRow(
+                        title = androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.pr_title),
+                        subtitle = androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.st_protection_sub),
+                        icon = AppleSymbols.Shield, iconTint = colors.accent, chevron = true, onClick = onOpenProtection
+                    )
+                }
+                row("roles", separatorInset = Inset.iconInset) {
+                    InsetRow(
+                        title = androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.rl_title),
+                        subtitle = androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.st_roles_sub),
+                        icon = AppleSymbols.Person, iconTint = colors.accent, chevron = true, onClick = onOpenRoles
+                    )
+                }
+                row("replay", separatorInset = Inset.iconInset) {
+                    InsetRow(
+                        title = androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.st_replay),
+                        icon = AppleSymbols.ArrowCounterClockwise, iconTint = colors.accent, onClick = onReplayOnboarding
+                    )
+                }
+            }
+        }
+
+        if (matches("voice", "voices", "male", "female", "speak", "आवाज़", "స్వరం")) {
+            insetSection(key = "voicemode", header = com.teamtokito.tokito.ui.T.s(com.teamtokito.tokito.R.string.vm_voices_h), footer = com.teamtokito.tokito.ui.T.s(com.teamtokito.tokito.R.string.vm_voices_f)) {
+                com.teamtokito.tokito.voice.VoiceCatalog.all.forEach { v ->
+                    row("voice-${v.dir}", separatorInset = Inset.iconInset) {
+                        val langName = com.teamtokito.tokito.ui.T.s(when (v.lang) {
+                            com.teamtokito.tokito.voice.VoiceLang.EN -> com.teamtokito.tokito.R.string.vm_lang_en
+                            com.teamtokito.tokito.voice.VoiceLang.HI -> com.teamtokito.tokito.R.string.vm_lang_hi
+                            com.teamtokito.tokito.voice.VoiceLang.TE -> com.teamtokito.tokito.R.string.vm_lang_te
+                        })
+                        val genderName = com.teamtokito.tokito.ui.T.s(if (v.gender == com.teamtokito.tokito.voice.VoiceGender.Female) com.teamtokito.tokito.R.string.vm_female else com.teamtokito.tokito.R.string.vm_male)
+                        InsetRow(
+                            title = "${v.name}",
+                            subtitle = "$langName · $genderName",
+                            icon = AppleSymbols.Speaker, iconTint = colors.accent,
+                            value = if (voiceGender == v.gender) com.teamtokito.tokito.ui.T.s(com.teamtokito.tokito.R.string.c_selected) else null,
+                            onClick = {
+                                voiceGender = v.gender
+                                com.teamtokito.tokito.voice.VoiceCatalog.setGender(context, v.gender)
+                                voiceScope.launch {
+                                    voicePreview.stop()
+                                    if (voicePreview.available(v)) voicePreview.speak(com.teamtokito.tokito.voice.VoiceCatalog.sample(v.lang), v)
+                                    else com.teamtokito.tokito.ui.components.Messages.show(com.teamtokito.tokito.ui.T.s(com.teamtokito.tokito.R.string.vm_no_voice))
+                                }
+                            }
                         )
                     }
                 }
@@ -266,8 +395,8 @@ fun SettingsScreen(
             item(key = "settings-empty") {
                 EmptyState(
                     icon = AppleSymbols.Search,
-                    title = "No matching settings",
-                    message = "Nothing in Settings matches \"$searchQuery\"."
+                    title = T.s(R.string.st_nomatch),
+                    message = T.s(R.string.st_nomatch_d, searchQuery)
                 )
             }
         }
@@ -275,11 +404,11 @@ fun SettingsScreen(
         if (showSecurity) {
             insetSection(
                 key = "security",
-                header = "Security"
+                header = T.s(R.string.st_security)
             ) {
                 row("applock", Inset.iconInset) {
                     InsetRow(
-                        title = "App lock",
+                        title = T.s(R.string.st_applock),
                         icon = AppleSymbols.Lock,
                         iconTint = colors.accent,
                         enabled = lockAvailable,
@@ -298,7 +427,7 @@ fun SettingsScreen(
                 if (appLock) {
                     row("lockafter", Inset.iconInset) {
                         InsetRow(
-                            title = "Lock",
+                            title = T.s(R.string.st_lock),
                             icon = AppleSymbols.Clock,
                             iconTint = colors.textMid,
                             onClick = {
@@ -349,7 +478,7 @@ fun SettingsScreen(
                                                     if (selected) {
                                                         Icon(
                                                             imageVector = AppleSymbols.Checkmark,
-                                                            contentDescription = "Selected",
+                                                            contentDescription = T.s(R.string.c_selected),
                                                             tint = colors.accent,
                                                             modifier = Modifier.size(15.dp)
                                                         )
@@ -378,19 +507,19 @@ fun SettingsScreen(
 
         if (showAccess) {
             insetSection(key = "capture", header = "Capture") {
-                row("deadlines", Inset.iconInset) { CapturePreference("Find commitments", "watch_deadlines") }
+                row("deadlines", Inset.iconInset) { CapturePreference(T.s(R.string.st_find), "watch_deadlines") }
             }
             insetSection(
                 key = "access",
-                header = "Access"
+                header = T.s(R.string.st_access)
             ) {
                 row("listener", Inset.iconInset) {
-                    PermissionRow("Notifications", "Read what arrives, to find things you need to do", AppleSymbols.Bell, listener) {
+                    PermissionRow(T.s(R.string.pm_notif_h), T.s(R.string.st_notif_d), AppleSymbols.Bell, listener) {
                         PermissionChecker.openSettingsSafely(context, Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
                     }
                 }
                 row("calendar", Inset.iconInset) {
-                    PermissionRow("Calendar", "Add what it finds to your calendar", AppleSymbols.Calendar, calendar) { request(android.Manifest.permission.WRITE_CALENDAR) }
+                    PermissionRow(T.s(R.string.pm_cal), T.s(R.string.st_cal_d), AppleSymbols.Calendar, calendar) { request(android.Manifest.permission.WRITE_CALENDAR) }
                 }
             }
         }
@@ -398,15 +527,15 @@ fun SettingsScreen(
         if (showLinks) {
             insetSection(
                 key = "links",
-                header = "Links",
-                footer = "Tokito checks every link on this phone, with no internet needed. Nothing you open is sent anywhere."
+                header = T.s(R.string.st_links),
+                footer = T.s(R.string.st_links_f)
             ) {
                 row("notificationLinks", Inset.iconInset) {
-                    CapturePreference("Check links in notifications", "check_notification_links")
+                    CapturePreference(T.s(R.string.ob_links_t), "check_notification_links")
                 }
                 row("guard", Inset.iconInset) {
                     InsetRow(
-                        title = "Check links before they open",
+                        title = T.s(R.string.pm_links),
                         icon = AppleSymbols.Shield,
                         iconTint = if (linkOpener) colors.accent else colors.textMid,
                         value = if (linkOpener) "On" else null,
@@ -416,24 +545,24 @@ fun SettingsScreen(
                             )
                         },
                         trailing = if (linkOpener) null else {
-                            { LinkButton(text = "Turn on", onClick = { roleLauncher.launch(BrowserRouter.becomeLinkOpenerIntent(context)) }) }
+                            { LinkButton(text = T.s(R.string.st_turn_on), onClick = { roleLauncher.launch(BrowserRouter.becomeLinkOpenerIntent(context)) }) }
                         }
                     )
                 }
                 row("browser", Inset.iconInset) {
                     InsetRow(
-                        title = "Open safe links in",
+                        title = T.s(R.string.st_open_in),
                         icon = AppleSymbols.OpenExternal,
                         iconTint = colors.info,
-                        value = safeBrowser?.label ?: "No browser found",
+                        value = safeBrowser?.label ?: T.s(R.string.st_nobrowser),
                         chevron = browsers.size > 1,
                         onClick = if (browsers.size > 1) ({ pickingBrowser = true }) else null
                     )
                 }
                 row("scanguard-open", Inset.iconInset) {
                     InsetRow(
-                        title = "Open ScanGuard scanner",
-                        subtitle = "Scan QR codes safely, block malicious links, launch UPI",
+                        title = T.s(R.string.st_open_sg),
+                        subtitle = T.s(R.string.st_open_sg_d),
                         icon = AppleSymbols.QrCode,
                         iconTint = colors.accent,
                         chevron = true,
@@ -441,10 +570,10 @@ fun SettingsScreen(
                     )
                 }
                 row("scanguard-upi", Inset.iconInset) {
-                    val activeLabel = upiApps.firstOrNull { it.packageName == defaultUpiPkg }?.label ?: "Ask every time"
+                    val activeLabel = upiApps.firstOrNull { it.packageName == defaultUpiPkg }?.label ?: T.s(R.string.st_ask_every)
                     InsetRow(
-                        title = "Default UPI payment app",
-                        subtitle = "Used directly after verifying a UPI QR",
+                        title = T.s(R.string.st_upi),
+                        subtitle = T.s(R.string.st_upi_d),
                         icon = AppleSymbols.Bolt,
                         iconTint = colors.accent,
                         value = activeLabel,
@@ -458,13 +587,13 @@ fun SettingsScreen(
         if (showModels) {
             insetSection(
                 key = "models",
-                header = "On this phone",
-                footer = "Tokito's AI is built in and runs on this phone."
+                header = T.s(R.string.st_onphone),
+                footer = T.s(R.string.st_onphone_f)
             ) {
                 row("emails-hub", Inset.iconInset) {
                     InsetRow(
-                        title = "Connected emails",
-                        subtitle = "Gmail on this phone",
+                        title = T.s(R.string.st_emails),
+                        subtitle = T.s(R.string.st_gmail),
                         icon = AppleSymbols.Envelope,
                         iconTint = colors.accent,
                         chevron = true,
@@ -473,16 +602,16 @@ fun SettingsScreen(
                 }
                 row("stt", Inset.iconInset) {
                     InsetRow(
-                        title = "Speech recognition",
-                        subtitle = "Android speech services may use a network connection.",
+                        title = T.s(R.string.st_speech),
+                        subtitle = T.s(R.string.st_speech_d),
                         icon = AppleSymbols.Waveform,
                         iconTint = colors.info,
-                        value = if (android.speech.SpeechRecognizer.isRecognitionAvailable(context)) "Android" else "Unavailable"
+                        value = if (android.speech.SpeechRecognizer.isRecognitionAvailable(context)) "Android" else T.s(R.string.st_unavailable)
                     )
                 }
                 row("tts", Inset.iconInset) {
                     InsetRow(
-                        title = "Assistant voice",
+                        title = T.s(R.string.st_voice),
                         subtitle = "${activeVoice.name} · ${activeVoice.persona}",
                         icon = AppleSymbols.Speaker,
                         iconTint = colors.success,
@@ -498,22 +627,22 @@ fun SettingsScreen(
             val totalStored = counts.commitments + counts.tasks + counts.found + counts.known + counts.did + counts.messages
             insetSection(
                 key = "stored",
-                header = "Data & storage"
+                header = T.s(R.string.st_data)
             ) {
                 row("stored-summary") {
                     InsetRow(
-                        title = "Stored on this phone",
-                        subtitle = if (showStoredDetails) "Tap a row to clear" else "$totalStored saved items",
+                        title = T.s(R.string.st_stored),
+                        subtitle = if (showStoredDetails) T.s(R.string.st_tap_clear) else T.s(R.string.st_saved_items, totalStored),
                         onClick = { showStoredDetails = !showStoredDetails }
                     )
                 }
                 if (showStoredDetails) {
-                    row("commitments") { InsetRow(title = "Things that need you", value = "${counts.commitments}") }
-                    row("tasks") { InsetRow(title = "Tasks and reminders", value = "${counts.tasks}") }
-                    row("found") { StoredRow("Notifications found", counts.found) { confirm = "Clear notifications found?" to clear.found } }
-                    row("known") { StoredRow("Saved memories", counts.known) { confirm = "Clear saved memories?" to clear.known } }
-                    row("did") { StoredRow("Action history", counts.did) { confirm = "Clear action history?" to clear.did } }
-                    row("messages") { StoredRow("Conversations", counts.messages) { confirm = "Clear conversations?" to clear.messages } }
+                    row("commitments") { InsetRow(title = T.s(R.string.st_need_you), value = "${counts.commitments}") }
+                    row("tasks") { InsetRow(title = T.s(R.string.st_tasks), value = "${counts.tasks}") }
+                    row("found") { StoredRow(T.s(R.string.st_notifs_found), counts.found) { confirm = T.s(R.string.st_notifs_q) to clear.found } }
+                    row("known") { StoredRow(T.s(R.string.st_memories), counts.known) { confirm = T.s(R.string.st_memories_q) to clear.known } }
+                    row("did") { StoredRow(T.s(R.string.st_actions), counts.did) { confirm = T.s(R.string.st_actions_q) to clear.did } }
+                    row("messages") { StoredRow(T.s(R.string.ask_convs), counts.messages) { confirm = T.s(R.string.st_convs_q) to clear.messages } }
                 }
             }
         }
@@ -521,7 +650,7 @@ fun SettingsScreen(
         if (showErase) {
             insetSection(key = "erase") {
                 row("erase") {
-                    InsetRow(title = "Erase all data", destructive = true, onClick = { confirm = "Erase all data?" to clear.everything })
+                    InsetRow(title = T.s(R.string.st_erase), destructive = true, onClick = { confirm = T.s(R.string.st_erase_q) to clear.everything })
                 }
             }
         }
@@ -531,7 +660,7 @@ fun SettingsScreen(
                 row("version") {
                     InsetRow(
                         title = "Tokito",
-                        subtitle = "Your personal assistant",
+                        subtitle = T.s(R.string.st_assistant),
                         leading = {
                             TokitoLogo(
                                 colors = colors,
@@ -550,11 +679,11 @@ fun SettingsScreen(
             onDismissRequest = { pickingUpi = false },
             shape = MaterialTheme.shapes.extraLarge,
             containerColor = colors.surface,
-            title = { Text("Default UPI payment app", style = MaterialTheme.typography.titleLarge, color = colors.textHigh) },
+            title = { Text(T.s(R.string.st_upi), style = MaterialTheme.typography.titleLarge, color = colors.textHigh) },
             text = {
                 Column {
                     InsetRow(
-                        title = "Ask every time",
+                        title = T.s(R.string.st_ask_every),
                         onClick = {
                             com.teamtokito.tokito.security.UpiRouter.setPreferredUpiPackage(context, null)
                             defaultUpiPkg = null
@@ -562,7 +691,7 @@ fun SettingsScreen(
                             pickingUpi = false
                         },
                         trailing = if (defaultUpiPkg == null) {
-                            { androidx.compose.material3.Icon(AppleSymbols.Checkmark, contentDescription = "Selected", tint = colors.accent) }
+                            { androidx.compose.material3.Icon(AppleSymbols.Checkmark, contentDescription = T.s(R.string.c_selected), tint = colors.accent) }
                         } else null
                     )
                     upiApps.forEach { app ->
@@ -575,13 +704,13 @@ fun SettingsScreen(
                                 pickingUpi = false
                             },
                             trailing = if (app.packageName == defaultUpiPkg) {
-                                { androidx.compose.material3.Icon(AppleSymbols.Checkmark, contentDescription = "Selected", tint = colors.accent) }
+                                { androidx.compose.material3.Icon(AppleSymbols.Checkmark, contentDescription = T.s(R.string.c_selected), tint = colors.accent) }
                             } else null
                         )
                     }
                     if (upiApps.isEmpty()) {
                         Text(
-                            "No UPI app (PhonePe, Google Pay, Paytm, BHIM) detected yet.",
+                            T.s(R.string.st_no_upi),
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.textMid,
                             modifier = Modifier.padding(top = Space.s)
@@ -589,7 +718,7 @@ fun SettingsScreen(
                     }
                 }
             },
-            confirmButton = { LinkButton(text = "Done", onClick = { pickingUpi = false }) }
+            confirmButton = { LinkButton(text = T.s(R.string.c_done), onClick = { pickingUpi = false }) }
         )
     }
 
@@ -598,7 +727,7 @@ fun SettingsScreen(
             onDismissRequest = { pickingBrowser = false },
             shape = MaterialTheme.shapes.extraLarge,
             containerColor = colors.surface,
-            title = { Text("Open safe links in", style = MaterialTheme.typography.titleLarge, color = colors.textHigh) },
+            title = { Text(T.s(R.string.st_open_in), style = MaterialTheme.typography.titleLarge, color = colors.textHigh) },
             text = {
                 Column {
                     browsers.forEach { b ->
@@ -611,13 +740,13 @@ fun SettingsScreen(
                                 pickingBrowser = false
                             },
                             trailing = if (b.packageName == safeBrowser?.packageName) {
-                                { androidx.compose.material3.Icon(AppleSymbols.Checkmark, contentDescription = "Selected", tint = colors.accent) }
+                                { androidx.compose.material3.Icon(AppleSymbols.Checkmark, contentDescription = T.s(R.string.c_selected), tint = colors.accent) }
                             } else null
                         )
                     }
                 }
             },
-            confirmButton = { LinkButton(text = "Done", onClick = { pickingBrowser = false }) }
+            confirmButton = { LinkButton(text = T.s(R.string.c_done), onClick = { pickingBrowser = false }) }
         )
     }
 
@@ -628,15 +757,15 @@ fun SettingsScreen(
             shape = MaterialTheme.shapes.extraLarge,
             containerColor = colors.surface,
             title = { Text(pending.first, style = MaterialTheme.typography.titleLarge, color = colors.textHigh) },
-            text = { Text("This can't be undone.", style = MaterialTheme.typography.bodyMedium, color = colors.textMid) },
+            text = { Text(T.s(R.string.st_undone), style = MaterialTheme.typography.bodyMedium, color = colors.textMid) },
             confirmButton = {
-                LinkButton(text = "Clear", color = colors.danger, style = MaterialTheme.typography.titleLarge, onClick = {
+                LinkButton(text = T.s(R.string.c_clear), color = colors.danger, style = MaterialTheme.typography.titleLarge, onClick = {
                     pending.second()
                     haptics.confirm()
                     confirm = null
                 })
             },
-            dismissButton = { LinkButton(text = "Cancel", onClick = { confirm = null }) }
+            dismissButton = { LinkButton(text = T.s(R.string.c_cancel), onClick = { confirm = null }) }
         )
     }
 
@@ -670,7 +799,7 @@ private fun PermissionRow(
         iconTint = if (granted) colors.accent else colors.textMid,
         value = if (granted) "On" else null,
         onClick = if (granted) null else onAllow,
-        trailing = if (granted) null else { { LinkButton(text = "Allow", onClick = onAllow) } }
+        trailing = if (granted) null else { { LinkButton(text = T.s(R.string.c_allow), onClick = onAllow) } }
     )
 }
 
@@ -685,15 +814,15 @@ private fun StoredRow(title: String, count: Int, onClear: () -> Unit) {
 }
 
 private val LockTimingOptions = listOf(
-    0L to "Immediately",
-    60_000L to "After 1 minute",
-    300_000L to "After 5 minutes",
-    900_000L to "After 15 minutes"
+    0L to T.s(R.string.st_immediately),
+    60_000L to T.s(R.string.st_after1),
+    300_000L to T.s(R.string.st_after5),
+    900_000L to T.s(R.string.st_after15)
 )
 
 private fun lockAfterLabel(ms: Long): String =
     LockTimingOptions.firstOrNull { it.first == ms }?.second
-        ?: if (ms <= 0L) "Immediately" else "After ${ms / 60_000L} minutes"
+        ?: if (ms <= 0L) T.s(R.string.st_immediately) else T.s(R.string.st_afterN, ms / 60_000L)
 
 @Composable
 private fun AppleUpDownChevrons(tint: Color) {
@@ -754,13 +883,13 @@ private fun VoiceSelectionSheet(
                 .padding(bottom = Space.l)
         ) {
             Text(
-                "Voice Models",
+                T.s(R.string.st_voice_models),
                 style = MaterialTheme.typography.titleLarge,
                 color = colors.textHigh
             )
             Spacer(Modifier.height(Space.xs))
             Text(
-                "Choose Tokito's speaking persona (inspired by ChatGPT & Claude). Tap the speaker to hear a preview.",
+                T.s(R.string.st_voice_d),
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.textMid
             )
@@ -829,7 +958,7 @@ private fun VoiceSelectionSheet(
                                             .padding(horizontal = 6.dp, vertical = 2.dp)
                                     ) {
                                         Text(
-                                            "Default",
+                                            T.s(R.string.c_default),
                                             style = MaterialTheme.typography.labelSmall,
                                             color = colors.accent
                                         )
@@ -863,7 +992,7 @@ private fun VoiceSelectionSheet(
                         ) {
                             Icon(
                                 imageVector = if (isPreviewing) AppleSymbols.Speaker else AppleSymbols.PlayFill,
-                                contentDescription = "Preview ${voice.name}",
+                                contentDescription = T.s(R.string.st_preview, voice.name),
                                 tint = if (isSelected) colors.accent else colors.textMid
                             )
                         }
@@ -871,7 +1000,7 @@ private fun VoiceSelectionSheet(
                         if (isSelected) {
                             Icon(
                                 AppleSymbols.CheckCircle,
-                                contentDescription = "Active voice",
+                                contentDescription = T.s(R.string.st_active_voice),
                                 tint = colors.accent,
                                 modifier = Modifier.size(20.dp)
                             )

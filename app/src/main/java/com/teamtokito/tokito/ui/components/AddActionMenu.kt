@@ -1,5 +1,7 @@
 package com.teamtokito.tokito.ui.components
 
+import com.teamtokito.tokito.R
+import com.teamtokito.tokito.ui.T
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -59,8 +61,8 @@ fun TokitoAddActionMenu(
                 .padding(8.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            AddActionMenuRow(AppleSymbols.DocText, "Upload file", "PDF, text & documents", onUploadFileClick)
-            AddActionMenuRow(AppleSymbols.Photo, "Photos", "Choose from gallery", onPhotosClick)
+            AddActionMenuRow(AppleSymbols.DocText, T.s(R.string.aa_file), T.s(R.string.aa_file_d), onUploadFileClick)
+            AddActionMenuRow(AppleSymbols.Photo, T.s(R.string.aa_photos), T.s(R.string.aa_photos_d), onPhotosClick)
         }
     }
 }

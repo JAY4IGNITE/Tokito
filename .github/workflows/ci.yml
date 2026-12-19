@@ -25,6 +25,11 @@ jobs:
           distribution: temurin
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
+      # The speech engine library is needed to compile; the voice files and language model are only needed in a shipped APK.
+      - name: Fetch the speech engine library
+        run: |
+          mkdir -p app/libs
+          curl -fL -o app/libs/sherpa-onnx-1.12.23.aar https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.12.23/sherpa-onnx-1.12.23.aar
       # -PskipModel: the 464 MB language model is only needed inside a shipped APK, not for tests.
       - name: Unit tests and androidTest compile
         run: ./gradlew :app:testDebugUnitTest :app:compileDebugAndroidTestKotlin -PskipModel --stacktrace
@@ -35,6 +40,23 @@ jobs:
           name: android-test-reports
           path: app/build/reports/tests/
           retention-days: 7
+
+  agent:
+    name: Laptop agent tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: agent
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: agent/package-lock.json
+      - run: npm ci
+      - run: npm test
 
   website:
     name: Website build

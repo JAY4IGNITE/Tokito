@@ -1,3 +1,4 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 package com.teamtokito.tokito.ui.screens
 
 import androidx.compose.foundation.background
@@ -241,12 +242,12 @@ fun EmailHubScreen(onBack: (() -> Unit)? = null) {
 
         if (accounts.size > 1) {
             item(key = "email-account-filter") {
-                Row(
+                androidx.compose.foundation.layout.FlowRow(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
                         .padding(horizontal = Space.gutter, vertical = Space.xs),
-                    horizontalArrangement = Arrangement.spacedBy(Space.s)
+                    horizontalArrangement = Arrangement.spacedBy(Space.s),
+                    verticalArrangement = Arrangement.spacedBy(Space.s)
                 ) {
                     ChipButton(
                         label = "All",
@@ -630,9 +631,10 @@ private fun ComposeEmailSheet(
             verticalArrangement = Arrangement.spacedBy(Space.s)
         ) {
             Text("New message", style = MaterialTheme.typography.headlineSmall, color = colors.textHigh)
-            if (accounts.size > 1) Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(Space.s)
+            if (accounts.size > 1) androidx.compose.foundation.layout.FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(Space.s),
+                verticalArrangement = Arrangement.spacedBy(Space.s)
             ) {
                 accounts.forEachIndexed { idx, acc ->
                     ChipButton(

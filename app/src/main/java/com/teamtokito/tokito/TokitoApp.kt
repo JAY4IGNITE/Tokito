@@ -14,6 +14,11 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 class TokitoApp : Application() {
+    override fun attachBaseContext(base: android.content.Context) {
+        super.attachBaseContext(base)
+        com.teamtokito.tokito.ui.AppLanguage.init(base)
+    }
+
     val database by lazy { AppDatabase.getDatabase(this) }
 
     // Pre-warm the LLM to avoid cold-start delays during demo.

@@ -1,5 +1,8 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 package com.teamtokito.tokito.ui.settings
 
+import com.teamtokito.tokito.R
+import com.teamtokito.tokito.ui.T
 import android.app.Activity
 import android.app.DatePickerDialog
 import android.content.Intent
@@ -217,7 +220,7 @@ private fun LockedPlaceholder(noScreenLock: Boolean, onUnlock: () -> Unit, onBac
         PrimaryButton(text = if (noScreenLock) "Set up screen lock" else "Unlock", onClick = onUnlock, fill = false)
         if (onBack != null) {
             Spacer(Modifier.height(Space.s))
-            LinkButton(text = "Back", color = colors.textMid, onClick = onBack)
+            LinkButton(text = T.s(R.string.c_back), color = colors.textMid, onClick = onBack)
         }
     }
 }
@@ -803,13 +806,13 @@ private fun ReviewSheet(
                     modifier = Modifier.padding(horizontal = Space.gutter, vertical = Space.xs)
                 )
             }
-            Row(
+            androidx.compose.foundation.layout.FlowRow(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
                     .padding(horizontal = Space.gutter)
                     .padding(top = Space.s),
-                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(Space.xs)
+                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(Space.xs),
+                verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(Space.xs)
             ) {
                 DocumentKind.entries.forEach { k ->
                     ChoiceCapsule(k.label.substringBefore(" "), selected = k == kind) {

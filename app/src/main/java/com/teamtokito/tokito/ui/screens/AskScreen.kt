@@ -1,5 +1,8 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 package com.teamtokito.tokito.ui.screens
 
+import com.teamtokito.tokito.R
+import com.teamtokito.tokito.ui.T
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.LiveRegionMode
 
@@ -214,13 +217,8 @@ fun AskScreen(
             ?: ModelCatalog.models.first()
     }
 
-    var activeThreadId by remember(Unit) {
-        mutableStateOf(
-            chatHistory.maxByOrNull { it.timestamp }
-                ?.threadId?.ifBlank { ChatHistoryEntity.DEFAULT_THREAD_ID }
-                ?: "thread-${System.currentTimeMillis()}"
-        )
-    }
+    // Opening Ask always starts a fresh chat; earlier ones stay in the history sheet.
+    var activeThreadId by remember(Unit) { mutableStateOf("thread-${System.currentTimeMillis()}") }
 
     val threadEntities = remember(chatHistory, activeThreadId) {
         chatHistory
@@ -292,13 +290,13 @@ fun AskScreen(
     val mediaPickerLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia()
     ) { uri: Uri? ->
-        attachFromUri(uri, "No readable text found in that image.")
+        attachFromUri(uri, T.s(R.string.ask_no_text))
     }
 
     val filePickerLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri: Uri? ->
-        attachFromUri(uri, "Couldn't read that file. Try an image, PDF, or text file.")
+        attachFromUri(uri, T.s(R.string.ask_bad_file))
     }
 
     DisposableEffect(Unit) {
@@ -440,7 +438,7 @@ fun AskScreen(
                 onSaveMessage(
                     ChatHistoryEntity(
                         role = "assistant",
-                        message = "Something went wrong: ${e.message ?: "unknown error"}",
+                        message = T.s(R.string.ask_wrong, e.message ?: T.s(R.string.ask_unknown)),
                         timestamp = System.currentTimeMillis(),
                         threadId = activeThreadId,
                         threadTitle = threadTitleHint,
@@ -461,7 +459,7 @@ fun AskScreen(
         val attachmentToSend = pendingAttachment
         val query = text.trim().ifEmpty {
             when {
-                attachmentToSend != null -> "Summarize this file"
+                attachmentToSend != null -> T.s(R.string.ask_sum_file)
                 else -> ""
             }
         }
@@ -508,13 +506,13 @@ fun AskScreen(
     }
 
     LargeTitleScaffold(
-        title = "Ask",
-        subtitle = { LargeTitleSubtitle("On-device AI assistant") },
+        title = T.s(R.string.tab_ask),
+        subtitle = { LargeTitleSubtitle(T.s(R.string.ask_sub)) },
         listState = listState,
         actions = {
             BarIconButton(
                 icon = AppleSymbols.History,
-                contentDescription = "Conversations",
+                contentDescription = T.s(R.string.ask_convs),
                 tint = colors.textHigh,
                 onClick = { showChatHistorySheet = true }
             )
@@ -625,7 +623,7 @@ fun AskScreen(
                             onCopy = {
                                 copyToClipboard(context, msg.text)
                                 haptics.tick()
-                                inlineStatus = "Copied to clipboard" to false
+                                inlineStatus = T.s(R.string.ask_copied) to false
                             },
                             onEdit = if (!thinking) ({
                                 editingFromTimestamp = msg.timestamp
@@ -640,7 +638,7 @@ fun AskScreen(
                             onCopyCode = { code ->
                                 copyToClipboard(context, code)
                                 haptics.tick()
-                                inlineStatus = "Code copied" to false
+                                inlineStatus = T.s(R.string.ask_code_copied) to false
                             },
                             // Retry sits under the newest reply only.
                             onRegenerate = if (isLastTurn && msg === turn.last() && !msg.isStreaming && !thinking) ({
@@ -684,7 +682,7 @@ fun AskScreen(
                 if (summary.isNotBlank()) {
                     pinnedSummary = summary
                     haptics.confirm()
-                    inlineStatus = "Older turns compacted into context memory" to false
+                    inlineStatus = T.s(R.string.ask_compacted) to false
                 }
             },
             onNewChat = { startNewThread() },
@@ -736,14 +734,14 @@ private fun ChatbotHeaderControls(
         else -> colors.accent
     }
 
-    Row(
+    androidx.compose.foundation.layout.FlowRow(
         modifier = Modifier
             .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
             .padding(horizontal = Space.gutter)
             .padding(top = Space.xs, bottom = Space.s),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Space.xs)
+        itemVerticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Space.xs),
+        verticalArrangement = Arrangement.spacedBy(Space.xs)
     ) {
         if (hasMessages) {
             val newChatInteraction = remember { MutableInteractionSource() }
@@ -765,7 +763,7 @@ private fun ChatbotHeaderControls(
                     modifier = Modifier.size(14.dp)
                 )
                 Text(
-                    text = "New chat",
+                    text = T.s(R.string.ask_new_chat),
                     style = MaterialTheme.typography.labelMedium,
                     color = colors.accentText,
                     fontWeight = FontWeight.SemiBold
@@ -836,15 +834,16 @@ private fun Composer(
         verticalArrangement = Arrangement.spacedBy(Space.s)
     ) {
         if (editingActive || attachment != null || isScanningAttachment) {
-            Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            androidx.compose.foundation.layout.FlowRow(
+                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                itemVerticalAlignment = Alignment.CenterVertically
             ) {
                 if (editingActive) {
                     ComposerBannerChip(
                         icon = AppleSymbols.Reply,
-                        label = "Editing earlier turn",
+                        label = T.s(R.string.ask_editing),
                         tint = colors.accentText,
                         onClear = onCancelEdit
                     )
@@ -852,14 +851,14 @@ private fun Composer(
                 if (isScanningAttachment) {
                     ComposerBannerChip(
                         icon = AppleSymbols.DocText,
-                        label = "Reading attachment…",
+                        label = T.s(R.string.ask_reading),
                         tint = colors.accent,
                         onClear = null
                     )
                 } else if (attachment != null) {
                     ComposerBannerChip(
                         icon = AppleSymbols.DocText,
-                        label = "${attachment.label} · ${attachment.extractedText.length} chars",
+                        label = T.s(R.string.ask_chars, attachment.label, attachment.extractedText.length),
                         tint = colors.accentText,
                         onClear = onClearAttachment
                     )
@@ -911,7 +910,7 @@ private fun Composer(
             ) {
                 Icon(
                     imageVector = AppleSymbols.Plus,
-                    contentDescription = if (showAttachTray) "Hide attachments" else "Attach a file or photo",
+                    contentDescription = if (showAttachTray) T.s(R.string.ask_hide_att) else T.s(R.string.ask_attach),
                     tint = if (showAttachTray) colors.accentText else if (!isGenerating) colors.textMid else colors.textLow,
                     modifier = Modifier
                         .size(18.dp)
@@ -932,7 +931,7 @@ private fun Composer(
                     Box {
                         if (value.isEmpty()) {
                             Text(
-                                text = if (isGenerating) "Replying…" else "Ask anything",
+                                text = if (isGenerating) T.s(R.string.ask_replying) else T.s(R.string.ask_anything),
                                 style = MaterialTheme.typography.bodyLarge,
                                 color = colors.textMid
                             )
@@ -956,7 +955,7 @@ private fun Composer(
                 ) {
                     Icon(
                         imageVector = AppleSymbols.ClearCircle,
-                        contentDescription = "Clear text",
+                        contentDescription = T.s(R.string.ask_clear),
                         tint = colors.textLow,
                         modifier = Modifier.size(18.dp)
                     )
@@ -975,7 +974,7 @@ private fun Composer(
                         role = Role.Button,
                         onClick = { if (isGenerating) onStopGenerating() else onSend() }
                     )
-                    .semantics { contentDescription = if (isGenerating) "Stop generating" else "Send" },
+                    .semantics { contentDescription = if (isGenerating) T.s(R.string.ask_stop) else T.s(R.string.c_send) },
                 contentAlignment = Alignment.Center
             ) {
                 Box(
@@ -1024,7 +1023,7 @@ private fun ComposerBannerChip(
             val clearInteraction = remember { MutableInteractionSource() }
             Icon(
                 imageVector = AppleSymbols.ClearCircle,
-                contentDescription = "Remove",
+                contentDescription = T.s(R.string.c_remove),
                 tint = colors.textLow,
                 modifier = Modifier
                     .size(16.dp)
@@ -1103,7 +1102,7 @@ private fun ReplyBlock(
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Space.s)) {
         if (msg.failed) {
             Text(
-                text = msg.actionLabel ?: "Couldn't finish",
+                text = msg.actionLabel ?: T.s(R.string.ask_cant_finish),
                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                 color = colors.warning
             )
@@ -1114,31 +1113,13 @@ private fun ReplyBlock(
             style = MaterialTheme.typography.bodyLarge,
             onCopyCode = onCopyCode
         )
-        if (msg.isStreaming) {
-            val pulse by androidx.compose.animation.core.rememberInfiniteTransition(label = "caret").animateFloat(
-                1f, 0.45f,
-                androidx.compose.animation.core.infiniteRepeatable(
-                    androidx.compose.animation.core.tween(1000, easing = androidx.compose.animation.core.FastOutSlowInEasing),
-                    androidx.compose.animation.core.RepeatMode.Reverse
-                ),
-                label = "caretAlpha"
-            )
-            Box(
-                Modifier
-                    .size(8.dp)
-                    .graphicsLayer { alpha = pulse }
-                    .clip(CircleShape)
-                    .background(Brush.linearGradient(listOf(colors.accent, colors.accentText)))
-            )
-        } else {
+        if (!msg.isStreaming) {
             androidx.compose.animation.AnimatedVisibility(
                 visible = true,
                 enter = androidx.compose.animation.fadeIn(Motion.fade(200, delayMs = 100))
             ) {
                 ReplyActions(
-                    ratingKey = "rate-${msg.id}-${msg.timestamp}",
                     onCopy = onCopy,
-                    onFeedback = {},
                     onRetry = onRegenerate,
                     speaking = isSpeaking,
                     onToggleSpeak = onToggleSpeak

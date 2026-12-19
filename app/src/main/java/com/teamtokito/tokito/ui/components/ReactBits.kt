@@ -1,5 +1,8 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 package com.teamtokito.tokito.ui.components
 
+import com.teamtokito.tokito.R
+import com.teamtokito.tokito.ui.T
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
@@ -508,7 +511,7 @@ fun Stepper(
     linear: Boolean = false,
     disableStepIndicators: Boolean = false,
     showFooter: Boolean = true,
-    backButtonText: String = "Back",
+    backButtonText: String = T.s(R.string.c_back),
     nextButtonText: String = "Continue",
     completeButtonText: String = "Complete",
     backEnabled: Boolean = true,
@@ -1036,13 +1039,13 @@ fun JellyRadio(
 
     val chipShape = RoundedCornerShape(radius)
 
-    Row(
+    androidx.compose.foundation.layout.FlowRow(
         modifier = modifier
-            .horizontalScroll(rememberScrollState())
             .alpha(if (disabled) 0.5f else 1f)
             .padding(horizontal = padXDp, vertical = padYDp),
         horizontalArrangement = Arrangement.spacedBy(gap),
-        verticalAlignment = Alignment.CenterVertically
+        verticalArrangement = Arrangement.spacedBy(gap),
+        itemVerticalAlignment = Alignment.CenterVertically
     ) {
         items.forEachIndexed { i, item ->
             val isSelected = i == at

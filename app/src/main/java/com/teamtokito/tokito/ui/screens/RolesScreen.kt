@@ -1,0 +1,120 @@
+package com.teamtokito.tokito.ui.screens
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.fragment.app.FragmentActivity
+import com.teamtokito.tokito.R
+import com.teamtokito.tokito.security.AppLock
+import com.teamtokito.tokito.security.AuditLog
+import com.teamtokito.tokito.security.Permission
+import com.teamtokito.tokito.security.Rbac
+import com.teamtokito.tokito.security.Role
+import com.teamtokito.tokito.security.findActivity
+import com.teamtokito.tokito.ui.components.AppleSymbols
+import com.teamtokito.tokito.ui.components.InsetRow
+import com.teamtokito.tokito.ui.components.LargeTitleScaffold
+import com.teamtokito.tokito.ui.components.LargeTitleSubtitle
+import com.teamtokito.tokito.ui.components.SquishSwitch
+import com.teamtokito.tokito.ui.components.insetSection
+import com.teamtokito.tokito.ui.components.rememberHaptics
+import com.teamtokito.tokito.ui.theme.Tokito
+import kotlinx.coroutines.launch
+import java.text.DateFormat
+import java.util.Date
+
+/** Who is using this phone (owner, family member, admin), the privacy switch, and the admin's audit log. */
+@Composable
+fun RolesScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
+    val colors = Tokito.colors
+    val scope = rememberCoroutineScope()
+    val haptics = rememberHaptics()
+    var tick by remember { mutableIntStateOf(0) }
+    var message by remember { mutableStateOf<String?>(null) }
+    val role = remember(tick) { Rbac.current(context) }
+    val canSettings = Rbac.can(role, Permission.ChangeSettings)
+    var keepText by remember { mutableStateOf(com.teamtokito.tokito.security.Privacy.keepMessageText(context)) }
+    val audit = remember(tick) { if (Rbac.can(role, Permission.ViewAuditLog)) AuditLog.entries(context).take(50) else emptyList() }
+    val forbidden = context.getString(R.string.rl_forbidden)
+    val unlockTitle = context.getString(R.string.rl_unlock_title)
+    val unlockSub = context.getString(R.string.rl_unlock_sub)
+
+    fun labelOf(r: Role) = when (r) {
+        Role.Owner -> R.string.rl_owner
+        Role.Family -> R.string.rl_family
+        Role.Admin -> R.string.rl_admin
+    }
+
+    LargeTitleScaffold(
+        title = context.getString(R.string.rl_title),
+        subtitle = { LargeTitleSubtitle(context.getString(R.string.rl_current, context.getString(labelOf(role)))) },
+        onBack = onBack
+    ) {
+        insetSection("roles", header = context.getString(R.string.rl_who_h), footer = message ?: context.getString(R.string.rl_who_f)) {
+            Role.entries.forEach { r ->
+                row("role-${r.name}") {
+                    InsetRow(
+                        title = context.getString(labelOf(r)),
+                        subtitle = context.getString(when (r) { Role.Owner -> R.string.rl_owner_d; Role.Family -> R.string.rl_family_d; Role.Admin -> R.string.rl_admin_d }),
+                        icon = AppleSymbols.Person,
+                        value = if (r == role) context.getString(R.string.c_on) else null,
+                        onClick = {
+                            if (r == role) return@InsetRow
+                            scope.launch {
+                                // Going up from Family needs the device owner's fingerprint or PIN.
+                                var verified = r == Role.Family || role != Role.Family
+                                if (!verified) {
+                                    val activity = context.findActivity() as? FragmentActivity
+                                    verified = activity != null &&
+                                        AppLock.authenticate(activity, unlockTitle, unlockSub) == AppLock.Outcome.Unlocked
+                                }
+                                message = Rbac.switchTo(context, r, ownerVerified = verified)
+                                if (message == null) haptics.confirm() else haptics.reject()
+                                tick++
+                            }
+                        }
+                    )
+                }
+            }
+        }
+
+        insetSection("privacy", header = context.getString(R.string.rl_privacy_h), footer = context.getString(R.string.rl_privacy_f)) {
+            row("keep") {
+                InsetRow(
+                    title = context.getString(R.string.rl_keep_text), icon = AppleSymbols.Shield,
+                    trailing = {
+                        SquishSwitch(checked = keepText, onCheckedChange = {
+                            if (canSettings) {
+                                keepText = it
+                                com.teamtokito.tokito.security.Privacy.setKeepMessageText(context, it)
+                                AuditLog.record(context, "privacy.keep_text", if (it) "on" else "off", "")
+                            } else { message = forbidden; AuditLog.record(context, "privacy.keep_text", "forbidden", "") }
+                            tick++
+                        })
+                    }
+                )
+            }
+        }
+
+        if (audit.isNotEmpty() || Rbac.can(role, Permission.ViewAuditLog)) {
+            insetSection("audit", header = context.getString(R.string.rl_audit_h)) {
+                if (audit.isEmpty()) row("none") { InsetRow(title = context.getString(R.string.ds_history_none)) }
+                audit.forEachIndexed { i, e ->
+                    row("a$i-${e.ts}") {
+                        InsetRow(
+                            title = e.action,
+                            subtitle = "${e.role} · ${e.outcome}${if (e.target.isNotEmpty()) " · #${e.target}" else ""} · ${DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.MEDIUM).format(Date(e.ts))}",
+                            iconTint = if (e.outcome == "ok") colors.success else colors.warning
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

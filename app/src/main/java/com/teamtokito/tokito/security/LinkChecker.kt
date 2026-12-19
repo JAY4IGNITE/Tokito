@@ -22,6 +22,19 @@ object LinkChecker {
     suspend fun check(context: Context, url: String): Verdict {
         withContext(Dispatchers.IO) { ThreatHostList.ensureLoaded(context) }
         val v = LinkScanner.scan(url)
+        if (com.teamtokito.tokito.sync.ThreatSync.isBlocked(context, v.host)) {
+            return Verdict(v.url, v.host, LinkScanner.RiskLevel.DANGER, 100,
+                listOf(context.getString(com.teamtokito.tokito.R.string.lg_on_blocklist)) + v.reasons)
+        }
+        // The trained URL model can raise a clean-looking link to CAUTION, never to DANGER on its own.
+        if (v.level == LinkScanner.RiskLevel.SAFE) {
+            val model = com.teamtokito.tokito.ml.PhishModel.get(context)
+            val p = model?.urlScore(url) ?: 0f
+            if (model != null && p >= maxOf(model.urlThreshold, 0.97f)) {
+                return Verdict(v.url, v.host, LinkScanner.RiskLevel.CAUTION, (p * 100).toInt(),
+                    listOf(context.getString(com.teamtokito.tokito.R.string.lg_model_flag, (p * 100).toInt())))
+            }
+        }
         return Verdict(v.url, v.host, v.level, v.score, v.reasons)
     }
 }

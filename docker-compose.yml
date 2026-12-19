@@ -1,0 +1,14 @@
+# One command: `docker compose up`  (copy agent/.env.example to agent/.env first, or run scripts/start.sh which does it for you).
+# In a container the agent writes the blocklist to /data/hosts.blocked. To block on the real laptop, run the agent directly
+# (`npm start` in agent/, as administrator/root) or mount your hosts file and set HOSTS_FILE.
+services:
+  agent:
+    build: ./agent
+    env_file: ./agent/.env
+    ports:
+      - "8443:8443"
+    volumes:
+      - agent-data:/data
+    restart: unless-stopped
+volumes:
+  agent-data:

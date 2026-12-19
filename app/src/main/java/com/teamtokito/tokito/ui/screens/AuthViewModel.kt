@@ -18,11 +18,13 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-enum class AuthMode(val title: String) {
-    Login("Sign in"),
-    Register("Create account"),
-    Reset("Reset password"),
-    NewPassword("New password")
+enum class AuthMode(@androidx.annotation.StringRes val titleRes: Int) {
+    Login(com.teamtokito.tokito.R.string.auth_signin),
+    Register(com.teamtokito.tokito.R.string.auth_create_account),
+    Reset(com.teamtokito.tokito.R.string.auth_reset_pw),
+    NewPassword(com.teamtokito.tokito.R.string.auth_newpw);
+
+    val title: String get() = com.teamtokito.tokito.ui.T.s(titleRes)
 }
 
 class AuthViewModel : ViewModel() {

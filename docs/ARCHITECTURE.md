@@ -69,3 +69,12 @@ Tokito/
 
 - `BackupManager` checkpoints the Room database (`AppDatabase.checkpointWal`), bundles it with decrypted `Vault` entries into a ZIP, and encrypts it with `BackupCrypto` (`PBKDF2-HMAC-SHA256` + `STREAM AES-GCM` in 1 MiB chunks).
 - `Backend` uploads the `.chtb` ciphertext to the private Supabase Storage bucket `backups` (`<uid>/b.bin`) with public KDF metadata beside it (`<uid>/m.json`).
+
+## Phase 2 additions
+
+- `sync/` (phone) and `agent/` (laptop): pairing by QR, mDNS discovery (`_tokito._tcp`), AES-256-GCM messages bound to the pairing id,
+  replay protection (nonce and timestamp), blocked domains written to the laptop's hosts file in the same request.
+- `security/Rbac.kt`, `AuditLog.kt`, `Privacy.kt`, `ThreatReview.kt`: roles, an audit trail of hashed targets, a switch that
+  keeps message text off the phone, and the false-positive review with trusted senders.
+- `ml/` and `app/src/main/assets/models/phish/`: the two TFLite models, their training code and measured results.
+- `ui/AppLanguage.kt` and `ui/T.kt`: the language switch (English, Telugu, Hindi) and a string lookup that works anywhere.

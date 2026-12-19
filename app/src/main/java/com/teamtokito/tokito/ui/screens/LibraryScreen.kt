@@ -48,7 +48,7 @@ private fun Memory.matches(q: String) =
 
 /**
  * Library: Echo-Music-inspired quick shortcut pill grid, capsule search bar, and translucent
- * grouped list of personal facts ("What Tokito knows").
+ * grouped list of personal facts (androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.lb_knows)).
  */
 @Composable
 fun LibraryScreen(
@@ -68,15 +68,18 @@ fun LibraryScreen(
     val q = query.trim()
     val known = remember(q, memories) { if (q.isEmpty()) memories else memories.filter { it.matches(q) } }
 
+    val sUses = androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.lb_uses)
+    val sKnows = androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.lb_knows)
+    val sSeeAll = androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.lb_see_all)
     LargeTitleScaffold(
-        title = "Library",
+        title = androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.tab_library),
         subtitle = {
-            LargeTitleSubtitle("What Tokito knows about you")
+            LargeTitleSubtitle(androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.lb_subtitle))
         },
         actions = {
             BarIconButton(
                 icon = AppleSymbols.Plus,
-                contentDescription = "Add something Tokito should know",
+                contentDescription = androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.lb_add_cd),
                 tint = colors.textHigh,
                 onClick = { adding = true }
             )
@@ -87,7 +90,7 @@ fun LibraryScreen(
             SearchField(
                 value = query,
                 onValueChange = { query = it },
-                placeholder = "Search facts & apps",
+                placeholder = androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.lb_search),
                 modifier = Modifier.padding(horizontal = Space.gutter).padding(top = Space.s)
             )
         }
@@ -106,7 +109,7 @@ fun LibraryScreen(
                         horizontalArrangement = Arrangement.spacedBy(Space.s)
                     ) {
                         ShortcutPillTile(
-                            title = "Saved Facts",
+                            title = androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.lb_saved),
                             count = "${memories.size}",
                             icon = AppleSymbols.Bookmark,
                             tint = colors.textHigh,
@@ -114,7 +117,7 @@ fun LibraryScreen(
                             modifier = Modifier.weight(1f)
                         )
                         ShortcutPillTile(
-                            title = "ID Vault",
+                            title = androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.lb_vault),
                             icon = AppleSymbols.PersonCard,
                             tint = colors.textHigh,
                             onClick = onOpenVault,
@@ -126,7 +129,7 @@ fun LibraryScreen(
                         horizontalArrangement = Arrangement.spacedBy(Space.s)
                     ) {
                         ShortcutPillTile(
-                            title = "Emails",
+                            title = androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.lb_emails),
                             icon = AppleSymbols.Envelope,
                             tint = colors.textHigh,
                             onClick = onOpenEmail,
@@ -150,7 +153,7 @@ fun LibraryScreen(
         }
         if (q.isNotEmpty() && known.isEmpty()) {
             item(key = "no-results") {
-                EmptyState(icon = AppleSymbols.Search, title = "No results", message = "Nothing Tokito knows matches \"$q\".")
+                EmptyState(icon = AppleSymbols.Search, title = androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.lb_no_results), message = androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.lb_no_match, q))
             }
         }
 
@@ -158,17 +161,17 @@ fun LibraryScreen(
             val shown = if (q.isEmpty()) known.take(PreviewCount) else known
             insetSection(
                 key = "knows",
-                header = "What Tokito knows",
+                header = sKnows,
                 headerStyle = HeaderStyle.Prominent,
-                headerAction = if (q.isEmpty() && memories.size > PreviewCount) "See all" to onOpenKnows else null,
-                footer = if (memories.isEmpty()) null else "Tokito uses these when you ask about yourself."
+                headerAction = if (q.isEmpty() && memories.size > PreviewCount) sSeeAll to onOpenKnows else null,
+                footer = if (memories.isEmpty()) null else sUses
             ) {
                 if (shown.isEmpty()) {
                     row("none") {
                         EmptyState(
                             icon = AppleSymbols.Bookmark,
-                            title = "Nothing yet",
-                            message = "Tap + to tell Tokito your branch, your college, the people you work with.",
+                            title = androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.c_nothing_yet),
+                            message = androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.lb_empty_msg),
                             compact = true
                         )
                     }
@@ -201,18 +204,19 @@ fun KnowsScreen(memories: List<Memory>, categories: List<String>, actions: Libra
     val shown = if (kind == null) memories else memories.filter { it.category == kind }
     val byKind = remember(shown) { shown.groupBy { it.category }.toSortedMap() }
 
+    val sAll = androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.c_all)
     LargeTitleScaffold(
-        title = "What Tokito knows",
-        subtitle = { LargeTitleSubtitle(if (memories.isEmpty()) "Nothing yet" else "${memories.size} things about you") },
+        title = androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.lb_knows),
+        subtitle = { LargeTitleSubtitle(if (memories.isEmpty()) androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.c_nothing_yet) else androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.lb_things, memories.size)) },
         onBack = onBack,
         actions = {
-            BarIconButton(icon = AppleSymbols.Plus, contentDescription = "Add something Tokito should know", onClick = { adding = true })
+            BarIconButton(icon = AppleSymbols.Plus, contentDescription = androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.lb_add_cd), onClick = { adding = true })
         }
     ) {
         if (categories.size > 1) {
             item(key = "kinds") {
                 val items = remember(categories) {
-                    listOf(JellyRadioItem("__all__", "All")) + categories.map { JellyRadioItem(it, it.titleCase()) }
+                    listOf(JellyRadioItem("__all__", sAll)) + categories.map { JellyRadioItem(it, it.titleCase()) }
                 }
                 JellyRadio(
                     items = items,
@@ -232,8 +236,8 @@ fun KnowsScreen(memories: List<Memory>, categories: List<String>, actions: Libra
             item(key = "empty") {
                 EmptyState(
                     icon = AppleSymbols.Bookmark,
-                    title = "Nothing yet",
-                    message = "Tap + to tell Tokito your branch, your college, the people you work with."
+                    title = androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.c_nothing_yet),
+                    message = androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.lb_empty_msg)
                 )
             }
         }

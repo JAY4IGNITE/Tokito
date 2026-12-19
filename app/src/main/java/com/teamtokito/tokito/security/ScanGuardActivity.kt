@@ -125,6 +125,10 @@ class ScanGuardActivity : ComponentActivity() {
         }
     }
 
+    override fun attachBaseContext(newBase: android.content.Context) {
+        super.attachBaseContext(com.teamtokito.tokito.ui.AppLanguage.wrap(newBase))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
@@ -163,8 +167,6 @@ private fun ScanGuardScreen(onClose: () -> Unit) {
     var torchEnabled by remember { mutableStateOf(false) }
     var outcome by remember { mutableStateOf<ScanOutcome>(ScanOutcome.Scanning) }
     var statusBanner by remember { mutableStateOf<String?>(null) }
-    var showManualDialog by remember { mutableStateOf(false) }
-    var manualInput by remember { mutableStateOf("") }
     var rememberDefaultUpi by remember { mutableStateOf(UpiRouter.preferredUpiPackage(context) != null) }
 
     val cameraPermissionLauncher = rememberLauncherForActivityResult(
@@ -185,6 +187,19 @@ private fun ScanGuardScreen(onClose: () -> Unit) {
     fun handlePayload(raw: String) {
         if (outcome !is ScanOutcome.Scanning) return
         statusBanner = null
+        if (com.teamtokito.tokito.sync.Pairing.looksLikePairing(raw)) {
+            statusBanner = if (!com.teamtokito.tokito.security.Rbac.require(context, com.teamtokito.tokito.security.Permission.ManageSync)) {
+                context.getString(R.string.rl_forbidden)
+            } else if (com.teamtokito.tokito.sync.ThreatSync.pair(context, raw)) {
+                haptics.confirm()
+                scope.launch { com.teamtokito.tokito.sync.ThreatSync.sync(context) }
+                context.getString(R.string.ds_paired_with, com.teamtokito.tokito.sync.ThreatSync.pairedWith(context) ?: "")
+            } else {
+                haptics.reject()
+                context.getString(R.string.ds_bad_code)
+            }
+            return
+        }
         when (val classified = QrCodeDecoder.classifyPayload(raw)) {
             is ScanClassification.ValidUpi -> {
                 // Always show who is being paid first: a swapped QR sticker looks exactly like a valid one.
@@ -272,15 +287,6 @@ private fun ScanGuardScreen(onClose: () -> Unit) {
                         galleryLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                     }
                 )
-                BarIconButton(
-                    icon = AppleSymbols.Globe,
-                    contentDescription = stringResource(R.string.sg_manual_cd),
-                    tint = colors.textHigh,
-                    onClick = {
-                        manualInput = ""
-                        showManualDialog = true
-                    }
-                )
             }
         }
 
@@ -324,7 +330,7 @@ private fun ScanGuardScreen(onClose: () -> Unit) {
                             Spacer(Modifier.height(Space.s))
                             SecondaryButton(
                                 text = stringResource(R.string.sg_paste_or_gallery),
-                                onClick = { showManualDialog = true }
+                                onClick = { galleryLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
                             )
                         }
                     }
@@ -429,37 +435,6 @@ private fun ScanGuardScreen(onClose: () -> Unit) {
         }
     }
 
-    if (showManualDialog) {
-        AlertDialog(
-            onDismissRequest = { showManualDialog = false },
-            containerColor = colors.surface,
-            shape = MaterialTheme.shapes.extraLarge,
-            title = { Text(stringResource(R.string.sg_inspect_title), style = MaterialTheme.typography.titleLarge, color = colors.textHigh) },
-            text = {
-                TokitoTextField(
-                    value = manualInput,
-                    onValueChange = { manualInput = it },
-                    placeholder = "https://... or upi://pay?...",
-                    label = stringResource(R.string.sg_link_label)
-                )
-            },
-            confirmButton = {
-                LinkButton(
-                    text = stringResource(R.string.sg_scan),
-                    enabled = manualInput.isNotBlank(),
-                    onClick = {
-                        val payload = manualInput.trim()
-                        showManualDialog = false
-                        outcome = ScanOutcome.Scanning
-                        handlePayload(payload)
-                    }
-                )
-            },
-            dismissButton = {
-                LinkButton(text = stringResource(R.string.lg_cancel), onClick = { showManualDialog = false })
-            }
-        )
-    }
 }
 
 @Composable

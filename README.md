@@ -11,7 +11,7 @@
 
 <p align="center">
   <a href="https://github.com/NandiVardhan2007/Tokito/releases/latest">
-    <img src="https://img.shields.io/badge/release-v1.1.2-D96B2B?style=flat-square" alt="Release v1.1.2" />
+    <img src="https://img.shields.io/badge/release-v1.2.0-D96B2B?style=flat-square" alt="Release v1.2.0" />
   </a>
   <img src="https://img.shields.io/badge/Android-API%2026%2B-0F2E35?style=flat-square" alt="Android API 26+" />
   <img src="https://img.shields.io/badge/AI-100%25%20On--Device-0B1217?style=flat-square" alt="100% On-Device AI" />
@@ -126,3 +126,53 @@ See [docs/RELEASING.md](docs/RELEASING.md) for keystore setup and required GitHu
 - [Security & Cryptography](docs/SECURITY.md)
 - [Developer Setup & Build Guide](docs/SETUP.md)
 - [Releasing the Signed APK](docs/RELEASING.md)
+
+---
+
+## Phase 2: laptop sync, scam models, roles, Telugu and Hindi
+
+Details and a requirement-by-requirement table are in [docs/PHASE2.md](docs/PHASE2.md).
+
+**Run it with one command**
+
+```sh
+scripts/start.sh            # macOS / Linux   (Windows: scripts\start.ps1)
+docker compose up           # or in a container (copy agent/.env.example to agent/.env first)
+```
+
+The agent prints a QR code. In the app, scan it with ScanGuard (Scan tab) or paste the code in Settings > Device sync.
+
+**Environment variables** (`agent/.env`, copied from `agent/.env.example`; secrets never go in code)
+
+| Name | Meaning |
+|---|---|
+| `PORT` | Port the agent listens on (default 8443) |
+| `JWT_SECRET` | Signs login tokens. Required. |
+| `ADMIN_USER`, `ADMIN_PASSWORD` | The first admin, created on first start |
+| `HOSTS_FILE` | The file domains are blocked in (default: the system hosts file; needs administrator/root) |
+| `DATA_DIR` | Where the agent keeps its pairing key, blocklist, history and audit log |
+
+**Tests**
+
+```sh
+scripts/test-all.sh                         # everything
+cd agent && npm test                        # laptop agent: 13 tests, coverage report
+cd agent && npm run perf                    # sync round-trip timing
+./gradlew :app:testDebugUnitTest            # Android unit tests
+node scripts/a11y-audit.js                  # accessibility and 360 dp width check on the emulator
+```
+
+```mermaid
+flowchart LR
+  subgraph Phone
+    N[Notification listener] --> S[Link, message and model checks]
+    L[LinkGuard / ScanGuard] --> S
+    S --> A[Alert: Block, Ignore, Listen]
+    A --> B[Blocklist]
+    R[Roles + audit log] -.guards.-> B
+  end
+  B <-- "AES-256-GCM over the local network (QR pairing, mDNS)" --> G
+  subgraph Laptop
+    G[Agent API: roles, 403, 429, audit] --> H[hosts file]
+  end
+```

@@ -10,6 +10,8 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        // The speech engine (sherpa-onnx) is an AAR that scripts/fetch-voices.sh puts here.
+        flatDir { dirs("app/libs") }
     }
 }
 rootProject.name = "Tokito"

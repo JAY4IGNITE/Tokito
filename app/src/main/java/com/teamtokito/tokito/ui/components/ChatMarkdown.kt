@@ -281,7 +281,6 @@ fun MarkdownMessageText(
                             color = colors.textHigh,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState())
                                 .padding(12.dp)
                         )
                     }

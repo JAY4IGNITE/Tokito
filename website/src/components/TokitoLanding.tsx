@@ -3,7 +3,7 @@
 import * as React from "react"
 import { gsap } from "gsap"
 import { ScrollTrigger } from "gsap/ScrollTrigger"
-import { isSupabaseConfigured, supabase } from "../lib/supabase"
+import { isSupabaseConfigured, getSupabase } from "../lib/supabase"
 
 if (typeof window !== "undefined") gsap.registerPlugin(ScrollTrigger)
 
@@ -28,9 +28,6 @@ type Scenario = {
   detail: string
 }
 
-const FONT_HREF =
-  "https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,400..800&family=JetBrains+Mono:wght@400;600;700&family=Space+Grotesk:wght@500;600;700&display=swap"
-
 const SCREENS: ScreenItem[] = [
   {
     name: "Today",
@@ -38,7 +35,7 @@ const SCREENS: ScreenItem[] = [
     line: "Deduplicates notifications via NotificationFilter & LayaDecisionEngine into an encrypted local Room DB.",
     tech: "Room DB",
     kind: "clear",
-    screenshot: "/screenshots/today.png",
+    screenshot: "/screenshots/today.webp",
   },
   {
     name: "Ask AI",
@@ -46,7 +43,7 @@ const SCREENS: ScreenItem[] = [
     line: "Runs local MediaPipe LLM chat, voice overlay, and camera OCR with zero cloud telemetry.",
     tech: "MediaPipe",
     kind: "print",
-    screenshot: "/screenshots/ask.png",
+    screenshot: "/screenshots/ask.webp",
   },
   {
     name: "Library",
@@ -54,7 +51,7 @@ const SCREENS: ScreenItem[] = [
     line: "Seals ID cards with Google Tink AES256_GCM + Android Keystore, gated by BiometricPrompt & FLAG_SECURE.",
     tech: "AES256_GCM",
     kind: "masking",
-    screenshot: "/screenshots/library.png",
+    screenshot: "/screenshots/library.webp",
   },
   {
     name: "ScanGuard",
@@ -62,7 +59,7 @@ const SCREENS: ScreenItem[] = [
     line: "Inspects tapped URLs and upi:// links at 0 ms offline—blocking homographs, raw IPs, and scam lures.",
     tech: "0 ms Guard",
     kind: "washi",
-    screenshot: "/screenshots/scanguard.png",
+    screenshot: "/screenshots/scanguard.webp",
   },
 ]
 
@@ -330,6 +327,7 @@ export default function TokitoLanding() {
       setWaitlistMessage("Enter a valid email address.")
       return
     }
+    const supabase = await getSupabase()
     if (!isSupabaseConfigured || !supabase) {
       setWaitlistStatus("error")
       setWaitlistMessage("Supabase is not configured yet. Add VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY in website/.env.local.")
@@ -883,7 +881,6 @@ export default function TokitoLanding() {
 
   return (
     <div ref={rootRef} className="tkp-root">
-      <link rel="stylesheet" href={FONT_HREF} />
       <style>{CSS}</style>
 
       {/* Multi-arc Preloader */}
@@ -900,7 +897,7 @@ export default function TokitoLanding() {
       {/* Sticky Navigation */}
       <header className="tkp-nav">
         <div className="tkp-nav-in">
-          <button type="button" className="tkp-nav-brand" onClick={go("top")} aria-label="Tokito, back to top">
+          <button type="button" className="tkp-nav-brand" onClick={go("top")} aria-label="TOKITO SENTRY, back to top">
             <TokitoBadge />
           </button>
           <nav className="tkp-nav-links" aria-label="Sections">
@@ -923,6 +920,7 @@ export default function TokitoLanding() {
         </div>
       </header>
 
+      <main id="main">
       <div className="tkp-run">
         {/* Hero */}
         <section className="tkp-hero" data-sec="top">
@@ -969,7 +967,7 @@ export default function TokitoLanding() {
 
           <div className="tkp-hero-right">
             <div className="tkp-hero-phone" data-drop>
-              <img src="/screenshots/scanguard.png" alt="Tokito ScanGuard threat screen" />
+              <img src="/screenshots/scanguard.webp" alt="Tokito ScanGuard threat screen" width="540" height="1200" fetchPriority="high" decoding="async" />
               <SecuritySeal kind="masking" x="22%" y="-1%" w="46%" r={-14} peel />
               <SecuritySeal kind="clear" x="85%" y="96%" w="38%" r={28} peel />
             </div>
@@ -1077,7 +1075,7 @@ export default function TokitoLanding() {
 
             <div className="tkp-in tkp-mini-shot" data-drop>
               <div className="tkp-shot">
-                <img src="/screenshots/library.png" alt="Tokito Hardware Vault screen" />
+                <img src="/screenshots/library.webp" alt="Tokito Hardware Vault screen" width="540" height="1200" loading="lazy" decoding="async" />
               </div>
               <SecuritySeal kind="print" x="50%" y="0%" w="54%" r={6} peel />
             </div>
@@ -1196,7 +1194,7 @@ export default function TokitoLanding() {
               <SecuritySeal kind="washi" x="20%" y="0%" w="36%" r={-24} />
               <SecuritySeal kind="washi" x="82%" y="1%" w="30%" r={22} />
               <div className="tkp-prod-thumb">
-                <img src={s.screenshot} alt={`Tokito ${s.name} screen`} />
+                <img src={s.screenshot} alt={`Tokito ${s.name} screen`} width="540" height="1200" loading="lazy" decoding="async" />
               </div>
               <div className="tkp-prod-top">
                 <span className="tkp-label">{s.kicker}</span>
@@ -1287,6 +1285,8 @@ export default function TokitoLanding() {
       </section>
 
       {/* Footer */}
+      </main>
+
       <footer className="tkp-foot tkp-grainy">
         <div className="tkp-join tkp-join-duct" aria-hidden="true">
           <i className="tkp-join-in" />
@@ -1298,7 +1298,7 @@ export default function TokitoLanding() {
           </span>
           <span>&copy; 2026 Tokito Security</span>
         </div>
-        <div className="tkp-word" aria-label="TOKITO">
+        <div className="tkp-word" role="img" aria-label="TOKITO">
           {Array.from("TOKITO").map((ch, i) => (
             <span key={i} className="tkp-word-l" aria-hidden="true">
               {ch}
@@ -1323,7 +1323,7 @@ const CSS = `
 .tkp-label{font-family:var(--mono);font-weight:700;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--emerald-deep)}
 .tkp-grainy{position:relative}
 .tkp-grainy::before,.tkp-paper::after{content:"";position:absolute;inset:0;pointer-events:none;background-image:var(--noise);opacity:.09;mix-blend-mode:multiply;border-radius:inherit}
-.tkp-root .tkp-btn{display:inline-flex;align-items:center;gap:8px;border:2px solid var(--ink);background:var(--emerald);color:var(--white);border-radius:10px;padding:12px 22px;font-family:var(--mono);font-weight:700;text-transform:uppercase;letter-spacing:.05em;font-size:13px;box-shadow:0 4px 0 var(--ink);transition:transform .15s,box-shadow .15s,background .15s}
+.tkp-root .tkp-btn{display:inline-flex;align-items:center;gap:8px;border:2px solid var(--ink);background:var(--emerald-deep);color:var(--white);border-radius:10px;padding:12px 22px;font-family:var(--mono);font-weight:700;text-transform:uppercase;letter-spacing:.05em;font-size:13px;box-shadow:0 4px 0 var(--ink);transition:transform .15s,box-shadow .15s,background .15s}
 .tkp-root .tkp-btn:hover{transform:translateY(-2px);box-shadow:0 6px 0 var(--ink);background:var(--emerald-deep)}
 .tkp-root .tkp-btn:active{transform:translateY(3px);box-shadow:0 1px 0 var(--ink)}
 .tkp-root .tkp-btn-alt{background:var(--white);color:var(--ink);border-color:var(--ink);box-shadow:0 4px 0 var(--ink)}
@@ -1367,7 +1367,7 @@ const CSS = `
 .tkp-hero-actions{margin-top:26px;display:flex;flex-wrap:wrap;gap:12px}
 .tkp-hero-right{position:relative;display:flex;justify-content:center;align-items:center}
 .tkp-hero-phone{position:relative;width:min(280px,72vw);padding:10px;background:var(--ink);border:2px solid var(--ink);border-radius:30px;box-shadow:0 28px 50px rgba(17,24,39,.25);rotate:3deg}
-.tkp-hero-phone img{display:block;width:100%;border-radius:20px}
+.tkp-hero-phone img{display:block;width:100%;height:auto;border-radius:20px}
 .tkp-hero-roll{position:absolute;right:-20px;bottom:-26px;width:130px;height:130px}
 .tkp-cue{position:relative;z-index:4;text-align:right;max-width:1260px;width:100%;margin:24px auto 0;font-family:var(--mono);font-weight:600;text-transform:uppercase;font-size:11.5px;letter-spacing:.1em;color:var(--slate)}
 
@@ -1404,7 +1404,7 @@ const CSS = `
 .tkp-note li.tkp-done{color:#B91C1C;text-decoration:line-through;opacity:.85}
 .tkp-mini-shot{width:min(240px,70%);align-self:flex-end;rotate:4deg}
 .tkp-shot{padding:8px;background:var(--ink);border:2px solid var(--ink);border-radius:22px;box-shadow:0 22px 36px -10px rgba(17,24,39,.3)}
-.tkp-shot img{display:block;width:100%;border-radius:14px}
+.tkp-shot img{display:block;width:100%;height:auto;border-radius:14px}
 
 .tkp-mask{position:relative;height:240svh;background:var(--sand)}
 .tkp-mask-stage{position:sticky;top:0;height:100svh;overflow:hidden}

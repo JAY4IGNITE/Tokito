@@ -1,5 +1,8 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 package com.teamtokito.tokito.ui.screens
 
+import com.teamtokito.tokito.R
+import com.teamtokito.tokito.ui.T
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -88,7 +91,7 @@ fun buildChatThreadSummaries(history: List<ChatHistoryEntity>): List<ChatThreadS
             val sorted = items.sortedWith(compareBy<ChatHistoryEntity> { it.timestamp }.thenBy { it.id })
             val explicitTitle = sorted.firstOrNull { it.threadTitle.isNotBlank() }?.threadTitle
             val firstUser = sorted.firstOrNull { it.role == "user" }?.message?.trim()
-            val title = (explicitTitle ?: firstUser ?: "Conversation")
+            val title = (explicitTitle ?: firstUser ?: T.s(R.string.as_conv))
                 .replace(Regex("\\s+"), " ")
                 .take(48)
             val lastMsg = sorted.last().message.replace(Regex("\\s+"), " ").trim().take(90)
@@ -148,9 +151,9 @@ fun ContextWindowSheet(
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     IconWell(icon = AppleSymbols.Sparkles, tint = barTint, size = 36.dp)
                     Column {
-                        Text("Chat Controls", style = MaterialTheme.typography.headlineSmall, color = colors.textHigh)
+                        Text(T.s(R.string.as_controls), style = MaterialTheme.typography.headlineSmall, color = colors.textHigh)
                         Text(
-                            text = "Memory & reply style",
+                            text = T.s(R.string.as_memstyle),
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.textMid
                         )
@@ -175,12 +178,12 @@ fun ContextWindowSheet(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Conversation memory",
+                            text = T.s(R.string.as_convmem),
                             style = MaterialTheme.typography.titleSmall,
                             color = colors.textHigh
                         )
                         Text(
-                            text = "${report.includedTurns} of ${report.totalTurns} turns",
+                            text = T.s(R.string.as_turns, report.includedTurns, report.totalTurns),
                             style = MaterialTheme.typography.labelSmall,
                             color = colors.textMid
                         )
@@ -222,14 +225,14 @@ fun ContextWindowSheet(
                         horizontalArrangement = Arrangement.spacedBy(Space.s)
                     ) {
                         SheetActionPill(
-                            label = "Summarize",
+                            label = T.s(R.string.as_sum),
                             tint = colors.accentText,
                             enabled = hasTurnsToCompact,
                             onClick = onCompactNow,
                             modifier = Modifier.weight(1f)
                         )
                         SheetActionPill(
-                            label = "New Chat",
+                            label = T.s(R.string.as_new_chat),
                             tint = colors.textHigh,
                             enabled = true,
                             onClick = {
@@ -244,7 +247,7 @@ fun ContextWindowSheet(
 
             // Response Style
             PresetSelectorRow(
-                title = "Reply style",
+                title = T.s(R.string.as_style),
                 options = ResponseStyle.entries.map { it.label to (settings.responseStyle == it) },
                 onSelect = { idx -> onUpdateSettings(settings.copy(responseStyle = ResponseStyle.entries[idx])) }
             )
@@ -257,8 +260,8 @@ fun ContextWindowSheet(
                 padding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
             ) {
                 SettingSwitchRow(
-                    title = "Use saved notes & tasks",
-                    subtitle = "Include relevant memories when answering",
+                    title = T.s(R.string.as_use_notes),
+                    subtitle = T.s(R.string.as_use_notes_d),
                     checked = settings.autoIncludePersonalContext,
                     onCheckedChange = { onUpdateSettings(settings.copy(autoIncludePersonalContext = it)) }
                 )
@@ -275,13 +278,13 @@ fun ContextWindowSheet(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = "Advanced settings",
+                    text = T.s(R.string.as_adv),
                     style = MaterialTheme.typography.titleSmall,
                     color = colors.textMid
                 )
                 Icon(
                     imageVector = AppleSymbols.ChevronDown,
-                    contentDescription = if (showAdvanced) "Hide advanced settings" else "Show advanced settings",
+                    contentDescription = if (showAdvanced) T.s(R.string.as_adv_hide) else T.s(R.string.as_adv_show),
                     tint = colors.textMid,
                     modifier = Modifier
                         .size(16.dp)
@@ -291,13 +294,13 @@ fun ContextWindowSheet(
 
             if (showAdvanced) {
                 PresetSelectorRow(
-                    title = "Creativity",
+                    title = T.s(R.string.as_creativity),
                     options = TemperaturePreset.entries.map { it.label to (settings.temperaturePreset == it) },
                     onSelect = { idx -> onUpdateSettings(settings.copy(temperaturePreset = TemperaturePreset.entries[idx])) }
                 )
 
                 PresetSelectorRow(
-                    title = "Memory limit",
+                    title = T.s(R.string.as_memlimit),
                     options = ContextBudgetPreset.entries.map { it.label to (settings.contextBudget == it) },
                     onSelect = { idx -> onUpdateSettings(settings.copy(contextBudget = ContextBudgetPreset.entries[idx])) }
                 )
@@ -308,10 +311,10 @@ fun ContextWindowSheet(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Custom instructions", style = MaterialTheme.typography.labelLarge, color = colors.textHigh)
+                        Text(T.s(R.string.as_custom), style = MaterialTheme.typography.labelLarge, color = colors.textHigh)
                         if (draftPrompt != settings.systemPrompt) {
                             LinkButton(
-                                text = "Save",
+                                text = T.s(R.string.c_save),
                                 color = colors.accentText,
                                 onClick = { onUpdateSettings(settings.copy(systemPrompt = draftPrompt.trim())) }
                             )
@@ -320,7 +323,7 @@ fun ContextWindowSheet(
                     TokitoTextField(
                         value = draftPrompt,
                         onValueChange = { draftPrompt = it },
-                        placeholder = "e.g. Answer in bullet points…",
+                        placeholder = T.s(R.string.as_custom_ph),
                         singleLine = false,
                         imeAction = ImeAction.Done,
                         onImeAction = { onUpdateSettings(settings.copy(systemPrompt = draftPrompt.trim())) }
@@ -334,8 +337,8 @@ fun ContextWindowSheet(
                     padding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
                 ) {
                     SettingSwitchRow(
-                        title = "Auto-summarize long chats",
-                        subtitle = "Summarize older turns instead of dropping them",
+                        title = T.s(R.string.as_autosum),
+                        subtitle = T.s(R.string.as_autosum_d),
                         checked = settings.compactOlderTurnsAutomatically,
                         onCheckedChange = { onUpdateSettings(settings.copy(compactOlderTurnsAutomatically = it)) }
                     )
@@ -393,12 +396,12 @@ fun ThreadedChatHistorySheet(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Column {
-                    Text("Conversations", style = MaterialTheme.typography.headlineMedium, color = colors.textHigh)
-                    Text("${threads.size} threads · ${history.size} messages", style = MaterialTheme.typography.bodySmall, color = colors.textMid)
+                    Text(T.s(R.string.ask_convs), style = MaterialTheme.typography.headlineMedium, color = colors.textHigh)
+                    Text(T.s(R.string.as_threads, threads.size, history.size), style = MaterialTheme.typography.bodySmall, color = colors.textMid)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     LinkButton(
-                        text = "New Chat",
+                        text = T.s(R.string.as_new_chat),
                         color = colors.accentText,
                         onClick = {
                             onNewChat()
@@ -407,7 +410,7 @@ fun ThreadedChatHistorySheet(
                     )
                     if (history.isNotEmpty()) {
                         LinkButton(
-                            text = "Clear All",
+                            text = T.s(R.string.as_clear_all),
                             color = colors.danger,
                             onClick = { confirmClearDialog = true }
                         )
@@ -420,7 +423,7 @@ fun ThreadedChatHistorySheet(
                     TokitoTextField(
                         value = searchQuery,
                         onValueChange = { searchQuery = it },
-                        placeholder = "Search threads & messages…"
+                        placeholder = T.s(R.string.as_search)
                     )
                 }
             }
@@ -433,7 +436,7 @@ fun ThreadedChatHistorySheet(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = if (searchQuery.isBlank()) "No saved conversations yet." else "No conversations match \"$searchQuery\"",
+                        text = if (searchQuery.isBlank()) T.s(R.string.as_none) else T.s(R.string.as_nomatch, searchQuery),
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.textMid
                     )
@@ -481,14 +484,14 @@ fun ThreadedChatHistorySheet(
                                         modifier = Modifier.weight(1f, fill = false)
                                     )
                                     if (isActive) {
-                                        StatusPill(text = "Open", tint = colors.accent)
+                                        StatusPill(text = T.s(R.string.c_open), tint = colors.accent)
                                     }
                                 }
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Text(text = timeStr, style = MaterialTheme.typography.labelSmall, color = colors.textLow)
                                     Icon(
                                         imageVector = AppleSymbols.Trash,
-                                        contentDescription = "Delete thread",
+                                        contentDescription = T.s(R.string.as_del),
                                         tint = colors.textLow,
                                         modifier = Modifier
                                             .size(18.dp)
@@ -507,7 +510,7 @@ fun ThreadedChatHistorySheet(
                             )
                             Spacer(Modifier.height(4.dp))
                             Text(
-                                text = "${thread.messageCount} messages",
+                                text = T.s(R.string.as_msgs, thread.messageCount),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = colors.textLow
                             )
@@ -523,11 +526,11 @@ fun ThreadedChatHistorySheet(
             onDismissRequest = { confirmClearDialog = false },
             shape = MaterialTheme.shapes.extraLarge,
             containerColor = colors.surface,
-            title = { Text("Clear All Conversations?") },
-            text = { Text("This will permanently delete every saved thread and message from your phone's database.") },
+            title = { Text(T.s(R.string.as_clear_q)) },
+            text = { Text(T.s(R.string.as_clear_msg)) },
             confirmButton = {
                 LinkButton(
-                    text = "Clear All",
+                    text = T.s(R.string.as_clear_all),
                     color = colors.danger,
                     onClick = {
                         confirmClearDialog = false
@@ -536,7 +539,7 @@ fun ThreadedChatHistorySheet(
                     }
                 )
             },
-            dismissButton = { LinkButton(text = "Cancel", onClick = { confirmClearDialog = false }) }
+            dismissButton = { LinkButton(text = T.s(R.string.c_cancel), onClick = { confirmClearDialog = false }) }
         )
     }
 }
@@ -598,11 +601,10 @@ private fun PresetSelectorRow(
     val colors = Tokito.colors
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(title, style = MaterialTheme.typography.labelLarge, color = colors.textHigh)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        androidx.compose.foundation.layout.FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             options.forEachIndexed { idx, (label, selected) ->
                 val shape = CircleShape

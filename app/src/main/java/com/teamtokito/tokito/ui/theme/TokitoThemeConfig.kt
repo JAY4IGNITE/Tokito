@@ -11,10 +11,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 
-enum class ThemeMode(val label: String) {
-    SYSTEM("System"),
-    LIGHT("Light"),
-    DARK("Dark")
+enum class ThemeMode(@androidx.annotation.StringRes val labelRes: Int) {
+    SYSTEM(com.teamtokito.tokito.R.string.theme_system),
+    LIGHT(com.teamtokito.tokito.R.string.theme_light),
+    DARK(com.teamtokito.tokito.R.string.theme_dark);
+
+    val label: String get() = com.teamtokito.tokito.ui.T.s(labelRes)
 }
 
 enum class AccentPreset(val label: String, val swatch: Color) {

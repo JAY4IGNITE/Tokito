@@ -113,3 +113,11 @@ google-services.json
 app/src/main/assets/models/*.task
 app/src/main/assets/models/*.litertlm
 app/src/main/assets/models/*.partial
+
+# Voice models and the speech engine (fetched by scripts/fetch-voices.sh, about 270 MB)
+app/libs/
+app/src/main/assets/voices/
+voice-cache/
+
+# Scratch captures, Lighthouse reports and the demo agent's data
+store-shots/

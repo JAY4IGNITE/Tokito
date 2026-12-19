@@ -89,6 +89,7 @@ import com.teamtokito.tokito.ui.components.floatingtabbar.FloatingTabBarInlineBe
 import com.teamtokito.tokito.ui.components.floatingtabbar.rememberFloatingTabBarScrollConnection
 import com.teamtokito.tokito.ui.components.rememberReducedMotion
 import com.teamtokito.tokito.security.AppLock
+import com.teamtokito.tokito.R
 import com.teamtokito.tokito.ui.components.AppMenuActions
 import com.teamtokito.tokito.ui.components.LocalAppMenu
 import com.teamtokito.tokito.ui.screens.TokitoSplash
@@ -137,6 +138,9 @@ object Routes {
     const val APPEARANCE = "settings/appearance"
     const val PROFILE = "settings/profile"
     const val EMAIL = "library/email"
+    const val SYNC = "settings/sync"
+    const val ROLES = "settings/roles"
+    const val PROTECTION = "settings/protection"
 
     const val BACKUP = "settings/backup"
     const val DOCUMENT = "settings/profile/doc/{id}"
@@ -165,6 +169,10 @@ class MainActivity : FragmentActivity() {
 
     private fun readAuthLink(intent: Intent?) {
         intent?.data?.takeIf { it.scheme == "com.teamtokito.tokito" && it.host == "auth" }?.let { authLinkState = it }
+    }
+
+    override fun attachBaseContext(newBase: android.content.Context) {
+        super.attachBaseContext(com.teamtokito.tokito.ui.AppLanguage.wrap(newBase))
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -204,6 +212,18 @@ class MainActivity : FragmentActivity() {
                 val dispatcher = remember { AssistantIntentDispatcher(context, appLauncher, tts, actionExecutor) }
 
                 val db = app.database
+
+                // ----- Voice mode (the orb to the right of the tab bar)
+                val voiceEvents by remember(db) { db.eventDao().getAllEvents() }.collectAsStateWithLifecycle(initialValue = emptyList())
+                val voiceMemories by remember(db) { db.memoryDao().getAllMemories() }.collectAsStateWithLifecycle(initialValue = emptyList())
+                var voiceOpen by remember { mutableStateOf(false) }
+                val micLauncher = rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { granted ->
+                    if (granted) voiceOpen = true else android.widget.Toast.makeText(context, context.getString(R.string.vm_no_mic), android.widget.Toast.LENGTH_LONG).show()
+                }
+                fun openVoice() {
+                    if (androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) voiceOpen = true
+                    else micLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
+                }
 
                 // ----- Profile header name (minimal global observer)
                 val profile by remember { db.userProfileDao().getUserProfile() }.collectAsStateWithLifecycle(initialValue = null)
@@ -256,11 +276,16 @@ class MainActivity : FragmentActivity() {
                     }
                 }
 
+                fun gated(p: com.teamtokito.tokito.security.Permission, go: () -> Unit) {
+                    if (com.teamtokito.tokito.security.Rbac.require(context, p)) go()
+                    else android.widget.Toast.makeText(context, context.getString(R.string.rl_forbidden), android.widget.Toast.LENGTH_SHORT).show()
+                }
+
                 val menuActions = remember(navController, profileName) {
                     AppMenuActions(
                         profileName = profileName,
-                        onPersonalDetails = { navController.navigate(Routes.PROFILE) { launchSingleTop = true } },
-                        onBackup = { navController.navigate(Routes.BACKUP) { launchSingleTop = true } },
+                        onPersonalDetails = { gated(com.teamtokito.tokito.security.Permission.ViewPersonalData) { navController.navigate(Routes.PROFILE) { launchSingleTop = true } } },
+                        onBackup = { gated(com.teamtokito.tokito.security.Permission.ChangeSettings) { navController.navigate(Routes.BACKUP) { launchSingleTop = true } } },
                         onAppearance = { navController.navigate(Routes.APPEARANCE) { launchSingleTop = true } },
                         onSettings = { navController.navigate(Routes.SETTINGS) { launchSingleTop = true } }
                     )
@@ -465,7 +490,13 @@ class MainActivity : FragmentActivity() {
                                         onOpenBackup = { navController.navigate(Routes.BACKUP) { launchSingleTop = true } },
                                         onOpenAppearance = { navController.navigate(Routes.APPEARANCE) { launchSingleTop = true } },
                                         onOpenEmail = { navController.navigate(Routes.EMAIL) { launchSingleTop = true } },
-
+                                        onOpenSync = { navController.navigate(Routes.SYNC) { launchSingleTop = true } },
+                                        onOpenRoles = { navController.navigate(Routes.ROLES) { launchSingleTop = true } },
+                                        onOpenProtection = { navController.navigate(Routes.PROTECTION) { launchSingleTop = true } },
+                                        onReplayOnboarding = {
+                                            prefs.edit().putBoolean("onboarding_stepper_completed", false).apply()
+                                            stepperOnboarded = false
+                                        },
                                         onBack = { navController.safePopFrom(entry) }
                                     )
                                 }
@@ -488,6 +519,15 @@ class MainActivity : FragmentActivity() {
                                 }
                                 composable(Routes.BACKUP) { entry ->
                                     BackupScreen(onBack = { navController.safePopFrom(entry) })
+                                }
+                                composable(Routes.SYNC) { entry ->
+                                    com.teamtokito.tokito.ui.screens.DeviceSyncScreen(onBack = { navController.safePopFrom(entry) })
+                                }
+                                composable(Routes.PROTECTION) { entry ->
+                                    com.teamtokito.tokito.ui.screens.ProtectionScreen(onBack = { navController.safePopFrom(entry) })
+                                }
+                                composable(Routes.ROLES) { entry ->
+                                    com.teamtokito.tokito.ui.screens.RolesScreen(onBack = { navController.safePopFrom(entry) })
                                 }
                                 composable(Routes.EMAIL) { entry ->
                                     com.teamtokito.tokito.ui.screens.EmailHubScreen(onBack = { navController.safePopFrom(entry) })
@@ -553,7 +593,7 @@ class MainActivity : FragmentActivity() {
                                             selected = false,
                                             onClick = { com.teamtokito.tokito.security.ScanGuardActivity.open(context) },
                                             icon = { androidx.compose.material3.Icon(com.teamtokito.tokito.ui.components.AppleSymbols.QrCode, null) },
-                                            label = { androidx.compose.material3.Text("Scan", maxLines = 1) },
+                                            label = { androidx.compose.material3.Text(com.teamtokito.tokito.ui.T.s(R.string.tb_scan), maxLines = 1) },
                                             colors = androidx.compose.material3.NavigationRailItemDefaults.colors(
                                                 unselectedIconColor = railColors.textMid,
                                                 unselectedTextColor = railColors.textMid
@@ -568,8 +608,21 @@ class MainActivity : FragmentActivity() {
                                     navController.selectTab(tab, route)
                                 },
                                 onScan = { com.teamtokito.tokito.security.ScanGuardActivity.open(context) },
-                                modifier = Modifier.align(Alignment.BottomCenter)
+                                modifier = Modifier.align(Alignment.BottomCenter).padding(end = 70.dp)
                             )
+                            if (!rail) {
+                                com.teamtokito.tokito.ui.components.VoiceOrbButton(
+                                    onClick = { openVoice() },
+                                    modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = Space.gutter, bottom = 12.dp)
+                                )
+                            }
+                            if (voiceOpen) {
+                                com.teamtokito.tokito.ui.components.VoiceModeOverlay(
+                                    dispatcher = dispatcher,
+                                    data = { voiceEvents to voiceMemories },
+                                    onClose = { voiceOpen = false }
+                                )
+                            }
                         }
 
                         if (locked && !showSplash) {

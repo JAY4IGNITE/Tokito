@@ -90,18 +90,22 @@ class TtsEngine(private val context: Context) : TextToSpeech.OnInitListener {
         currentVoice = voice
         val t = tts ?: return
         try {
-            val langResult = t.setLanguage(voice.locale)
+            var locale = com.teamtokito.tokito.ui.AppLanguage.ttsLocale(context) ?: voice.locale
+            var langResult = t.setLanguage(locale)
             if (langResult == TextToSpeech.LANG_MISSING_DATA || langResult == TextToSpeech.LANG_NOT_SUPPORTED) {
-                t.setLanguage(Locale.US)
+                // No Telugu or Hindi voice installed: fall back to the persona's own language.
+                locale = voice.locale
+                langResult = t.setLanguage(locale)
+                if (langResult == TextToSpeech.LANG_MISSING_DATA || langResult == TextToSpeech.LANG_NOT_SUPPORTED) t.setLanguage(Locale.US)
             }
             // Best effort matching native Android engine voices
             val available = runCatching { t.voices }.getOrNull()
             if (!available.isNullOrEmpty()) {
                 val match = available.find { sysVoice ->
                     !sysVoice.isNetworkConnectionRequired &&
-                        sysVoice.locale.language == voice.locale.language &&
+                        sysVoice.locale.language == locale.language &&
                         voice.preferredKeywords.any { kw -> sysVoice.name.contains(kw, ignoreCase = true) }
-                } ?: available.find { it.locale.language == voice.locale.language }
+                } ?: available.find { it.locale.language == locale.language }
                 if (match != null) {
                     t.voice = match
                 }

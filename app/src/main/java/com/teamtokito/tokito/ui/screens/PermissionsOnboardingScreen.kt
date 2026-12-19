@@ -59,7 +59,7 @@ import com.teamtokito.tokito.ui.components.rememberHaptics
 import com.teamtokito.tokito.ui.theme.Tokito
 
 /**
- * First run. One grouped list of what Tokito needs and why, each row turning from "Allow" to "On"
+ * First run. One grouped list of what Tokito needs and why, each row turning from androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.c_allow) to androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.c_on)
  * in place as the grant lands (with a confirm haptic on that frame). Continue unlocks once the
  * three required grants are in; "Not now" lets someone look around first.
  */
@@ -104,10 +104,14 @@ fun PermissionsOnboardingScreen(
 
     val colors = Tokito.colors
 
+    val s_pm_notif_h = androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.pm_notif_h)
+    val s_pm_notif_f = androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.pm_notif_f)
+    val s_pm_opt_h = androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.pm_opt_h)
+    val s_pm_opt_f = androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.pm_opt_f)
     LargeTitleScaffold(
-        title = "Set up Tokito",
+        title = androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.pm_title),
         subtitle = {
-            LargeTitleSubtitle("Choose which features to enable. You can use text chat without granting access.")
+            LargeTitleSubtitle(androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.pm_sub))
         },
         bottomBar = {
             Column(
@@ -127,7 +131,7 @@ fun PermissionsOnboardingScreen(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     PrimaryButton(
-                        text = if (ready) "Continue" else "Continue with limited access",
+                        text = if (ready) androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.c_continue) else androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.pm_limited),
                         enabled = true,
                         onClick = {
                             refresh()
@@ -156,39 +160,39 @@ fun PermissionsOnboardingScreen(
         }
         insetSection(
             key = "required",
-            header = "Notifications",
-            footer = "You can change access later in Settings."
+            header = s_pm_notif_h,
+            footer = s_pm_notif_f
         ) {
             row("listener", Inset.iconInset) {
-                GrantRow("Notification access", "So it can turn messages into things to do", AppleSymbols.Bell, hasNotification) {
+                GrantRow(androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.pm_na_t), androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.pm_na_d), AppleSymbols.Bell, hasNotification) {
                     PermissionChecker.openSettingsSafely(context, Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
                 }
             }
         }
         insetSection(
             key = "optional",
-            header = "Optional",
-            footer = "Notifications show reminders and warnings. Set Tokito as your link opener to check supported links."
+            header = s_pm_opt_h,
+            footer = s_pm_opt_f
         ) {
             if (Build.VERSION.SDK_INT >= 33) {
                 row("post", Inset.iconInset) {
-                    GrantRow("Show notifications", null, AppleSymbols.Bell, hasPostNotifications) {
+                    GrantRow(androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.pm_show_n), null, AppleSymbols.Bell, hasPostNotifications) {
                         postLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                     }
                 }
             }
             row("contacts", Inset.iconInset) {
-                GrantRow("Contacts", "So it can tell you who someone is", AppleSymbols.Person, hasContacts) {
+                GrantRow(androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.pm_contacts), androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.pm_contacts_d), AppleSymbols.Person, hasContacts) {
                     contactsLauncher.launch(Manifest.permission.READ_CONTACTS)
                 }
             }
             row("calendar", Inset.iconInset) {
-                GrantRow("Calendar", "So it can tell you what's coming up", AppleSymbols.Bell, hasCalendar) {
+                GrantRow(androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.pm_cal), androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.pm_cal_d), AppleSymbols.Bell, hasCalendar) {
                     calendarLauncher.launch(Manifest.permission.READ_CALENDAR)
                 }
             }
             row("links", Inset.iconInset) {
-                GrantRow("Check links before they open", "Warns about suspicious links", AppleSymbols.Shield, checksLinks) {
+                GrantRow(androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.pm_links), androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.pm_links_d), AppleSymbols.Shield, checksLinks) {
                     roleLauncher.launch(BrowserRouter.becomeLinkOpenerIntent(context))
                 }
             }
@@ -196,7 +200,7 @@ fun PermissionsOnboardingScreen(
     }
 }
 
-/** A grant: what it is, why, and "Allow" that becomes "On" where it was tapped. */
+/** A grant: what it is, why, and androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.c_allow) that becomes androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.c_on) where it was tapped. */
 @Composable
 private fun GrantRow(title: String, reason: String?, icon: ImageVector, granted: Boolean, onAllow: () -> Unit) {
     val colors = Tokito.colors
@@ -224,12 +228,12 @@ private fun GrantRow(title: String, reason: String?, icon: ImageVector, granted:
                 ) { on ->
                     if (on) {
                         Text(
-                            "On",
+                            androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.c_on),
                             style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
                             color = colors.success
                         )
                     } else {
-                        LinkButton(text = "Allow", onClick = onAllow)
+                        LinkButton(text = androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.c_allow), onClick = onAllow)
                     }
                 }
             }

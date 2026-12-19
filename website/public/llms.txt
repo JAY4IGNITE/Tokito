@@ -1,0 +1,12 @@
+# Tokito
+
+> Tokito is an on-device AI assistant and security sentry for Android. It catches deadlines in notifications, checks links and UPI QR codes for scams offline, and keeps identity documents in a hardware-backed encrypted vault. Its AI runs on the phone.
+
+## Product
+
+- [Home](https://tokito.app/): what Tokito does, how the threat checks work, and the four app screens.
+- [Releases](https://github.com/NandiVardhan2007/Tokito/releases/latest): the signed Android APK and its checksum.
+
+## Source
+
+- [Repository](https://github.com/NandiVardhan2007/Tokito): app, laptop agent and docs.

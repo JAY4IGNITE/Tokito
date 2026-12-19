@@ -1,5 +1,7 @@
 package com.teamtokito.tokito.ui.components
 
+import com.teamtokito.tokito.R
+import com.teamtokito.tokito.ui.T
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -68,7 +70,7 @@ private fun toast(context: Context, message: String) {
  * say so.
  */
 private fun launchReminder(context: Context, event: CapturedEvent) {
-    val title = event.extractedWhat ?: "Tokito reminder"
+    val title = event.extractedWhat ?: T.s(R.string.cr_reminder)
     for (action in listOf(AlarmClock.ACTION_SET_ALARM, AlarmClock.ACTION_SET_TIMER)) {
         val intent = Intent(action).apply {
             putExtra(AlarmClock.EXTRA_MESSAGE, title)
@@ -81,11 +83,11 @@ private fun launchReminder(context: Context, event: CapturedEvent) {
         } catch (e: ActivityNotFoundException) {
             // try the next one
         } catch (e: SecurityException) {
-            toast(context, "Reminders need the alarm permission")
+            toast(context, T.s(R.string.cr_alarm_perm))
             return
         }
     }
-    toast(context, "No clock app found to set a reminder")
+    toast(context, T.s(R.string.cr_no_clock))
 }
 
 private fun addToCalendar(context: Context, event: CapturedEvent) {
@@ -98,7 +100,7 @@ private fun addToCalendar(context: Context, event: CapturedEvent) {
     try {
         context.startActivity(intent)
     } catch (e: ActivityNotFoundException) {
-        toast(context, "No calendar app found")
+        toast(context, T.s(R.string.cr_no_cal))
     }
 }
 
@@ -149,7 +151,7 @@ fun CommitmentRow(
                     interactionSource = rowInteraction,
                     indication = null,
                     role = Role.Button,
-                    onClickLabel = if (expanded) "Hide actions" else "Show actions"
+                    onClickLabel = if (expanded) T.s(R.string.cr_hide) else T.s(R.string.cr_show)
                 ) { expanded = !expanded }
                 .padding(end = Inset.textInset, top = Space.xs, bottom = Space.xs),
             verticalAlignment = Alignment.CenterVertically
@@ -224,7 +226,7 @@ fun CommitmentRow(
                     verticalArrangement = Arrangement.spacedBy(Space.s)
                 ) {
                     SecondaryButton(
-                        text = if (drafting) "Drafting…" else "Reply",
+                        text = if (drafting) T.s(R.string.cr_drafting) else T.s(R.string.cr_reply),
                         icon = AppleSymbols.Reply,
                         enabled = !drafting,
                         onClick = {
@@ -232,9 +234,9 @@ fun CommitmentRow(
                             scope.launch {
                                 try {
                                     val engine = (context.applicationContext as TokitoApp).extractionEngine
-                                    reply = engine?.generateSmartReply(event) ?: "Got it, I will take care of it."
+                                    reply = engine?.generateSmartReply(event) ?: T.s(R.string.cr_gotit)
                                 } catch (e: Exception) {
-                                    toast(context, "Could not draft a reply")
+                                    toast(context, T.s(R.string.cr_nodraft))
                                 } finally {
                                     drafting = false
                                 }
@@ -242,12 +244,12 @@ fun CommitmentRow(
                         }
                     )
                     SecondaryButton(
-                        text = "Calendar",
+                        text = T.s(R.string.pm_cal),
                         icon = AppleSymbols.Calendar,
                         onClick = { addToCalendar(context, event) }
                     )
                     SecondaryButton(
-                        text = "Remind",
+                        text = T.s(R.string.cr_remind),
                         icon = AppleSymbols.Alarm,
                         onClick = { launchReminder(context, event) }
                     )
@@ -274,18 +276,18 @@ fun CommitmentRow(
                                     color = colors.accent
                                 )
                                 Text(
-                                    "Drafting smart reply…",
+                                    T.s(R.string.cr_smart),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = colors.textMid
                                 )
                             }
                         } else if (draft != null) {
-                            Text("Suggested reply", style = MaterialTheme.typography.labelMedium, color = colors.textMid)
+                            Text(T.s(R.string.cr_suggested), style = MaterialTheme.typography.labelMedium, color = colors.textMid)
                             Spacer(Modifier.height(Space.xs))
                             Text(draft, style = MaterialTheme.typography.bodyLarge, color = colors.textHigh)
                             Spacer(Modifier.height(Space.xs))
                             PrimaryButton(
-                                text = "Send",
+                                text = T.s(R.string.c_send),
                                 icon = AppleSymbols.Paperplane,
                                 fill = false,
                                 onClick = {
@@ -294,9 +296,9 @@ fun CommitmentRow(
                                         type = "text/plain"
                                     }
                                     try {
-                                        context.startActivity(Intent.createChooser(send, "Send reply").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                                        context.startActivity(Intent.createChooser(send, T.s(R.string.cr_send_reply)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                                     } catch (e: ActivityNotFoundException) {
-                                        toast(context, "No app available to send the reply")
+                                        toast(context, T.s(R.string.cr_noapp))
                                     }
                                 }
                             )

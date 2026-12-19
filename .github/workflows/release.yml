@@ -110,6 +110,17 @@ jobs:
           path: ${{ env.MODEL_PATH }}
           key: qwen3.5-0.8b-mixed48-61c65dbcaa86
 
+      # Voice mode: the speech engine library and the six offline voices (about 450 MB). Docker converts the Telugu voices.
+      - name: Cache the voices
+        uses: actions/cache@v4
+        with:
+          path: |
+            app/libs
+            app/src/main/assets/voices
+          key: voices-${{ hashFiles('scripts/fetch-voices.sh', 'scripts/convert_piper.py') }}
+      - name: Fetch the voices and speech engine
+        run: scripts/fetch-voices.sh
+
       - name: Unit tests
         run: ./gradlew :app:testDebugUnitTest -PskipModel --stacktrace
 

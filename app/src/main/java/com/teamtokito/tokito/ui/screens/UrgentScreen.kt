@@ -1,5 +1,7 @@
 package com.teamtokito.tokito.ui.screens
 
+import com.teamtokito.tokito.R
+import com.teamtokito.tokito.ui.T
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -74,23 +76,23 @@ fun UrgentScreen(
     val appCount = remember(urgent) { urgent.map { it.sourceApp }.distinct().size }
 
     LargeTitleScaffold(
-        title = "Urgent",
+        title = T.s(R.string.c_urgent),
         subtitle = {
             LargeTitleSubtitle(
                 when {
-                    !capture -> "Commitment capture paused"
-                    !access -> "Notification access is off"
-                    urgent.isEmpty() -> "Nothing high-priority right now"
-                    rest.isNotEmpty() -> "${urgent.size} high-priority · ${rest.size} upcoming"
-                    urgent.size == 1 -> "1 item needs your immediate attention"
-                    else -> "${urgent.size} items need your immediate attention"
+                    !capture -> T.s(R.string.td_paused)
+                    !access -> T.s(R.string.td_access_off)
+                    urgent.isEmpty() -> T.s(R.string.ur_nothing)
+                    rest.isNotEmpty() -> T.s(R.string.ur_counts, urgent.size, rest.size)
+                    urgent.size == 1 -> T.s(R.string.ur_one)
+                    else -> T.s(R.string.ur_many, urgent.size)
                 }
             )
         },
         actions = {
             if (urgent.isNotEmpty()) {
                 LinkButton(
-                    text = "Done all",
+                    text = T.s(R.string.ur_done_all),
                     color = colors.danger,
                     onClick = {
                         haptics.tick()
@@ -132,20 +134,20 @@ fun UrgentScreen(
                                         .background(colors.danger)
                                 )
                                 Text(
-                                    text = "Priority focus",
+                                    text = T.s(R.string.ur_focus),
                                     style = MaterialTheme.typography.titleSmall,
                                     color = colors.textHigh
                                 )
                             }
                             Spacer(Modifier.height(2.dp))
                             Text(
-                                text = "Across $appCount ${if (appCount == 1) "app" else "apps"} · Tap any item for reply, alarm or calendar",
+                                text = T.s(R.string.ur_across, appCount),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colors.textMid
                             )
                         }
                         ChipButton(
-                            label = "Ask",
+                            label = T.s(R.string.tab_ask),
                             icon = AppleSymbols.ChatBubble,
                             tint = colors.accent,
                             onClick = {
@@ -162,7 +164,7 @@ fun UrgentScreen(
                     SearchField(
                         value = query,
                         onValueChange = { query = it },
-                        placeholder = "Search urgent items & apps",
+                        placeholder = T.s(R.string.ur_search),
                         modifier = Modifier
                             .padding(horizontal = Space.gutter)
                             .padding(top = Space.s, bottom = Space.xs)
@@ -190,33 +192,33 @@ fun UrgentScreen(
                                 else -> AppleSymbols.CheckCircle
                             },
                             title = when {
-                                !capture -> "Resume commitments"
-                                !access -> "Find urgent alerts automatically"
-                                isSearchEmpty -> "No matching urgent items"
-                                else -> "No urgent commitments"
+                                !capture -> T.s(R.string.td_resume)
+                                !access -> T.s(R.string.ur_find_auto)
+                                isSearchEmpty -> T.s(R.string.ur_nomatch)
+                                else -> T.s(R.string.td_no_urgent)
                             },
                             message = when {
-                                !capture -> "Turn on Find commitments in Settings to collect new deadlines."
-                                !access -> "Allow notification access so Tokito can catch urgent items as they arrive."
-                                isSearchEmpty -> "Try searching by app name, person, category, or keyword."
-                                rest.isNotEmpty() -> "Everything high-priority is handled. You still have ${rest.size} upcoming items on Today."
-                                else -> "High-priority deadlines, alerts, and bills will appear here as they arrive."
+                                !capture -> T.s(R.string.ur_m_resume)
+                                !access -> T.s(R.string.ur_m_access)
+                                isSearchEmpty -> T.s(R.string.ur_m_search)
+                                rest.isNotEmpty() -> T.s(R.string.ur_m_handled, rest.size)
+                                else -> T.s(R.string.ur_m_empty)
                             }
                         )
                         when {
                             !capture || !access -> {
                                 PrimaryButton(
-                                    "Open settings",
+                                    T.s(R.string.td_open_settings),
                                     onOpenSettings,
                                     Modifier.padding(horizontal = Space.l)
                                 )
                                 Spacer(Modifier.height(Space.xs))
                             }
                             isSearchEmpty -> {
-                                LinkButton("Clear search", onClick = { query = "" })
+                                LinkButton(T.s(R.string.ur_clear_search), onClick = { query = "" })
                             }
                             rest.isNotEmpty() && onBack != null -> {
-                                SecondaryButton("Review upcoming (${rest.size})", onClick = {
+                                SecondaryButton(T.s(R.string.ur_review, rest.size), onClick = {
                                     haptics.tick()
                                     onBack()
                                 })
@@ -224,7 +226,7 @@ fun UrgentScreen(
                             }
                         }
                         if (!isSearchEmpty) {
-                            LinkButton("Ask Tokito", onOpenAsk)
+                            LinkButton(T.s(R.string.c_ask_tokito), onOpenAsk)
                         }
                     }
                 }
@@ -248,16 +250,16 @@ fun UrgentScreen(
             onDismissRequest = { confirmDoneAll = false },
             shape = MaterialTheme.shapes.extraLarge,
             containerColor = colors.surface,
-            title = { Text("Mark all urgent items done?", color = colors.textHigh) },
+            title = { Text(T.s(R.string.ur_q), color = colors.textHigh) },
             text = {
                 Text(
-                    "This clears all ${urgent.size} urgent commitments from your active queue.",
+                    T.s(R.string.ur_q_msg, urgent.size),
                     color = colors.textMid
                 )
             },
             confirmButton = {
                 LinkButton(
-                    text = "Done all",
+                    text = T.s(R.string.ur_done_all),
                     color = colors.danger,
                     onClick = {
                         confirmDoneAll = false
@@ -267,7 +269,7 @@ fun UrgentScreen(
                 )
             },
             dismissButton = {
-                LinkButton(text = "Cancel", onClick = { confirmDoneAll = false })
+                LinkButton(text = T.s(R.string.c_cancel), onClick = { confirmDoneAll = false })
             }
         )
     }

@@ -23,6 +23,12 @@ object LinkGuardNotifier {
     private const val TAG = "LinkGuardNotifier"
     private const val CHANNEL_ID = "tokito_linkguard"
 
+    private fun alertAction(context: Context, action: String, url: String, reason: String = ""): PendingIntent = PendingIntent.getBroadcast(
+        context, (action + url).hashCode(),
+        Intent(context, LinkAlertReceiver::class.java).setAction(action).putExtra(LinkAlertReceiver.EXTRA_URL, url).putExtra(LinkAlertReceiver.EXTRA_REASON, reason),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+    )
+
     fun showDangerAlert(context: Context, url: String, verdict: LinkChecker.Verdict) {
         // API 33+: posting without POST_NOTIFICATIONS throws SecurityException. The runtime
         // request lives in onboarding; here we only guard and explain why nothing was shown.
@@ -70,6 +76,9 @@ object LinkGuardNotifier {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setContentIntent(tapIntent)
+            .addAction(0, context.getString(com.teamtokito.tokito.R.string.lg_block_site), alertAction(context, LinkAlertReceiver.BLOCK, url))
+            .addAction(0, context.getString(com.teamtokito.tokito.R.string.lg_ignore), alertAction(context, LinkAlertReceiver.IGNORE, url))
+            .addAction(0, context.getString(com.teamtokito.tokito.R.string.lg_listen), alertAction(context, LinkAlertReceiver.LISTEN, url, topReason))
             .setAutoCancel(true)
             .build()
 

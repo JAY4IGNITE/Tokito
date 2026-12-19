@@ -1,5 +1,7 @@
 package com.teamtokito.tokito.ui.screens
 
+import com.teamtokito.tokito.R
+import com.teamtokito.tokito.ui.T
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -61,7 +63,6 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private val TodayFilters = listOf("All", "Urgent", "Coming up")
 
 /**
  * Today: what needs your attention and what Tokito handled for you.
@@ -85,13 +86,16 @@ fun TodayScreen(
     val sourceNames = rememberSourceAppNames(events)
     var filterIndex by rememberSaveable { mutableIntStateOf(0) }
 
+    val sUrgent = androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.c_urgent)
+    val sNeeds = androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.td_needs)
+    val sComing = androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.td_coming)
     LargeTitleScaffold(
-        title = "Today",
+        title = androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.tab_today),
         eyebrow = today,
         listState = listState,
         subtitle = {
             if (!capture || !access) androidx.compose.material3.Text(
-                if (!capture) "Commitment capture paused" else "Notification access is off",
+                if (!capture) androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.td_paused) else androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.td_access_off),
                 style = androidx.compose.material3.MaterialTheme.typography.bodyMedium, color = colors.textMid
             ) else if (!loading) TodayCounts(total = events.size, urgent = urgent.size)
         },
@@ -114,7 +118,7 @@ fun TodayScreen(
                 horizontalArrangement = Arrangement.spacedBy(Space.s)
             ) {
                 ShortcutPillTile(
-                    title = "Urgent",
+                    title = androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.c_urgent),
                     count = "${urgent.size}",
                     icon = AppleSymbols.Bell,
                     tint = if (urgent.isNotEmpty()) colors.accent else colors.textHigh,
@@ -132,7 +136,7 @@ fun TodayScreen(
         if (showFilterTabs) {
             item(key = "today-filter") {
                 SegmentedTabs(
-                    options = TodayFilters,
+                    options = listOf(androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.c_all), androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.c_urgent), androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.td_coming)),
                     selectedIndex = filterIndex,
                     onSelect = { filterIndex = it },
                     modifier = Modifier
@@ -166,31 +170,31 @@ fun TodayScreen(
                     EmptyState(
                         icon = if (!capture || !access) AppleSymbols.Bell else AppleSymbols.CheckCircle,
                         title = when {
-                            !capture -> "Resume commitments"
-                            !access -> "Find deadlines in notifications"
-                            filterIndex == 1 -> "No urgent commitments"
-                            filterIndex == 2 -> "No upcoming commitments"
-                            else -> "Nothing needs you"
+                            !capture -> androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.td_resume)
+                            !access -> androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.td_find)
+                            filterIndex == 1 -> androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.td_no_urgent)
+                            filterIndex == 2 -> androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.td_no_upcoming)
+                            else -> androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.td_nothing)
                         },
                         message = when {
-                            !capture -> "Turn on Find commitments in Settings to collect new items."
-                            !access -> "Allow notification access to see new commitments here. You can still use Ask."
-                            filterIndex == 1 && rest.isNotEmpty() -> "Nothing high-priority right now. You have ${rest.size} other pending items under All."
-                            filterIndex == 1 -> "Nothing high-priority needs your attention right now."
-                            filterIndex == 2 && urgent.isNotEmpty() -> "All ${urgent.size} pending commitments are marked Urgent."
-                            else -> "New commitments will appear here as they arrive."
+                            !capture -> androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.td_m_resume)
+                            !access -> androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.td_m_access)
+                            filterIndex == 1 && rest.isNotEmpty() -> androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.td_m_hp_rest, rest.size)
+                            filterIndex == 1 -> androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.td_m_hp)
+                            filterIndex == 2 && urgent.isNotEmpty() -> androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.td_m_all_urgent, urgent.size)
+                            else -> androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.td_m_new)
                         }
                     )
                     if (!capture || !access) {
                         com.teamtokito.tokito.ui.components.PrimaryButton(
-                            "Open settings",
+                            androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.td_open_settings),
                             onOpenSettings,
                             Modifier.padding(horizontal = Space.l)
                         )
                         Spacer(Modifier.height(Space.xs))
                     } else if (filterIndex != 0 && events.isNotEmpty()) {
                         com.teamtokito.tokito.ui.components.SecondaryButton(
-                            "Show all (${events.size})",
+                            androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.td_show_all, events.size),
                             {
                                 haptics.tick()
                                 filterIndex = 0
@@ -198,7 +202,7 @@ fun TodayScreen(
                         )
                         Spacer(Modifier.height(Space.xs))
                     }
-                    com.teamtokito.tokito.ui.components.LinkButton("Ask Tokito", onOpenAsk)
+                    com.teamtokito.tokito.ui.components.LinkButton(androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.c_ask_tokito), onOpenAsk)
                 }
             }
         }
@@ -207,12 +211,12 @@ fun TodayScreen(
         val showRest = filterIndex == 0 || filterIndex == 2
 
         if (showUrgent) {
-            commitmentSection("urgent", "Urgent", urgent, sourceNames, onDone)
+            commitmentSection("urgent", sUrgent, urgent, sourceNames, onDone)
         }
         if (showRest) {
             commitmentSection(
                 "coming-up",
-                if (urgent.isEmpty() || filterIndex == 2) "Needs you" else "Coming up",
+                if (urgent.isEmpty() || filterIndex == 2) sNeeds else sComing,
                 rest,
                 sourceNames,
                 onDone
@@ -227,18 +231,18 @@ private fun TodayCounts(total: Int, urgent: Int) {
     val colors = Tokito.colors
     val style = MaterialTheme.typography.bodyMedium
     if (total == 0) {
-        Text("You're all caught up", style = style, color = colors.textMid)
+        Text(androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.td_caught_up), style = style, color = colors.textMid)
         return
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
-            text = "$total need you",
+            text = T.s(R.string.td_need_you, total),
             style = style.metricNumber(),
             color = colors.textMid
         )
         if (urgent > 0) {
             Spacer(Modifier.width(Space.s))
-            UrgentBadge(text = "$urgent urgent")
+            UrgentBadge(text = T.s(R.string.td_n_urgent, urgent))
         }
     }
 }
@@ -256,7 +260,7 @@ internal fun LazyListScope.commitmentSection(
         rows(events, key = { it.id }, separatorInset = CommitmentTextInset) { event ->
             SwipeActionBox(
                 startAction = SwipeAction(
-                    label = "Done",
+                    label = T.s(R.string.c_done),
                     icon = AppleSymbols.CheckCircle,
                     tint = Tokito.colors.success,
                     removes = true,
@@ -343,7 +347,7 @@ fun ActionRow(item: AutomationHistory, colors: TokitoColors) {
     InsetRow(
         title = humaniseAction(item.actionType),
         subtitle = listOfNotNull(
-            relativeTime(item.executedAt) + if (item.userConfirmed) " · Confirmed" else "",
+            relativeTime(item.executedAt) + if (item.userConfirmed) T.s(R.string.td_confirmed) else "",
             actionDetail(item)
         ).joinToString(" · "),
         subtitleLines = 2,
@@ -392,8 +396,8 @@ internal fun buildTodayActivityMetrics(
 
 private fun outcomeLook(outcome: Outcome, colors: TokitoColors): Triple<ImageVector, Color, String?> = when (outcome) {
     Outcome.Success -> Triple(AppleSymbols.CheckCircle, colors.success, null)
-    Outcome.Failed -> Triple(AppleSymbols.ExclamationCircle, colors.danger, "Failed")
-    Outcome.Cancelled -> Triple(AppleSymbols.Block, colors.warning, "Cancelled")
+    Outcome.Failed -> Triple(AppleSymbols.ExclamationCircle, colors.danger, T.s(R.string.td_failed))
+    Outcome.Cancelled -> Triple(AppleSymbols.Block, colors.warning, T.s(R.string.td_cancelled))
     Outcome.Pending -> Triple(AppleSymbols.Alarm, colors.textMid, "Pending")
     Outcome.Other -> Triple(AppleSymbols.InfoCircle, colors.info, null)
 }

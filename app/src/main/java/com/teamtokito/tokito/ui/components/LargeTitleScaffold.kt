@@ -1,5 +1,7 @@
 package com.teamtokito.tokito.ui.components
 
+import com.teamtokito.tokito.R
+import com.teamtokito.tokito.ui.T
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -90,7 +92,7 @@ fun LargeTitleScaffold(
     subtitle: (@Composable () -> Unit)? = null,
     listState: LazyListState = rememberLazyListState(),
     onBack: (() -> Unit)? = null,
-    backLabel: String = "Back",
+    backLabel: String = T.s(R.string.c_back),
     actions: @Composable RowScope.() -> Unit = {},
     bottomBar: (@Composable () -> Unit)? = null,
     content: LazyListScope.() -> Unit
@@ -212,34 +214,33 @@ fun LargeTitleScaffold(
                 progressProvider = if (showHeaderGlass) ({ smoothStep(0.20f, 1f, progressState.value) }) else null,
                 component = GlassComponent.HEADER
             ) {
-                Box(
+                // Back | title | actions share one row, so the title centres in what is left and
+                // can never run under a crowded set of action buttons.
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(top = statusTop)
                         .heightIn(min = NavBarHeight)
-                        .padding(start = Space.gutter, end = 12.dp)
+                        .padding(start = Space.gutter, end = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     if (onBack != null) {
-                        NavBarBackButton(
-                            onClick = onBack,
-                            label = backLabel,
-                            modifier = Modifier.align(Alignment.CenterStart)
+                        NavBarBackButton(onClick = onBack, label = backLabel)
+                    }
+                    Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                        Text(
+                            title,
+                            style = MaterialTheme.typography.titleLarge,
+                            color = colors.textHigh,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .padding(horizontal = Space.xs)
+                                .clearAndSetSemantics { }
+                                .graphicsLayer { alpha = smoothStep(0.75f, 1f, progressState.value) }
                         )
                     }
-                    Text(
-                        title,
-                        style = MaterialTheme.typography.titleLarge,
-                        color = colors.textHigh,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .align(Alignment.Center)
-                            .padding(horizontal = 108.dp)
-                            .clearAndSetSemantics { }
-                            .graphicsLayer { alpha = smoothStep(0.75f, 1f, progressState.value) }
-                    )
                     Row(
-                        modifier = Modifier.align(Alignment.CenterEnd),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(Space.xs),
                         content = actions
@@ -355,7 +356,7 @@ private fun ArchitecturalBackdrop(
 fun NavBarBackButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    label: String = "Back"
+    label: String = T.s(R.string.c_back)
 ) {
     val colors = Tokito.colors
     val haptics = rememberHaptics()
