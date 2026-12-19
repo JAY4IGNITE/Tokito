@@ -1,5 +1,5 @@
 #!/bin/sh
-# Fetches the offline voices and speech engine Voice mode needs (about 450 MB, not kept in git):
+# Fetches the offline voices and speech engine Voice mode needs (about 250 MB after shrinking, not kept in git):
 #   - sherpa-onnx 1.12.23 AAR (2.x dropped the built-in espeak pronunciation these voices need) (Apache-2.0): the on-device speech engine
 #   - Piper neural voices (MIT), via sherpa-onnx's converted copies for English and Hindi, and converted here for Telugu:
 #       en  female Amy, male Ryan        hi  female Priyamvada, male Pratham        te  female Padmavathi, male Venkatesh
@@ -30,4 +30,7 @@ for v in padmavathi:te-f venkatesh:te-m; do
   MSYS_NO_PATHCONV=1 docker run --rm -v "$(pwd -W 2>/dev/null || pwd):/w" -w /w python:3.11-slim sh -c \
     "pip install -q onnx && python scripts/convert_piper.py $C/te-$name/m.onnx $A/$dir"
 done
+# Halve every voice: float16 weights, cast back to float32 on load (scripts/shrink_voice.py). Already-shrunk files are skipped.
+MSYS_NO_PATHCONV=1 docker run --rm -v "$(pwd -W 2>/dev/null || pwd):/w" -w /w python:3.11-slim sh -c \
+  "pip install -q onnx numpy && for d in en-f en-m hi-f hi-m te-f te-m; do python scripts/shrink_voice.py $A/\$d/model.onnx; done"
 echo "Voices ready in $A"

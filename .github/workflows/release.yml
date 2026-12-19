@@ -144,7 +144,7 @@ jobs:
           path: |
             app/libs
             app/src/main/assets/voices
-          key: voices-${{ hashFiles('scripts/fetch-voices.sh', 'scripts/convert_piper.py') }}
+          key: voices-${{ hashFiles('scripts/fetch-voices.sh', 'scripts/convert_piper.py', 'scripts/shrink_voice.py') }}
       - name: Fetch the voices and speech engine
         run: sh scripts/fetch-voices.sh
 
