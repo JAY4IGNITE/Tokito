@@ -24,7 +24,7 @@ object LinkChecker {
         val v = LinkScanner.scan(url)
         if (com.teamtokito.tokito.sync.ThreatSync.isBlocked(context, v.host)) {
             return Verdict(v.url, v.host, LinkScanner.RiskLevel.DANGER, 100,
-                listOf(context.getString(com.teamtokito.tokito.R.string.lg_on_blocklist)) + v.reasons)
+                listOf(context.getString(com.teamtokito.tokito.R.string.lg_on_blocklist)) + v.reasons.map(ReasonText::localize))
         }
         // The trained URL model can raise a clean-looking link to CAUTION, never to DANGER on its own.
         if (v.level == LinkScanner.RiskLevel.SAFE) {
@@ -35,6 +35,6 @@ object LinkChecker {
                     listOf(context.getString(com.teamtokito.tokito.R.string.lg_model_flag, (p * 100).toInt())))
             }
         }
-        return Verdict(v.url, v.host, v.level, v.score, v.reasons)
+        return Verdict(v.url, v.host, v.level, v.score, v.reasons.map(ReasonText::localize))
     }
 }

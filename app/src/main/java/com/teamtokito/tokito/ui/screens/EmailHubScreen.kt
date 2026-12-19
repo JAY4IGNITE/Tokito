@@ -439,7 +439,7 @@ fun EmailHubScreen(onBack: (() -> Unit)? = null) {
                             color = colors.textHigh
                         )
                         mail.threatReasons.lines().filter { it.isNotBlank() }.forEach { reason ->
-                            Text("• $reason", style = MaterialTheme.typography.bodySmall, color = colors.textMid)
+                            Text("• ${com.teamtokito.tokito.security.ReasonText.localize(reason)}", style = MaterialTheme.typography.bodySmall, color = colors.textMid)
                         }
                     }
                 }

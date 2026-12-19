@@ -258,6 +258,8 @@ fun InsetRow(
             .fillMaxWidth()
             .heightIn(min = Inset.rowMinHeight)
             .background(highlight)
+            // A row that hosts a switch is read as one item: the title, then the switch and its state.
+            .then(if (onClick == null && trailing != null) Modifier.semantics(mergeDescendants = true) {} else Modifier)
             .then(
                 if (onClick != null) Modifier.clickable(
                     interactionSource = interaction,

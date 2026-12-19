@@ -364,7 +364,7 @@ fun SquishSwitch(
             .semantics {
                 role = Role.Switch
                 toggleableState = if (checked) ToggleableState.On else ToggleableState.Off
-                stateDescription = if (checked) "On" else "Off"
+                stateDescription = if (checked) com.teamtokito.tokito.ui.T.s(com.teamtokito.tokito.R.string.c_on) else com.teamtokito.tokito.ui.T.s(com.teamtokito.tokito.R.string.c_off)
                 if (enabled) {
                     onClick {
                         haptics.tick()

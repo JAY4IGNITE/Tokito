@@ -148,7 +148,7 @@ fun ProfileScreen(onOpenDocument: (Long) -> Unit = {}, onBack: (() -> Unit)? = n
         if (activity == null || prompting) return
         prompting = true
         try {
-            when (AppLock.authenticate(activity, "Unlock personal details", "Your ID documents are protected")) {
+            when (AppLock.authenticate(activity, T.s(R.string.pf_unlock_t), T.s(R.string.pf_protected))) {
                 AppLock.Outcome.Unlocked -> {
                     noScreenLock = false
                     unlocked = true
@@ -213,11 +213,11 @@ private fun LockedPlaceholder(noScreenLock: Boolean, onUnlock: () -> Unit, onBac
     ) {
         Icon(AppleSymbols.Lock, contentDescription = null, tint = colors.textMid, modifier = Modifier.size(48.dp))
         Spacer(Modifier.height(Space.m))
-        Text("Personal details are locked", style = MaterialTheme.typography.headlineSmall, color = colors.textHigh, textAlign = TextAlign.Center)
+        Text(T.s(R.string.pf_locked), style = MaterialTheme.typography.headlineSmall, color = colors.textHigh, textAlign = TextAlign.Center)
         Spacer(Modifier.height(Space.xs))
-        Text(if (noScreenLock) "Set a device screen lock, then return here to unlock your documents." else "Your ID documents stay encrypted until you unlock.", style = MaterialTheme.typography.bodyMedium, color = colors.textMid, textAlign = TextAlign.Center)
+        Text(if (noScreenLock) T.s(R.string.pf_set_lock) else T.s(R.string.pf_stay_enc), style = MaterialTheme.typography.bodyMedium, color = colors.textMid, textAlign = TextAlign.Center)
         Spacer(Modifier.height(Space.xl))
-        PrimaryButton(text = if (noScreenLock) "Set up screen lock" else "Unlock", onClick = onUnlock, fill = false)
+        PrimaryButton(text = if (noScreenLock) T.s(R.string.lk_setup) else T.s(R.string.lk_unlock), onClick = onUnlock, fill = false)
         if (onBack != null) {
             Spacer(Modifier.height(Space.s))
             LinkButton(text = T.s(R.string.c_back), color = colors.textMid, onClick = onBack)
@@ -314,19 +314,19 @@ private fun PersonalDetailsContent(
         if (res.resultCode != Activity.RESULT_OK) return@rememberLauncherForActivityResult
         val pages = GmsDocumentScanningResult.fromActivityResultIntent(res.data)?.pages?.map { it.imageUri }.orEmpty()
         if (pages.isEmpty()) return@rememberLauncherForActivityResult
-        working = "Reading the document"
+        working = T.s(R.string.pf_read_doc)
         scope.launch { handle(DocumentIntake.fromImages(context, pages)) }
     }
     val photoLauncher = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         AppLock.endExternalTask()
         if (uri == null) return@rememberLauncherForActivityResult
-        working = "Reading the photo"
+        working = T.s(R.string.pf_read_photo)
         scope.launch { handle(DocumentIntake.fromImages(context, listOf(uri))) }
     }
     val pdfLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         AppLock.endExternalTask()
         if (uri == null) return@rememberLauncherForActivityResult
-        working = "Reading the PDF"
+        working = T.s(R.string.pf_read_pdf)
         scope.launch { handle(DocumentIntake.fromPdf(context, uri), uri) }
     }
 
@@ -344,26 +344,26 @@ private fun PersonalDetailsContent(
                 scanLauncher.launch(IntentSenderRequest.Builder(it).build())
             }
             .addOnFailureListener {
-                statusMessage = "The scanner isn't available on this phone. Choose a photo instead." to true
+                statusMessage = T.s(R.string.pf_no_scanner) to true
             }
     }
 
     LargeTitleScaffold(
-        title = "Personal details",
-        subtitle = { LargeTitleSubtitle("Encrypted on this phone. Used to fill forms for you.") },
+        title = T.s(R.string.am_personal),
+        subtitle = { LargeTitleSubtitle(T.s(R.string.pf_sub)) },
         onBack = onBack,
         actions = {
-            BarIconButton(icon = AppleSymbols.Plus, contentDescription = "Add a document", onClick = { addSheet = true })
+            BarIconButton(icon = AppleSymbols.Plus, contentDescription = T.s(R.string.pf_add_doc), onClick = { addSheet = true })
             if (dirty) {
                 LinkButton(
-                    text = "Save",
+                    text = T.s(R.string.c_save),
                     style = MaterialTheme.typography.titleLarge,
                     modifier = Modifier.padding(end = Space.s),
                     onClick = {
                         scope.launch {
                             db.userProfileDao().insertOrUpdateProfile(current)
                             saved = current
-                            statusMessage = "Details saved." to false
+                            statusMessage = T.s(R.string.pf_saved) to false
                             haptics.confirm()
                         }
                     }
@@ -386,97 +386,97 @@ private fun PersonalDetailsContent(
 
         insetSection(
             key = "ids",
-            header = "ID numbers"
+            header = T.s(R.string.pf_idnums)
         ) {
             row("aadhaar", Inset.iconInset) {
                 InsetRow(
-                    title = "Aadhaar",
+                    title = T.s(R.string.dv_f_aadhaar),
                     icon = AppleSymbols.TouchId,
                     iconTint = colors.accent,
-                    value = identity.aadhaarNumber.ifBlank { "Not added" }.let { if (revealAadhaar) it else IdParser.maskAadhaar(it) },
+                    value = identity.aadhaarNumber.ifBlank { T.s(R.string.pf_notadded) }.let { if (revealAadhaar) it else IdParser.maskAadhaar(it) },
                     onClick = if (identity.aadhaarNumber.isNotBlank()) ({ requireSensitive { revealAadhaar = !revealAadhaar } }) else null
                 )
             }
             row("pan", Inset.iconInset) {
                 InsetRow(
-                    title = "PAN",
+                    title = T.s(R.string.dv_f_pan),
                     icon = AppleSymbols.CreditCard,
                     iconTint = colors.info,
-                    value = identity.panNumber.ifBlank { "Not added" }.let { if (revealPan) it else IdParser.maskPan(it) },
+                    value = identity.panNumber.ifBlank { T.s(R.string.pf_notadded) }.let { if (revealPan) it else IdParser.maskPan(it) },
                     onClick = if (identity.panNumber.isNotBlank()) ({ requireSensitive { revealPan = !revealPan } }) else null
                 )
             }
             row("ration", Inset.iconInset) {
                 InsetRow(
-                    title = "Ration card",
+                    title = T.s(R.string.dv_f_ration),
                     icon = AppleSymbols.DocText,
                     iconTint = colors.success,
-                    value = identity.rationCardNumber.ifBlank { "Not added" }
+                    value = identity.rationCardNumber.ifBlank { T.s(R.string.pf_notadded) }
                 )
             }
             row("edit") {
-                InsetRow(title = "Edit ID details", chevron = true, onClick = { requireSensitive { editingIdentity = true } })
+                InsetRow(title = T.s(R.string.pf_edit_id), chevron = true, onClick = { requireSensitive { editingIdentity = true } })
             }
         }
 
         insetSection(
             key = "bank",
-            header = "Bank account"
+            header = T.s(R.string.pf_bank_acc)
         ) {
             row("bank_name", Inset.iconInset) {
                 InsetRow(
-                    title = "Bank",
+                    title = T.s(R.string.pf_bank),
                     icon = AppleSymbols.BuildingColumns,
                     iconTint = colors.accent,
-                    value = identity.bankName.ifBlank { "Not added" }
+                    value = identity.bankName.ifBlank { T.s(R.string.pf_notadded) }
                 )
             }
             row("account_num", Inset.iconInset) {
                 InsetRow(
-                    title = "Account number",
+                    title = T.s(R.string.pf_acc_no),
                     icon = AppleSymbols.PersonCard,
                     iconTint = colors.info,
-                    value = identity.accountNumber.ifBlank { "Not added" }.let { if (revealAccount) it else IdParser.maskAccount(it) },
+                    value = identity.accountNumber.ifBlank { T.s(R.string.pf_notadded) }.let { if (revealAccount) it else IdParser.maskAccount(it) },
                     onClick = if (identity.accountNumber.isNotBlank()) ({ requireSensitive { revealAccount = !revealAccount } }) else null
                 )
             }
             row("ifsc", Inset.iconInset) {
                 InsetRow(
-                    title = "IFSC code",
+                    title = T.s(R.string.pf_ifsc),
                     icon = AppleSymbols.DocText,
                     iconTint = colors.success,
-                    value = identity.ifscCode.ifBlank { "Not added" }
+                    value = identity.ifscCode.ifBlank { T.s(R.string.pf_notadded) }
                 )
             }
         }
 
         insetSection(
             key = "cards",
-            header = "ATM & Cards"
+            header = T.s(R.string.pf_atm)
         ) {
             row("card_num", Inset.iconInset) {
                 InsetRow(
-                    title = "Card number",
+                    title = T.s(R.string.pf_card_no),
                     icon = AppleSymbols.CreditCard,
                     iconTint = colors.accent,
-                    value = identity.cardNumber.ifBlank { "Not added" }.let { if (revealCard) it else IdParser.maskCard(it) },
+                    value = identity.cardNumber.ifBlank { T.s(R.string.pf_notadded) }.let { if (revealCard) it else IdParser.maskCard(it) },
                     onClick = if (identity.cardNumber.isNotBlank()) ({ requireSensitive { revealCard = !revealCard } }) else null
                 )
             }
             row("expiry", Inset.iconInset) {
                 InsetRow(
-                    title = "Valid thru",
+                    title = T.s(R.string.pf_valid),
                     icon = AppleSymbols.Calendar,
                     iconTint = colors.textMid,
-                    value = identity.cardExpiry.ifBlank { "Not added" }
+                    value = identity.cardExpiry.ifBlank { T.s(R.string.pf_notadded) }
                 )
             }
             row("atm_pin", Inset.iconInset) {
                 InsetRow(
-                    title = "ATM PIN",
+                    title = T.s(R.string.pf_atm_pin),
                     icon = AppleSymbols.Key,
                     iconTint = colors.warning,
-                    value = identity.atmPin.ifBlank { "Not added" }.let { if (revealAtmPin || it.isBlank()) it else "••••" },
+                    value = identity.atmPin.ifBlank { T.s(R.string.pf_notadded) }.let { if (revealAtmPin || it.isBlank()) it else "••••" },
                     onClick = if (identity.atmPin.isNotBlank()) ({ requireSensitive { revealAtmPin = !revealAtmPin } }) else null
                 )
             }
@@ -484,14 +484,14 @@ private fun PersonalDetailsContent(
 
         insetSection(
             key = "passwords",
-            header = "Stored passwords & PINs"
+            header = T.s(R.string.pf_stored_pw)
         ) {
             row("mobile_pin", Inset.iconInset) {
                 InsetRow(
-                    title = "Mobile lock PIN",
+                    title = T.s(R.string.pf_lock_pin),
                     icon = AppleSymbols.Lock,
                     iconTint = colors.accent,
-                    value = identity.mobilePin.ifBlank { "Not added" }.let { if (revealMobilePin || it.isBlank()) it else "••••" },
+                    value = identity.mobilePin.ifBlank { T.s(R.string.pf_notadded) }.let { if (revealMobilePin || it.isBlank()) it else "••••" },
                     onClick = if (identity.mobilePin.isNotBlank()) ({ requireSensitive { revealMobilePin = !revealMobilePin } }) else null
                 )
             }
@@ -502,7 +502,7 @@ private fun PersonalDetailsContent(
             }
             row("add_pwd") {
                 InsetRow(
-                    title = "Add account password",
+                    title = T.s(R.string.pf_add_pw),
                     icon = AppleSymbols.Plus,
                     iconTint = colors.accent,
                     onClick = { requireSensitive { addPasswordSheet = true } }
@@ -515,8 +515,8 @@ private fun PersonalDetailsContent(
             if (documents.isEmpty()) {
                 row("none") {
                     InsetRow(
-                        title = "Add your Aadhaar, PAN or ration card",
-                        subtitle = "Scan it with the camera, or choose a photo or PDF",
+                        title = T.s(R.string.pf_add_ids),
+                        subtitle = T.s(R.string.pf_add_ids_d),
                         icon = AppleSymbols.DocViewfinder,
                         iconTint = colors.accent,
                         onClick = { addSheet = true }
@@ -527,31 +527,31 @@ private fun PersonalDetailsContent(
             }
         }
 
-        insetSection(key = "name", header = "Name") {
-            row("first") { FieldRow("First", firstName, { firstName = it }, "First name", capitalize = true) }
-            row("last") { FieldRow("Last", lastName, { lastName = it }, "Last name", capitalize = true) }
+        insetSection(key = "name", header = T.s(R.string.dv_f_name)) {
+            row("first") { FieldRow(T.s(R.string.pf_first), firstName, { firstName = it }, T.s(R.string.dv_name_first), capitalize = true) }
+            row("last") { FieldRow(T.s(R.string.pf_last), lastName, { lastName = it }, T.s(R.string.pf_last_name), capitalize = true) }
         }
         insetSection(key = "contact", header = "Contact") {
-            row("email") { FieldRow("Email", email, { email = it }, "you@example.com", KeyboardType.Email) }
-            row("phone") { FieldRow("Phone", phone, { phone = it }, "Number", KeyboardType.Phone) }
+            row("email") { FieldRow(T.s(R.string.auth_email), email, { email = it }, T.s(R.string.auth_email_ph), KeyboardType.Email) }
+            row("phone") { FieldRow(T.s(R.string.pf_phone), phone, { phone = it }, "Number", KeyboardType.Phone) }
         }
         insetSection(key = "more", header = "More") {
             row("dob") {
                 DateFieldRow(
-                    label = "Birthday",
+                    label = T.s(R.string.pf_birthday),
                     value = dob,
                     onValueChange = { dob = nextDobValue(dob, it) },
                     onCalendarClick = { pickDobDate() }
                 )
             }
-            row("address") { FieldRow("Address", address, { address = it }, "Street, city, postcode", singleLine = false, capitalize = true) }
+            row("address") { FieldRow(T.s(R.string.dv_f_addr), address, { address = it }, T.s(R.string.pf_addr_ph), singleLine = false, capitalize = true) }
         }
         insetSection(
             key = "autofill"
         ) {
             row("autofill", Inset.iconInset) {
                 InsetRow(
-                    title = "Use Tokito for autofill",
+                    title = T.s(R.string.pf_autofill),
                     icon = AppleSymbols.Key,
                     chevron = true,
                     onClick = {
@@ -569,25 +569,25 @@ private fun PersonalDetailsContent(
     // ---- sheets and dialogs
     if (addSheet) {
         ModalBottomSheet(onDismissRequest = { addSheet = false }, containerColor = colors.background) {
-            InsetGroup(header = "Add a document", modifier = Modifier.navigationBarsPadding().imePadding().padding(bottom = Space.l)) {
+            InsetGroup(header = T.s(R.string.pf_add_doc), modifier = Modifier.navigationBarsPadding().imePadding().padding(bottom = Space.l)) {
                 row("scan", Inset.iconInset) {
                     InsetRow(
-                        title = "Scan with camera",
-                        subtitle = "Finds the edges and straightens the card",
+                        title = T.s(R.string.pf_scan_cam),
+                        subtitle = T.s(R.string.pf_scan_cam_d),
                         icon = AppleSymbols.DocViewfinder,
                         iconTint = colors.accent,
                         onClick = { addSheet = false; startScan() }
                     )
                 }
                 row("photo", Inset.iconInset) {
-                    InsetRow(title = "Choose a photo", icon = AppleSymbols.Photo, iconTint = colors.info, onClick = {
+                    InsetRow(title = T.s(R.string.pf_choose_photo), icon = AppleSymbols.Photo, iconTint = colors.info, onClick = {
                         addSheet = false
                         AppLock.beginExternalTask()
                         photoLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                     })
                 }
                 row("pdf", Inset.iconInset) {
-                    InsetRow(title = "Choose a PDF", subtitle = "e-Aadhaar works too", icon = AppleSymbols.DocText, iconTint = colors.danger, onClick = {
+                    InsetRow(title = T.s(R.string.pf_choose_pdf), subtitle = T.s(R.string.pf_eaadhaar), icon = AppleSymbols.DocText, iconTint = colors.danger, onClick = {
                         addSheet = false
                         AppLock.beginExternalTask()
                         pdfLauncher.launch(arrayOf("application/pdf"))
@@ -625,29 +625,29 @@ private fun PersonalDetailsContent(
             onDismissRequest = { pdfNeedingPassword = null },
             shape = MaterialTheme.shapes.extraLarge,
             containerColor = colors.surface,
-            title = { Text("This PDF has a password", style = MaterialTheme.typography.titleLarge, color = colors.textHigh) },
+            title = { Text(T.s(R.string.pf_pdf_pw), style = MaterialTheme.typography.titleLarge, color = colors.textHigh) },
             text = {
                 Column {
                     Text(
-                        "For e-Aadhaar it is the first 4 letters of your name in capitals, then your birth year, e.g. RAVI1998.",
+                        T.s(R.string.pf_pdf_pw_d),
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.textMid
                     )
                     Spacer(Modifier.height(Space.m))
-                    TokitoTextField(value = password, onValueChange = { password = it }, placeholder = "Password", keyboardType = KeyboardType.Password)
+                    TokitoTextField(value = password, onValueChange = { password = it }, placeholder = T.s(R.string.auth_pw), keyboardType = KeyboardType.Password)
                 }
             },
             confirmButton = {
-                LinkButton(text = "Open", enabled = password.isNotBlank(), style = MaterialTheme.typography.titleLarge, onClick = {
+                LinkButton(text = T.s(R.string.c_open), enabled = password.isNotBlank(), style = MaterialTheme.typography.titleLarge, onClick = {
                     pdfNeedingPassword = null
-                    working = "Reading the PDF"
+                    working = T.s(R.string.pf_read_pdf)
                     scope.launch {
                         val r = DocumentIntake.fromPdf(context, uri, password)
-                        handle(if (r == IntakeResult.NeedsPassword) IntakeResult.Failed("That password didn't open the PDF.") else r, uri)
+                        handle(if (r == IntakeResult.NeedsPassword) IntakeResult.Failed(T.s(R.string.pf_pw_bad)) else r, uri)
                     }
                 })
             },
-            dismissButton = { LinkButton(text = "Cancel", onClick = { pdfNeedingPassword = null }) }
+            dismissButton = { LinkButton(text = T.s(R.string.c_cancel), onClick = { pdfNeedingPassword = null }) }
         )
     }
 
@@ -661,7 +661,7 @@ private fun PersonalDetailsContent(
                     if (useForAutofill) applyToProfile(context, fields)
                     haptics.confirm()
                     draft = null
-                    statusMessage = "Document saved and encrypted." to false
+                    statusMessage = T.s(R.string.pf_doc_saved) to false
                 }
             }
         )
@@ -676,7 +676,7 @@ private fun PersonalDetailsContent(
                     IdentityStore.save(context, updated)
                     haptics.confirm()
                     addPasswordSheet = false
-                    statusMessage = "Password saved to hardware vault." to false
+                    statusMessage = T.s(R.string.pf_pw_saved) to false
                 }
             }
         )
@@ -736,8 +736,8 @@ private fun PasswordRow(pwd: VaultPasswordEntry, onRequireSensitive: (() -> Unit
     val colors = Tokito.colors
     var showPwd by remember { mutableStateOf(false) }
     InsetRow(
-        title = pwd.service.ifBlank { "Account" },
-        subtitle = pwd.username.ifBlank { "User" },
+        title = pwd.service.ifBlank { T.s(R.string.pf_account) },
+        subtitle = pwd.username.ifBlank { T.s(R.string.pf_user) },
         icon = AppleSymbols.Key,
         iconTint = colors.info,
         value = if (showPwd) pwd.secret else "••••••••",
@@ -786,14 +786,14 @@ private fun ReviewSheet(
                 .padding(bottom = Space.xl)
         ) {
             Text(
-                if (f.isEmpty) "Check the details" else "Tokito read this",
+                if (f.isEmpty) T.s(R.string.pf_check) else T.s(R.string.pf_read_this),
                 style = MaterialTheme.typography.headlineMedium,
                 color = colors.textHigh,
                 modifier = Modifier.padding(horizontal = Space.gutter)
             )
             Text(
-                if (f.isEmpty) "Nothing could be read automatically. Type the details, or save the document as it is."
-                else "Read on this phone. Correct anything that's wrong before saving.",
+                if (f.isEmpty) T.s(R.string.pf_nothing_read)
+                else T.s(R.string.pf_read_on),
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.textMid,
                 modifier = Modifier.padding(horizontal = Space.gutter, vertical = Space.xs)
@@ -823,40 +823,40 @@ private fun ReviewSheet(
             }
             Column(Modifier.padding(horizontal = Space.gutter), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(Space.s)) {
                 Spacer(Modifier.height(Space.s))
-                TokitoTextField(title, { title = it }, "Title", label = "Title")
-                TokitoTextField(name, { name = it }, "Full name", label = "Name")
-                TokitoTextField(dob, { dob = nextDobValue(dob, it) }, "DD/MM/YYYY", label = "Date of birth", keyboardType = KeyboardType.Number)
-                if (kind != DocumentKind.PAN && kind != DocumentKind.RATION && kind != DocumentKind.BANK_PASSBOOK && kind != DocumentKind.ATM_CARD || gender.isNotBlank()) TokitoTextField(gender, { gender = it }, "Gender", label = "Gender")
-                if (kind != DocumentKind.BANK_PASSBOOK && kind != DocumentKind.ATM_CARD || father.isNotBlank()) TokitoTextField(father, { father = it }, "Father's name", label = "Father's name")
+                TokitoTextField(title, { title = it }, T.s(R.string.pf_title), label = T.s(R.string.pf_title))
+                TokitoTextField(name, { name = it }, T.s(R.string.pf_fullname), label = T.s(R.string.dv_f_name))
+                TokitoTextField(dob, { dob = nextDobValue(dob, it) }, "DD/MM/YYYY", label = T.s(R.string.dv_f_dob), keyboardType = KeyboardType.Number)
+                if (kind != DocumentKind.PAN && kind != DocumentKind.RATION && kind != DocumentKind.BANK_PASSBOOK && kind != DocumentKind.ATM_CARD || gender.isNotBlank()) TokitoTextField(gender, { gender = it }, T.s(R.string.dv_f_gender), label = T.s(R.string.dv_f_gender))
+                if (kind != DocumentKind.BANK_PASSBOOK && kind != DocumentKind.ATM_CARD || father.isNotBlank()) TokitoTextField(father, { father = it }, T.s(R.string.dv_f_father), label = T.s(R.string.dv_f_father))
                 if (kind == DocumentKind.AADHAAR || kind == DocumentKind.RATION || address.isNotBlank()) {
-                    TokitoTextField(address, { address = it }, "Address", label = "Address", singleLine = false)
+                    TokitoTextField(address, { address = it }, T.s(R.string.dv_f_addr), label = T.s(R.string.dv_f_addr), singleLine = false)
                 }
                 if (kind == DocumentKind.AADHAAR || aadhaar.isNotBlank()) {
-                    TokitoTextField(aadhaar, { aadhaar = it }, "0000 0000 0000", label = if (aadhaarOk) "Aadhaar number" else "Aadhaar number: this doesn't look right", keyboardType = KeyboardType.Number)
+                    TokitoTextField(aadhaar, { aadhaar = it }, "0000 0000 0000", label = if (aadhaarOk) T.s(R.string.pf_aadhaar_no) else T.s(R.string.pf_aadhaar_bad), keyboardType = KeyboardType.Number)
                 }
                 if (kind == DocumentKind.PAN || pan.isNotBlank()) {
-                    TokitoTextField(pan, { pan = it.uppercase() }, "ABCDE1234F", label = if (panOk) "PAN" else "PAN: should be 5 letters, 4 digits, 1 letter")
+                    TokitoTextField(pan, { pan = it.uppercase() }, "ABCDE1234F", label = if (panOk) T.s(R.string.dv_f_pan) else T.s(R.string.pf_pan_bad))
                 }
                 if (kind == DocumentKind.RATION || ration.isNotBlank()) {
-                    TokitoTextField(ration, { ration = it.uppercase() }, "Card number", label = "Ration card number")
+                    TokitoTextField(ration, { ration = it.uppercase() }, T.s(R.string.pf_card_no), label = T.s(R.string.pf_ration_no))
                 }
                 if (kind == DocumentKind.BANK_PASSBOOK || bankName.isNotBlank()) {
-                    TokitoTextField(bankName, { bankName = it }, "Bank name", label = "Bank name")
+                    TokitoTextField(bankName, { bankName = it }, T.s(R.string.pf_bank_name), label = T.s(R.string.pf_bank_name))
                 }
                 if (kind == DocumentKind.BANK_PASSBOOK || accountNumber.isNotBlank()) {
-                    TokitoTextField(accountNumber, { accountNumber = it }, "Account number", label = "Account number", keyboardType = KeyboardType.Number)
+                    TokitoTextField(accountNumber, { accountNumber = it }, T.s(R.string.pf_acc_no), label = T.s(R.string.pf_acc_no), keyboardType = KeyboardType.Number)
                 }
                 if (kind == DocumentKind.BANK_PASSBOOK || ifscCode.isNotBlank()) {
-                    TokitoTextField(ifscCode, { ifscCode = it.uppercase() }, "SBIN0001234", label = "IFSC code")
+                    TokitoTextField(ifscCode, { ifscCode = it.uppercase() }, "SBIN0001234", label = T.s(R.string.pf_ifsc))
                 }
                 if (kind == DocumentKind.ATM_CARD || cardNumber.isNotBlank()) {
-                    TokitoTextField(cardNumber, { cardNumber = it }, "0000 0000 0000 0000", label = "Card number", keyboardType = KeyboardType.Number)
+                    TokitoTextField(cardNumber, { cardNumber = it }, "0000 0000 0000 0000", label = T.s(R.string.pf_card_no), keyboardType = KeyboardType.Number)
                 }
             }
             InsetGroup {
                 row("use") {
                     InsetRow(
-                        title = "Use for autofill",
+                        title = T.s(R.string.pf_use_autofill),
                         onClick = { useForAutofill = !useForAutofill },
                         trailing = { SquishSwitch(checked = useForAutofill, onCheckedChange = { useForAutofill = it }) }
                     )
@@ -864,7 +864,7 @@ private fun ReviewSheet(
             }
             Spacer(Modifier.height(Space.l))
             PrimaryButton(
-                text = "Save securely",
+                text = T.s(R.string.pf_save_sec),
                 enabled = aadhaarOk && panOk && title.isNotBlank(),
                 modifier = Modifier.padding(horizontal = Space.gutter),
                 onClick = {
@@ -911,32 +911,32 @@ private fun IdentityEditor(initial: Identity, onDismiss: () -> Unit, onSave: (Id
                 .padding(horizontal = Space.gutter).padding(bottom = Space.xl),
             verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(Space.s)
         ) {
-            Text("Vault Details", style = MaterialTheme.typography.headlineMedium, color = colors.textHigh)
-            Text("Personal IDs", style = MaterialTheme.typography.titleMedium, color = colors.accent)
-            TokitoTextField(i.fullName, { i = i.copy(fullName = it) }, "As printed on your ID", label = "Name on ID")
-            TokitoTextField(i.dateOfBirth, { i = i.copy(dateOfBirth = nextDobValue(i.dateOfBirth, it)) }, "DD/MM/YYYY", label = "Date of birth", keyboardType = KeyboardType.Number)
-            TokitoTextField(i.gender, { i = i.copy(gender = it) }, "Gender", label = "Gender")
-            TokitoTextField(i.fatherName, { i = i.copy(fatherName = it) }, "Father's name", label = "Father's name")
-            TokitoTextField(i.address, { i = i.copy(address = it) }, "Address", label = "Address", singleLine = false)
-            TokitoTextField(i.aadhaarNumber, { i = i.copy(aadhaarNumber = it) }, "0000 0000 0000", label = if (aadhaarOk) "Aadhaar number" else "Aadhaar number: this doesn't look right", keyboardType = KeyboardType.Number)
-            TokitoTextField(i.panNumber, { i = i.copy(panNumber = it.uppercase()) }, "ABCDE1234F", label = if (panOk) "PAN" else "PAN: 5 letters, 4 digits, 1 letter")
-            TokitoTextField(i.rationCardNumber, { i = i.copy(rationCardNumber = it.uppercase()) }, "Card number", label = "Ration card number")
+            Text(T.s(R.string.pf_vault), style = MaterialTheme.typography.headlineMedium, color = colors.textHigh)
+            Text(T.s(R.string.pf_personal_ids), style = MaterialTheme.typography.titleMedium, color = colors.accent)
+            TokitoTextField(i.fullName, { i = i.copy(fullName = it) }, T.s(R.string.pf_as_printed), label = T.s(R.string.pf_name_on_id))
+            TokitoTextField(i.dateOfBirth, { i = i.copy(dateOfBirth = nextDobValue(i.dateOfBirth, it)) }, "DD/MM/YYYY", label = T.s(R.string.dv_f_dob), keyboardType = KeyboardType.Number)
+            TokitoTextField(i.gender, { i = i.copy(gender = it) }, T.s(R.string.dv_f_gender), label = T.s(R.string.dv_f_gender))
+            TokitoTextField(i.fatherName, { i = i.copy(fatherName = it) }, T.s(R.string.dv_f_father), label = T.s(R.string.dv_f_father))
+            TokitoTextField(i.address, { i = i.copy(address = it) }, T.s(R.string.dv_f_addr), label = T.s(R.string.dv_f_addr), singleLine = false)
+            TokitoTextField(i.aadhaarNumber, { i = i.copy(aadhaarNumber = it) }, "0000 0000 0000", label = if (aadhaarOk) T.s(R.string.pf_aadhaar_no) else T.s(R.string.pf_aadhaar_bad), keyboardType = KeyboardType.Number)
+            TokitoTextField(i.panNumber, { i = i.copy(panNumber = it.uppercase()) }, "ABCDE1234F", label = if (panOk) T.s(R.string.dv_f_pan) else T.s(R.string.pf_pan_bad2))
+            TokitoTextField(i.rationCardNumber, { i = i.copy(rationCardNumber = it.uppercase()) }, T.s(R.string.pf_card_no), label = T.s(R.string.pf_ration_no))
 
             Spacer(Modifier.height(Space.s))
-            Text("Bank & Cards", style = MaterialTheme.typography.titleMedium, color = colors.accent)
-            TokitoTextField(i.bankName, { i = i.copy(bankName = it) }, "Bank name", label = "Bank Name")
-            TokitoTextField(i.accountNumber, { i = i.copy(accountNumber = it) }, "Account number", label = "Bank Account No.", keyboardType = KeyboardType.Number)
-            TokitoTextField(i.ifscCode, { i = i.copy(ifscCode = it.uppercase()) }, "IFSC code", label = "IFSC Code")
-            TokitoTextField(i.cardNumber, { i = i.copy(cardNumber = it) }, "Card number", label = "ATM / Debit Card No.", keyboardType = KeyboardType.Number)
-            TokitoTextField(i.cardExpiry, { i = i.copy(cardExpiry = it) }, "MM/YY", label = "Card Expiry (MM/YY)")
-            TokitoTextField(i.atmPin, { i = i.copy(atmPin = it) }, "ATM PIN", label = "ATM PIN", keyboardType = KeyboardType.NumberPassword)
+            Text(T.s(R.string.pf_bank_cards), style = MaterialTheme.typography.titleMedium, color = colors.accent)
+            TokitoTextField(i.bankName, { i = i.copy(bankName = it) }, T.s(R.string.pf_bank_name), label = T.s(R.string.pf_bank_name2))
+            TokitoTextField(i.accountNumber, { i = i.copy(accountNumber = it) }, T.s(R.string.pf_acc_no), label = T.s(R.string.pf_bank_acc_no), keyboardType = KeyboardType.Number)
+            TokitoTextField(i.ifscCode, { i = i.copy(ifscCode = it.uppercase()) }, T.s(R.string.pf_ifsc), label = T.s(R.string.pf_ifsc2))
+            TokitoTextField(i.cardNumber, { i = i.copy(cardNumber = it) }, T.s(R.string.pf_card_no), label = T.s(R.string.pf_debit_no), keyboardType = KeyboardType.Number)
+            TokitoTextField(i.cardExpiry, { i = i.copy(cardExpiry = it) }, "MM/YY", label = T.s(R.string.pf_expiry))
+            TokitoTextField(i.atmPin, { i = i.copy(atmPin = it) }, T.s(R.string.pf_atm_pin), label = T.s(R.string.pf_atm_pin), keyboardType = KeyboardType.NumberPassword)
 
             Spacer(Modifier.height(Space.s))
-            Text("Device Lock", style = MaterialTheme.typography.titleMedium, color = colors.accent)
-            TokitoTextField(i.mobilePin, { i = i.copy(mobilePin = it) }, "Mobile lock PIN", label = "Mobile Lock PIN", keyboardType = KeyboardType.NumberPassword)
+            Text(T.s(R.string.pf_device_lock), style = MaterialTheme.typography.titleMedium, color = colors.accent)
+            TokitoTextField(i.mobilePin, { i = i.copy(mobilePin = it) }, T.s(R.string.pf_lock_pin), label = T.s(R.string.pf_lock_pin2), keyboardType = KeyboardType.NumberPassword)
 
             Spacer(Modifier.height(Space.m))
-            PrimaryButton(text = "Save to Vault", enabled = aadhaarOk && panOk, onClick = {
+            PrimaryButton(text = T.s(R.string.pf_save_vault), enabled = aadhaarOk && panOk, onClick = {
                 onSave(i.copy(aadhaarNumber = if (i.aadhaarNumber.isBlank()) "" else IdParser.formatAadhaar(i.aadhaarNumber)))
             })
         }
@@ -969,20 +969,20 @@ private fun AddPasswordSheet(
                 .padding(bottom = Space.xl),
             verticalArrangement = Arrangement.spacedBy(Space.s)
         ) {
-            Text("Add Password", style = MaterialTheme.typography.headlineMedium, color = colors.textHigh)
+            Text(T.s(R.string.pf_add_pw_t), style = MaterialTheme.typography.headlineMedium, color = colors.textHigh)
             Text(
-                "Stored in Android Keystore with AES-256-GCM. Sealed with your biometric key.",
+                T.s(R.string.pf_keystore),
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.textMid
             )
             Spacer(Modifier.height(Space.xs))
-            TokitoTextField(service, { service = it }, "e.g. Google, GitHub, Amazon", label = "Service / App")
-            TokitoTextField(username, { username = it }, "Username or email", label = "Username / Email")
-            TokitoTextField(password, { password = it }, "Password", label = "Password", keyboardType = KeyboardType.Password)
-            TokitoTextField(note, { note = it }, "Optional note or recovery PIN", label = "Note", singleLine = false)
+            TokitoTextField(service, { service = it }, T.s(R.string.pf_svc_ph), label = T.s(R.string.pf_service))
+            TokitoTextField(username, { username = it }, T.s(R.string.pf_user_ph), label = T.s(R.string.pf_user_label))
+            TokitoTextField(password, { password = it }, T.s(R.string.auth_pw), label = T.s(R.string.auth_pw), keyboardType = KeyboardType.Password)
+            TokitoTextField(note, { note = it }, T.s(R.string.pf_note_ph), label = T.s(R.string.pf_note), singleLine = false)
             Spacer(Modifier.height(Space.s))
             PrimaryButton(
-                text = "Save Password",
+                text = T.s(R.string.pf_save_pw),
                 enabled = service.isNotBlank() && password.isNotBlank(),
                 onClick = {
                     onSave(VaultPasswordEntry(service = service.trim(), username = username.trim(), secret = password, note = note.trim()))
@@ -1073,7 +1073,7 @@ private fun DateFieldRow(
         )
         BarIconButton(
             icon = AppleSymbols.Calendar,
-            contentDescription = "Pick date from calendar",
+            contentDescription = T.s(R.string.pf_pick_date),
             tint = colors.accent,
             onClick = onCalendarClick
         )

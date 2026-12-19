@@ -1,5 +1,7 @@
 package com.teamtokito.tokito.email
 
+import com.teamtokito.tokito.R
+import com.teamtokito.tokito.ui.T
 import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -38,8 +40,8 @@ object EmailThreatNotifier {
 
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         manager.createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, "Email scam alerts", NotificationManager.IMPORTANCE_HIGH)
-                .apply { description = "Warnings about phishing or scam mail in your connected inboxes" }
+            NotificationChannel(CHANNEL_ID, T.s(R.string.nt_em_channel), NotificationManager.IMPORTANCE_HIGH)
+                .apply { description = T.s(R.string.nt_em_channel_d) }
         )
 
         val open = PendingIntent.getActivity(
@@ -51,19 +53,19 @@ object EmailThreatNotifier {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val sender = mail.fromAddress.substringBefore('<').trim().ifBlank { mail.fromAddress }
-        val why = mail.threatReasons.lineSequence().firstOrNull().orEmpty()
+        val why = com.teamtokito.tokito.security.ReasonText.localize(mail.threatReasons.lineSequence().firstOrNull().orEmpty())
         // The lock screen shows only that something was flagged, not who wrote or what it said.
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(com.teamtokito.tokito.R.drawable.ic_stat_tokito)
             .setColor(0xFFF0B31C.toInt())
-            .setContentTitle("Possible scam email")
-            .setContentText(why.ifBlank { "Open Tokito to see why it was flagged" })
-            .setStyle(NotificationCompat.BigTextStyle().bigText("From $sender\n$why\n\nDon't click links or reply. Open Tokito to see why."))
+            .setContentTitle(T.s(R.string.nt_em_title))
+            .setContentText(why.ifBlank { T.s(R.string.nt_em_open) })
+            .setStyle(NotificationCompat.BigTextStyle().bigText(T.s(R.string.nt_em_body, sender, com.teamtokito.tokito.security.ReasonText.localizeAll(why))))
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPublicVersion(
                 NotificationCompat.Builder(context, CHANNEL_ID)
                     .setSmallIcon(com.teamtokito.tokito.R.drawable.ic_stat_tokito)
-                    .setContentTitle("Possible scam email")
+                    .setContentTitle(T.s(R.string.nt_em_title))
                     .build()
             )
             .setPriority(NotificationCompat.PRIORITY_HIGH)

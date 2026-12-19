@@ -23,6 +23,7 @@ const { applyBlocklist } = require("./blocker");
     const pairing = JSON.stringify({ v: 1, name: config.deviceName, hosts: ips, port: config.port, pairId: store.pairId, key: store.state.key });
     fs.writeFileSync(require("path").join(config.dataDir, "pairing.json"), pairing, { mode: 0o600 });
     console.log(`Tokito agent listening on :${config.port}`);
+    if (fs.existsSync("/.dockerenv") && !process.env.PUBLIC_HOSTS) console.warn("Running in a container: the address above is the container's, which a phone cannot reach. Set PUBLIC_HOSTS=<this computer's Wi-Fi address> in agent/.env and start again.");
     console.log(`Phone must be on the same Wi-Fi as this computer. Reachable at: ${ips.join(", ") || "(no network found)"} port ${config.port}`);
     if (process.platform === "win32") console.log("If the phone cannot connect, allow the port once (as administrator): scripts\\allow-firewall.ps1");
     console.log("\nScan this with Tokito > Settings > Device sync > Pair:\n");

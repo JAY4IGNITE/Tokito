@@ -140,7 +140,7 @@ scripts/start.sh            # macOS / Linux   (Windows: scripts\start.ps1)
 docker compose up           # or in a container (copy agent/.env.example to agent/.env first)
 ```
 
-The agent prints a QR code. In the app, scan it with ScanGuard (Scan tab) or paste the code in Settings > Device sync.
+The agent prints a QR code. In the app, scan it with ScanGuard (Scan tab) or paste the code in Settings > Device sync. Open `http://<laptop>:8443/` to sign in to the laptop dashboard (roles decide what you can do). If the phone cannot connect, see "If the phone cannot reach the laptop" in [docs/PHASE2.md](docs/PHASE2.md); on Windows run `scripts\allow-firewall.ps1` once as administrator.
 
 **Environment variables** (`agent/.env`, copied from `agent/.env.example`; secrets never go in code)
 
