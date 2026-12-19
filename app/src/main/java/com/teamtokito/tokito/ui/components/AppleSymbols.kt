@@ -1183,4 +1183,33 @@ object AppleSymbols {
             }
         }
     }
+
+    /** SF `arrow.down` */
+    val ArrowDown: ImageVector by lazy {
+        symbol("ArrowDown", strokeWidth = 2.0f) {
+            moveTo(12f, 5f); lineTo(12f, 19f)
+            moveTo(6f, 13f); lineTo(12f, 19f); lineTo(18f, 13f)
+        }
+    }
+
+    private fun thumb(name: String, down: Boolean, filled: Boolean): ImageVector {
+        // Drawn thumb-up; thumb-down mirrors every y around the middle of the 24 dp box.
+        fun y(v: Float) = if (down) 24f - v else v
+        return symbol(name, strokeWidth = 1.85f, filled = filled) {
+            moveTo(3f, y(10f)); lineTo(7f, y(10f)); lineTo(7f, y(20f)); lineTo(3f, y(20f)); close()
+            moveTo(7f, y(10f)); lineTo(11f, y(3f))
+            curveTo(12.6f, y(3f), 14f, y(4.2f), 13.6f, y(6f))
+            lineTo(13f, y(10f)); lineTo(18.5f, y(10f))
+            curveTo(19.8f, y(10f), 20.8f, y(11.2f), 20.5f, y(12.5f))
+            lineTo(19.2f, y(18.5f))
+            curveTo(19f, y(19.4f), 18.2f, y(20f), 17.3f, y(20f))
+            lineTo(7f, y(20f))
+        }
+    }
+
+    /** SF `hand.thumbsup` / `.fill` */
+    val ThumbUp: ImageVector by lazy { thumb("ThumbUp", down = false, filled = false) }
+    val ThumbUpFill: ImageVector by lazy { thumb("ThumbUpFill", down = false, filled = true) }
+    val ThumbDown: ImageVector by lazy { thumb("ThumbDown", down = true, filled = false) }
+    val ThumbDownFill: ImageVector by lazy { thumb("ThumbDownFill", down = true, filled = true) }
 }

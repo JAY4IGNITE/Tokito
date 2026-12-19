@@ -91,9 +91,11 @@ object Space {
     val section = 40.dp
     val hero = 48.dp
     val touch = 48.dp
-    val cardRadius = 20.dp
+    /** Height of every text field and the primary buttons. */
+    val field = 56.dp
+    val cardRadius = 24.dp
     val featureRadius = 24.dp
-    val fieldRadius = 14.dp
+    val fieldRadius = 16.dp
     val xs = 4.dp
     val s = 8.dp
     val m = 12.dp
@@ -277,7 +279,7 @@ private fun CapsuleButton(
     Row(
         modifier = modifier
             .then(if (fill) Modifier.fillMaxWidth() else Modifier)
-            .heightIn(min = 52.dp)
+            .heightIn(min = 56.dp)
             .pressScale(interaction, pressed = 0.97f)
             .clip(shape)
             .background(container.copy(alpha = container.alpha * alpha))
@@ -697,7 +699,7 @@ fun TokitoTextField(
                 label,
                 style = MaterialTheme.typography.labelMedium,
                 color = colors.textMid,
-                modifier = Modifier.padding(start = Space.xs, bottom = Space.xs)
+                modifier = Modifier.padding(start = Space.xs, bottom = Space.s)
             )
         }
         BasicTextField(
@@ -711,25 +713,26 @@ fun TokitoTextField(
             visualTransformation = visualTransformation,
             modifier = Modifier.fillMaxWidth(),
             decorationBox = { inner ->
-                val shape = RoundedCornerShape(18.dp)
+                val shape = RoundedCornerShape(Space.fieldRadius)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 52.dp)
+                        // One height for every single-line field, with or without a trailing button.
+                        .then(if (singleLine) Modifier.height(Space.field) else Modifier.heightIn(min = Space.field))
                         .clip(shape)
                         .background(containerColor)
                         .border(0.5.dp, colors.cardBorder, shape)
                         .padding(
-                            start = Space.m,
-                            end = if (trailing != null) Space.s else Space.m,
-                            top = if (trailing != null) Space.s else 14.dp,
-                            bottom = if (trailing != null) Space.s else 14.dp
+                            start = Space.l,
+                            end = if (trailing != null) Space.xs else Space.l,
+                            top = if (singleLine) 0.dp else Space.l,
+                            bottom = if (singleLine) 0.dp else Space.l
                         ),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     if (leadingIcon != null) {
-                        Icon(leadingIcon, contentDescription = null, tint = colors.textMid, modifier = Modifier.size(20.dp))
-                        Spacer(Modifier.width(Space.s))
+                        Icon(leadingIcon, contentDescription = null, tint = colors.textMid, modifier = Modifier.size(24.dp))
+                        Spacer(Modifier.width(Space.m))
                     }
                     Box(Modifier.weight(1f)) {
                         if (value.isEmpty()) {

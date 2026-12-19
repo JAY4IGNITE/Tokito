@@ -19,6 +19,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
+import androidx.compose.ui.draw.clip
+import com.teamtokito.tokito.ui.components.appear
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -135,6 +140,20 @@ fun PermissionsOnboardingScreen(
             }
         }
     ) {
+        item(key = "permissions-hero") {
+            Box(Modifier.fillMaxWidth().padding(vertical = Space.l), contentAlignment = Alignment.Center) {
+                Box(
+                    modifier = Modifier
+                        .appear(0)
+                        .size(80.dp)
+                        .clip(CircleShape)
+                        .background(colors.accent.copy(alpha = 0.12f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(AppleSymbols.Shield, contentDescription = null, tint = colors.accent, modifier = Modifier.size(36.dp))
+                }
+            }
+        }
         insetSection(
             key = "required",
             header = "Notifications",

@@ -109,6 +109,10 @@ import com.teamtokito.tokito.models.ModelCatalog
 import com.teamtokito.tokito.models.ModelItem
 import com.teamtokito.tokito.services.TtsEngine
 import com.teamtokito.tokito.ui.components.AppMenuButton
+import androidx.compose.foundation.layout.heightIn
+import com.teamtokito.tokito.ui.components.AiTextLoading
+import com.teamtokito.tokito.ui.components.JumpPill
+import com.teamtokito.tokito.ui.components.ReplyActions
 import com.teamtokito.tokito.ui.components.AppleSymbols
 import com.teamtokito.tokito.ui.components.BarIconButton
 import com.teamtokito.tokito.ui.components.LargeTitleScaffold
@@ -318,11 +322,35 @@ fun AskScreen(
         if (stream != null && stream.text.isNotEmpty()) threadMessages + stream else threadMessages
     }
 
-    LaunchedEffect(displayMessages.size, showThinkingDots, streamingMessage?.text?.length) {
-        val last = listState.layoutInfo.totalItemsCount - 1
-        val visible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: last
-        if (displayMessages.isNotEmpty() && last >= 0 && (streamingMessage != null || last - visible <= 2)) {
-            listState.animateScrollToItem(last)
+    // A turn starts with your message and holds the replies to it.
+    val turns = remember(displayMessages) {
+        val out = mutableListOf<MutableList<ChatMessage>>()
+        for (m in displayMessages) {
+            if (m.isUser || out.isEmpty()) out += mutableListOf(m) else out.last() += m
+        }
+        out.toList()
+    }
+    fun turnKey(turn: List<ChatMessage>) = "turn-$activeThreadId-${turn.first().id}-${turn.first().timestamp}"
+
+    // When you send, your message moves to the top and the reply is written into the room below it,
+    // so nothing scrolls while the reply streams and what you are reading stays put.
+    var pendingPinTs by remember { mutableStateOf<Long?>(null) }
+    var pinnedKey by remember(activeThreadId) { mutableStateOf<String?>(null) }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val viewportDp by remember(listState) {
+        androidx.compose.runtime.derivedStateOf {
+            val info = listState.layoutInfo
+            with(density) { (info.viewportSize.height - info.beforeContentPadding - info.afterContentPadding).toDp() }
+        }
+    }
+    LaunchedEffect(turns.size, pendingPinTs) {
+        val ts = pendingPinTs ?: return@LaunchedEffect
+        val last = turns.lastOrNull() ?: return@LaunchedEffect
+        if (last.first().isUser && last.first().timestamp >= ts) {
+            pinnedKey = turnKey(last)
+            pendingPinTs = null
+            // Items before the turns: the header controls, and the status line when it is showing.
+            listState.animateScrollToItem(1 + (if (inlineStatus != null) 1 else 0) + turns.lastIndex)
         }
     }
 
@@ -346,6 +374,7 @@ fun AskScreen(
         val userTs = System.currentTimeMillis()
         if (saveUserMessage) {
             liveFrom = minOf(liveFrom, threadMessages.size)
+            pendingPinTs = userTs
             onSaveMessage(
                 ChatHistoryEntity(
                     role = "user",
@@ -492,23 +521,17 @@ fun AskScreen(
             AppMenuButton()
         },
         bottomBar = {
-            val away by remember(listState) { androidx.compose.runtime.derivedStateOf {
-                val info = listState.layoutInfo
-                (info.visibleItemsInfo.lastOrNull()?.index ?: info.totalItemsCount) < info.totalItemsCount - 3
-            } }
+            val away by remember(listState) { androidx.compose.runtime.derivedStateOf { listState.canScrollForward } }
             Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
                 Column(modifier = Modifier.widthIn(max = 760.dp).fillMaxWidth()) {
-                    if (away && displayMessages.isNotEmpty()) {
-                        androidx.compose.material3.TextButton(
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        JumpPill(
+                            show = away && displayMessages.isNotEmpty(),
+                            streaming = thinking,
                             onClick = {
-                                scope.launch {
-                                    listState.animateScrollToItem((listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0))
-                                }
-                            },
-                            modifier = Modifier.padding(horizontal = Space.gutter)
-                        ) {
-                            Text("Jump to latest")
-                        }
+                                scope.launch { listState.animateScrollToItem((listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)) }
+                            }
+                        )
                     }
                     Composer(
                     value = input,
@@ -581,52 +604,65 @@ fun AskScreen(
             }
         }
         itemsIndexed(
-            items = displayMessages,
-            key = { index, msg -> if (msg.isStreaming) "streaming-$activeThreadId" else "msg-$activeThreadId-${msg.id}-${msg.timestamp}-$index" }
-        ) { index, msg ->
-            Bubble(
-                msg = msg,
-                animateIn = index >= liveFrom && !msg.isStreaming,
-                isSpeaking = speakingTimestamp == msg.timestamp,
-                onCopy = {
-                    copyToClipboard(context, msg.text)
-                    haptics.tick()
-                    inlineStatus = "Copied to clipboard" to false
-                },
-                onCopyCode = { code ->
-                    copyToClipboard(context, code)
-                    haptics.tick()
-                    inlineStatus = "Code copied" to false
-                },
-                onEditUserMessage = if (msg.isUser && !thinking) ({
-                    editingFromTimestamp = msg.timestamp
-                    input = msg.text
-                    haptics.tick()
-                }) else null,
-                onRegenerate = if (!msg.isUser && !msg.isStreaming && !thinking) ({
-                    haptics.tick()
-                    regenerateAssistantReply(msg)
-                }) else null,
-                onToggleSpeak = if (!msg.isUser && !msg.isStreaming && ttsEngine != null) ({
-                    haptics.tick()
-                    if (speakingTimestamp == msg.timestamp) {
-                        ttsEngine.stop()
-                        speakingTimestamp = null
+            items = turns,
+            key = { _, turn -> turnKey(turn) }
+        ) { turnIndex, turn ->
+            val key = turnKey(turn)
+            val isLastTurn = turnIndex == turns.lastIndex
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(if (key == pinnedKey && viewportDp > 0.dp) Modifier.heightIn(min = viewportDp) else Modifier)
+                    .padding(horizontal = Space.gutter, vertical = Space.s)
+                    .animateItem(placementSpec = Motion.standard()),
+                verticalArrangement = Arrangement.spacedBy(Space.l)
+            ) {
+                turn.forEach { msg ->
+                    if (msg.isUser) {
+                        UserBubble(
+                            msg = msg,
+                            animateIn = displayMessages.indexOf(msg) >= liveFrom,
+                            onCopy = {
+                                copyToClipboard(context, msg.text)
+                                haptics.tick()
+                                inlineStatus = "Copied to clipboard" to false
+                            },
+                            onEdit = if (!thinking) ({
+                                editingFromTimestamp = msg.timestamp
+                                input = msg.text
+                                haptics.tick()
+                            }) else null
+                        )
                     } else {
-                        speakingTimestamp = msg.timestamp
-                        ttsEngine.speak(msg.text)
+                        ReplyBlock(
+                            msg = msg,
+                            onCopy = { copyToClipboard(context, msg.text) },
+                            onCopyCode = { code ->
+                                copyToClipboard(context, code)
+                                haptics.tick()
+                                inlineStatus = "Code copied" to false
+                            },
+                            // Retry sits under the newest reply only.
+                            onRegenerate = if (isLastTurn && msg === turn.last() && !msg.isStreaming && !thinking) ({
+                                regenerateAssistantReply(msg)
+                            }) else null,
+                            isSpeaking = speakingTimestamp == msg.timestamp,
+                            onToggleSpeak = if (!msg.isStreaming && ttsEngine != null) ({
+                                haptics.tick()
+                                if (speakingTimestamp == msg.timestamp) {
+                                    ttsEngine.stop()
+                                    speakingTimestamp = null
+                                } else {
+                                    speakingTimestamp = msg.timestamp
+                                    ttsEngine.speak(msg.text)
+                                }
+                            }) else null
+                        )
                     }
-                }) else null,
-                modifier = Modifier.animateItem(placementSpec = Motion.standard())
-            )
-        }
-
-        if (showThinkingDots) {
-            item(key = "thinking-dots") {
-                Box(Modifier.semantics {
-                    contentDescription = "Thinking"
-                    liveRegion = LiveRegionMode.Polite
-                }) { AppleTypingIndicator() }
+                }
+                if (isLastTurn && showThinkingDots) {
+                    AiTextLoading(Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                }
             }
         }
     }
@@ -784,12 +820,12 @@ private fun Composer(
     )
 
     val glassModifier = if (useLiquidGlass) {
-        Modifier.liquidGlass(config = glassConfig, shape = RoundedCornerShape(26.dp), applyEdgeEffects = true)
+        Modifier.liquidGlass(config = glassConfig, shape = RoundedCornerShape(28.dp), applyEdgeEffects = true)
     } else {
         Modifier
-            .clip(RoundedCornerShape(26.dp))
+            .clip(RoundedCornerShape(28.dp))
             .background(colors.glassFallback)
-            .border(0.5.dp, colors.cardBorder, RoundedCornerShape(26.dp))
+            .border(0.5.dp, colors.cardBorder, RoundedCornerShape(28.dp))
     }
 
     Column(
@@ -797,7 +833,7 @@ private fun Composer(
             .fillMaxWidth()
             .windowInsetsPadding(WindowInsets.ime.union(WindowInsets(bottom = chrome)))
             .padding(horizontal = Space.gutter, vertical = Space.xs),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+        verticalArrangement = Arrangement.spacedBy(Space.s)
     ) {
         if (editingActive || attachment != null || isScanningAttachment) {
             Row(
@@ -886,7 +922,7 @@ private fun Composer(
             BasicTextField(
                 value = value,
                 onValueChange = onValueChange,
-                modifier = Modifier.weight(1f).padding(vertical = 13.dp, horizontal = 6.dp),
+                modifier = Modifier.weight(1f).padding(vertical = Space.l, horizontal = Space.xs),
                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.textHigh),
                 cursorBrush = SolidColor(colors.accent),
                 maxLines = 4,
@@ -896,7 +932,7 @@ private fun Composer(
                     Box {
                         if (value.isEmpty()) {
                             Text(
-                                text = if (isGenerating) "Generating reply…" else "Message Tokito",
+                                text = if (isGenerating) "Replying…" else "Ask anything",
                                 style = MaterialTheme.typography.bodyLarge,
                                 color = colors.textMid
                             )
@@ -1000,228 +1036,114 @@ private fun ComposerBannerChip(
     }
 }
 
+/** Your message: a soft neutral bubble on the right. Tap to edit it, long-press to copy. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun Bubble(
+private fun UserBubble(
     msg: ChatMessage,
     animateIn: Boolean,
-    isSpeaking: Boolean,
     onCopy: () -> Unit,
-    onCopyCode: (String) -> Unit,
-    onEditUserMessage: (() -> Unit)? = null,
-    onRegenerate: (() -> Unit)? = null,
-    onToggleSpeak: (() -> Unit)? = null,
+    onEdit: (() -> Unit)?,
     modifier: Modifier = Modifier
 ) {
     val colors = Tokito.colors
     val reduce = rememberReducedMotion()
-    val shown = remember { MutableTransitionState(reduce || !animateIn).apply { targetState = true } }
-    val origin = if (msg.isUser) TransformOrigin(1f, 1f) else TransformOrigin(0f, 1f)
-    val big = 22.dp
-    val tail = 6.dp
-    val bubbleShape = RoundedCornerShape(big, big, if (msg.isUser) tail else big, if (msg.isUser) big else tail)
+    val shown = remember { androidx.compose.animation.core.MutableTransitionState(reduce || !animateIn).apply { targetState = true } }
+    val shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomEnd = 8.dp, bottomStart = 24.dp)
     val interaction = remember { MutableInteractionSource() }
-
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = Space.gutter, vertical = Space.xs),
-        horizontalAlignment = if (msg.isUser) Alignment.End else Alignment.Start
-    ) {
-        AnimatedVisibility(
+    Box(modifier = modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+        androidx.compose.animation.AnimatedVisibility(
             visibleState = shown,
-            enter = fadeIn(Motion.fade(160)) + scaleIn(Motion.standard(), initialScale = 0.9f, transformOrigin = origin)
+            enter = androidx.compose.animation.fadeIn(Motion.fade(250)) +
+                androidx.compose.animation.slideInVertically(Motion.standard()) { it / 3 }
         ) {
             Column(
                 modifier = Modifier
-                    .widthIn(max = if (msg.isUser) 300.dp else 336.dp)
+                    .widthIn(max = 320.dp)
                     .pressScale(interaction, 0.985f)
-                    .clip(bubbleShape)
-                    .background(if (msg.isUser) colors.accentFill else colors.cardTranslucent)
-                    .then(
-                        if (!msg.isUser) {
-                            Modifier.border(
-                                width = 0.75.dp,
-                                brush = Brush.verticalGradient(
-                                    0f to colors.specular.copy(alpha = if (colors.isDark) 0.25f else 0.72f),
-                                    0.6f to colors.cardBorder,
-                                    1f to colors.cardBorder.copy(alpha = 0.25f)
-                                ),
-                                shape = bubbleShape
-                            )
-                        } else Modifier
-                    )
+                    .clip(shape)
+                    .background(Brush.verticalGradient(listOf(colors.cardTranslucent, colors.fill)))
+                    .border(0.5.dp, colors.cardBorder, shape)
                     .combinedClickable(
                         interactionSource = interaction,
                         indication = null,
-                        onClick = { onEditUserMessage?.invoke() },
+                        onClick = { onEdit?.invoke() },
                         onLongClick = onCopy
                     )
-                    .padding(horizontal = 15.dp, vertical = 12.dp)
+                    .padding(horizontal = Space.l, vertical = Space.m)
             ) {
-                if (!msg.isUser) {
+                if (!msg.attachmentLabel.isNullOrBlank()) {
                     Row(
-                        modifier = Modifier.padding(bottom = 5.dp),
+                        modifier = Modifier.padding(bottom = Space.xs),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(Space.xs)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(6.dp)
-                                .clip(CircleShape)
-                                .background(if (msg.failed) colors.warning else colors.accent)
-                        )
-                        Text(
-                            text = msg.actionLabel ?: msg.routedModelBadge ?: "Tokito",
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = if (msg.failed) colors.warning else colors.accentText,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                } else if (!msg.attachmentLabel.isNullOrBlank()) {
-                    Row(
-                        modifier = Modifier.padding(bottom = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(AppleSymbols.DocText, contentDescription = null, tint = colors.onAccent.copy(alpha = 0.85f), modifier = Modifier.size(13.dp))
-                        Text(
-                            text = msg.attachmentLabel,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = colors.onAccent.copy(alpha = 0.85f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        Icon(AppleSymbols.DocText, contentDescription = null, tint = colors.textMid, modifier = Modifier.size(16.dp))
+                        Text(msg.attachmentLabel, style = MaterialTheme.typography.labelMedium, color = colors.textMid, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
-
-                if (msg.isUser) {
-                    Text(
-                        text = msg.text,
-                        color = colors.onAccent,
-                        style = MaterialTheme.typography.bodyLarge
-                    )
-                } else {
-                    val displayBody = if (msg.isStreaming) "${msg.text} ▍" else msg.text
-                    MarkdownMessageText(
-                        text = displayBody,
-                        textColor = colors.textHigh,
-                        style = MaterialTheme.typography.bodyLarge,
-                        onCopyCode = onCopyCode
-                    )
-                }
-            }
-        }
-
-        if (!msg.isUser && !msg.isStreaming) {
-            Row(
-                modifier = Modifier.padding(top = 4.dp, start = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                MessageActionIcon(
-                    icon = AppleSymbols.Copy,
-                    label = "Copy",
-                    tint = colors.textMid,
-                    onClick = onCopy
-                )
-                if (onRegenerate != null) {
-                    MessageActionIcon(
-                        icon = AppleSymbols.ArrowCounterClockwise,
-                        label = "Regenerate",
-                        tint = colors.textMid,
-                        onClick = onRegenerate
-                    )
-                }
-                if (onToggleSpeak != null) {
-                    MessageActionIcon(
-                        icon = if (isSpeaking) AppleSymbols.StopFill else AppleSymbols.Speaker,
-                        label = if (isSpeaking) "Stop" else "Read",
-                        tint = if (isSpeaking) colors.accentText else colors.textMid,
-                        onClick = onToggleSpeak
-                    )
-                }
-            }
-        } else if (msg.isUser && onEditUserMessage != null) {
-            val editInteraction = remember { MutableInteractionSource() }
-            Row(
-                modifier = Modifier.padding(top = 3.dp, end = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Tap to edit",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = colors.textLow,
-                    modifier = Modifier
-                        .pressScale(editInteraction, 0.95f)
-                        .clip(CircleShape)
-                        .clickable(interactionSource = editInteraction, indication = null, role = Role.Button, onClick = onEditUserMessage)
-                        .padding(horizontal = 4.dp, vertical = 2.dp)
-                )
+                Text(msg.text, color = colors.textHigh, style = MaterialTheme.typography.bodyLarge)
             }
         }
     }
 }
 
+/** The reply: plain text on the page (no bubble), a dot while it is being written, then its actions. */
 @Composable
-private fun MessageActionIcon(
-    icon: ImageVector,
-    label: String,
-    tint: Color,
-    onClick: () -> Unit
+private fun ReplyBlock(
+    msg: ChatMessage,
+    onCopy: () -> Unit,
+    onCopyCode: (String) -> Unit,
+    onRegenerate: (() -> Unit)?,
+    isSpeaking: Boolean,
+    onToggleSpeak: (() -> Unit)?,
+    modifier: Modifier = Modifier
 ) {
-    val interaction = remember { MutableInteractionSource() }
-    val haptics = rememberHaptics()
-    Row(
-        modifier = Modifier
-            .pressScale(interaction, 0.94f)
-            .clip(CircleShape)
-            .clickable(interactionSource = interaction, indication = null, role = Role.Button) {
-                haptics.tick()
-                onClick()
-            }
-            .padding(horizontal = 8.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-        Icon(imageVector = icon, contentDescription = label, tint = tint, modifier = Modifier.size(13.dp))
-        Text(text = label, style = MaterialTheme.typography.labelSmall, color = tint)
-    }
-}
-
-@Composable
-private fun AppleTypingIndicator(modifier: Modifier = Modifier) {
     val colors = Tokito.colors
-    val shape = RoundedCornerShape(20.dp, 20.dp, 20.dp, 6.dp)
-
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = Space.gutter, vertical = Space.xs),
-        contentAlignment = Alignment.CenterStart
-    ) {
-        Row(
-            modifier = Modifier
-                .clip(shape)
-                .background(colors.cardTranslucent)
-                .border(0.5.dp, colors.cardBorder, shape)
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            ThinkingOrb(
-                state = OrbState.REASONING,
-                variant = OrbVariant.TWINS,
-                size = 24.dp,
-                tint = colors.accent
-            )
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Space.s)) {
+        if (msg.failed) {
             Text(
-                text = "Thinking…",
-                style = MaterialTheme.typography.bodyMedium,
-                color = colors.textMid
+                text = msg.actionLabel ?: "Couldn't finish",
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = colors.warning
             )
+        }
+        MarkdownMessageText(
+            text = msg.text,
+            textColor = colors.textHigh,
+            style = MaterialTheme.typography.bodyLarge,
+            onCopyCode = onCopyCode
+        )
+        if (msg.isStreaming) {
+            val pulse by androidx.compose.animation.core.rememberInfiniteTransition(label = "caret").animateFloat(
+                1f, 0.45f,
+                androidx.compose.animation.core.infiniteRepeatable(
+                    androidx.compose.animation.core.tween(1000, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+                    androidx.compose.animation.core.RepeatMode.Reverse
+                ),
+                label = "caretAlpha"
+            )
+            Box(
+                Modifier
+                    .size(8.dp)
+                    .graphicsLayer { alpha = pulse }
+                    .clip(CircleShape)
+                    .background(Brush.linearGradient(listOf(colors.accent, colors.accentText)))
+            )
+        } else {
+            androidx.compose.animation.AnimatedVisibility(
+                visible = true,
+                enter = androidx.compose.animation.fadeIn(Motion.fade(200, delayMs = 100))
+            ) {
+                ReplyActions(
+                    ratingKey = "rate-${msg.id}-${msg.timestamp}",
+                    onCopy = onCopy,
+                    onFeedback = {},
+                    onRetry = onRegenerate,
+                    speaking = isSpeaking,
+                    onToggleSpeak = onToggleSpeak
+                )
+            }
         }
     }
 }

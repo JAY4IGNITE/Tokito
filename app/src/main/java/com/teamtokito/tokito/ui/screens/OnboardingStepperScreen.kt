@@ -1,259 +1,320 @@
 package com.teamtokito.tokito.ui.screens
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.teamtokito.tokito.db.AppDatabase
 import com.teamtokito.tokito.db.entities.UserProfile
 import com.teamtokito.tokito.ui.components.AppleSymbols
-import com.teamtokito.tokito.ui.components.LargeTitleScaffold
-import com.teamtokito.tokito.ui.components.LargeTitleSubtitle
 import com.teamtokito.tokito.ui.components.LinkButton
+import com.teamtokito.tokito.ui.components.Motion
+import com.teamtokito.tokito.ui.components.PrimaryButton
 import com.teamtokito.tokito.ui.components.Space
 import com.teamtokito.tokito.ui.components.SquishSwitch
-import com.teamtokito.tokito.ui.components.Stepper
-import com.teamtokito.tokito.ui.components.StepperIndicator
-import com.teamtokito.tokito.ui.components.StepperStep
 import com.teamtokito.tokito.ui.components.TokitoLogo
 import com.teamtokito.tokito.ui.components.TokitoTextField
+import com.teamtokito.tokito.ui.components.appear
+import com.teamtokito.tokito.ui.components.rememberHaptics
+import com.teamtokito.tokito.ui.components.rememberReducedMotion
 import com.teamtokito.tokito.ui.theme.Tokito
 import kotlinx.coroutines.launch
 
+private const val STEP_COUNT = 4
+
 /**
- * Multi-step onboarding screen powered by React Bits `<Stepper />`.
+ * First-run setup in four pages. Pages slide in the direction you are travelling, each page's
+ * elements rise in one after another, and the progress dots stretch to mark where you are.
  */
 @Composable
-fun OnboardingStepperScreen(
-    onFinished: () -> Unit
-) {
+fun OnboardingStepperScreen(onFinished: () -> Unit) {
     val context = LocalContext.current
     val colors = Tokito.colors
     val scope = rememberCoroutineScope()
+    val haptics = rememberHaptics()
+    val reduced = rememberReducedMotion()
 
-    var currentStep by rememberSaveable { mutableIntStateOf(1) }
+    var step by rememberSaveable { mutableIntStateOf(0) }
     var displayName by rememberSaveable { mutableStateOf("") }
     var watchDeadlines by rememberSaveable { mutableStateOf(true) }
     var guardLinks by rememberSaveable { mutableStateOf(true) }
-
     var saving by remember { mutableStateOf(false) }
     var saveError by remember { mutableStateOf<String?>(null) }
-    val steps = listOf(
-        StepperStep(
-            title = "Welcome",
-            icon = AppleSymbols.Sparkles
-        ) {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(Space.m)
-            ) {
-                TokitoLogo(
-                    colors = colors,
-                    modifier = Modifier.size(72.dp)
-                )
-                Text(
-                    text = "Welcome aboard",
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = colors.textHigh
-                )
-                Text(
-                    text = "Tokito catches deadlines from your notifications, screens suspicious links, and runs AI models directly on your phone.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.textMid,
-                    textAlign = TextAlign.Center
-                )
-            }
-        },
-        StepperStep(
-            title = "Focus",
-            icon = AppleSymbols.Shield
-        ) {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(Space.m)
-            ) {
-                Text(
-                    text = "Choose what Tokito watches",
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = colors.textHigh
-                )
-                Text(
-                    text = "You can change these preferences anytime in Settings.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.textMid
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f).padding(end = Space.s)) {
-                        Text("Catch commitments", style = MaterialTheme.typography.titleMedium, color = colors.textHigh)
-                        Text("Surface urgent tasks on Today", style = MaterialTheme.typography.bodySmall, color = colors.textMid)
-                    }
-                    SquishSwitch(checked = watchDeadlines, onCheckedChange = { watchDeadlines = it })
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f).padding(end = Space.s)) {
-                        Text("Check notification links", style = MaterialTheme.typography.titleMedium, color = colors.textHigh)
-                        Text("Warn about risky links in captured notifications", style = MaterialTheme.typography.bodySmall, color = colors.textMid)
-                    }
-                    SquishSwitch(checked = guardLinks, onCheckedChange = { guardLinks = it })
-                }
-            }
-        },
-        StepperStep(
-            title = "Profile",
-            icon = AppleSymbols.Person
-        ) {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(Space.m)
-            ) {
-                Text(
-                    text = "What should we call you?",
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = colors.textHigh
-                )
-                Text(
-                    text = "Used locally for greetings and form autofill.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.textMid
-                )
-                TokitoTextField(
-                    value = displayName,
-                    onValueChange = { displayName = it },
-                    placeholder = "Your name",
-                    label = "First name",
-                    imeAction = ImeAction.Done,
-                    onImeAction = { currentStep = 4 }
-                )
-            }
-        },
-        StepperStep(
-            title = "Review",
-            icon = AppleSymbols.CheckCircle
-        ) {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(Space.s)
-            ) {
-                Text(
-                    text = "Looking good",
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = colors.textHigh
-                )
-                Text(
-                    text = buildString {
-                        if (displayName.isNotBlank()) append("Hi ${displayName.trim()}! ")
-                        append("Save your choices, then choose which permissions to grant.")
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.textMid
-                )
-                Spacer(Modifier.height(Space.xs))
-                Text(
-                    text = "• Commitments: ${if (watchDeadlines) "Enabled" else "Paused"}\n• Notification links: ${if (guardLinks) "Enabled" else "Paused"}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.textMid
-                )
-            }
-        }
-    )
 
-    LargeTitleScaffold(
-        title = "Get started",
-        subtitle = { LargeTitleSubtitle("Set up Tokito in a few quick steps.") },
-        modifier = Modifier.imePadding(),
-        actions = {
-            LinkButton(text = "Skip", onClick = onFinished, enabled = !saving)
-        }
-    ) {
-        saveError?.let { err ->
-            item(key = "onboarding-error") {
-                Text(
-                    text = err,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.danger,
-                    modifier = Modifier
-                        .padding(horizontal = Space.gutter, vertical = Space.xs)
-                        .semantics { liveRegion = LiveRegionMode.Polite }
-                )
+    fun finish() {
+        if (saving) return
+        saving = true
+        saveError = null
+        scope.launch {
+            try {
+                val trimmed = displayName.trim()
+                if (trimmed.isNotBlank()) {
+                    val dao = AppDatabase.getDatabase(context).userProfileDao()
+                    val existing = dao.getUserProfileSync() ?: UserProfile()
+                    if (existing.firstName.isBlank()) dao.insertOrUpdateProfile(existing.copy(id = 1, firstName = trimmed))
+                }
+                context.getSharedPreferences("tokito_prefs", 0).edit()
+                    .putBoolean("watch_deadlines", watchDeadlines)
+                    .putBoolean("check_notification_links", guardLinks).apply()
+                haptics.confirm()
+                onFinished()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                saveError = "Could not save your choices. Try again."
+            } finally {
+                saving = false
             }
         }
-        item(key = "onboarding-stepper") {
-            Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Stepper(
-                    steps = steps,
-                    step = currentStep,
-                    onStepChange = { currentStep = it; saveError = null },
-                    onFinalStepCompleted = {
-                        if (!saving) {
-                            saving = true
-                            saveError = null
-                            scope.launch {
-                                try {
-                                    val trimmed = displayName.trim()
-                                    if (trimmed.isNotBlank()) {
-                                        val dao = AppDatabase.getDatabase(context).userProfileDao()
-                                        val existing = dao.getUserProfileSync() ?: UserProfile()
-                                        if (existing.firstName.isBlank()) dao.insertOrUpdateProfile(existing.copy(id = 1, firstName = trimmed))
-                                    }
-                                    context.getSharedPreferences("tokito_prefs", 0).edit()
-                                        .putBoolean("watch_deadlines", watchDeadlines)
-                                        .putBoolean("check_notification_links", guardLinks).apply()
-                                    onFinished()
-                                } catch (e: kotlinx.coroutines.CancellationException) {
-                                    throw e
-                                } catch (_: Exception) {
-                                    saveError = "Could not save your choices. Please try again."
-                                } finally {
-                                    saving = false
-                                }
+    }
+
+    fun go(to: Int) {
+        saveError = null
+        step = to.coerceIn(0, STEP_COUNT - 1)
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .imePadding(),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Column(
+            modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth().weight(1f),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            // Top bar: Back on the left once there is somewhere to go back to, Skip on the right.
+            Row(
+                modifier = Modifier.fillMaxWidth().height(Space.touch + Space.s).padding(horizontal = Space.s),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Box(Modifier.size(width = 80.dp, height = Space.touch), contentAlignment = Alignment.CenterStart) {
+                    if (step > 0) LinkButton(text = "Back", enabled = !saving, onClick = { go(step - 1) })
+                }
+                LinkButton(text = "Skip", enabled = !saving, color = colors.textMid, onClick = onFinished)
+            }
+
+            AnimatedContent(
+                targetState = step,
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                transitionSpec = {
+                    val dir = if (targetState > initialState) 1 else -1
+                    if (reduced) {
+                        fadeIn(Motion.fade(Motion.Standard)) togetherWith fadeOut(Motion.fade(Motion.Fast))
+                    } else {
+                        (slideInHorizontally(Motion.standard<IntOffset>()) { it / 5 * dir } + fadeIn(Motion.fade(Motion.Standard, delayMs = 60))) togetherWith
+                            (slideOutHorizontally(Motion.standard<IntOffset>()) { -it / 5 * dir } + fadeOut(Motion.fade(Motion.Fast)))
+                    }.using(SizeTransform(clip = false))
+                },
+                label = "onboardingPage"
+            ) { page ->
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = Space.xxl),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    when (page) {
+                        0 -> {
+                            TokitoLogo(colors = colors, modifier = Modifier.size(96.dp).appear(0))
+                            PageText(
+                                "Welcome to Tokito",
+                                "It catches deadlines in your notifications, checks links before you open them, and runs its AI on your phone.",
+                                index = 1
+                            )
+                        }
+                        1 -> {
+                            Hero(AppleSymbols.Shield)
+                            PageText("Choose what Tokito watches", "You can change these any time in Settings.", index = 1)
+                            Spacer(Modifier.height(Space.xxl))
+                            Column(
+                                modifier = Modifier.appear(2).fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(Space.s)
+                            ) {
+                                ToggleCard("Catch commitments", "Show urgent tasks on Today", watchDeadlines) { watchDeadlines = it; haptics.tick() }
+                                ToggleCard("Check notification links", "Warn about risky links", guardLinks) { guardLinks = it; haptics.tick() }
                             }
                         }
+                        2 -> {
+                            Hero(AppleSymbols.Person)
+                            PageText("What should we call you?", "Used on this phone for greetings and form autofill.", index = 1)
+                            Spacer(Modifier.height(Space.xxl))
+                            Box(Modifier.appear(2)) {
+                                TokitoTextField(
+                                    value = displayName,
+                                    onValueChange = { displayName = it },
+                                    placeholder = "Your name",
+                                    label = "First name",
+                                    imeAction = ImeAction.Done,
+                                    onImeAction = { go(3) }
+                                )
+                            }
+                        }
+                        else -> {
+                            Hero(AppleSymbols.CheckCircle)
+                            PageText(
+                                if (displayName.isNotBlank()) "You're set, ${displayName.trim()}" else "You're set",
+                                "Next you'll choose which permissions to allow.",
+                                index = 1
+                            )
+                            Spacer(Modifier.height(Space.xxl))
+                            Column(
+                                modifier = Modifier.appear(2).fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(Space.s)
+                            ) {
+                                SummaryRow("Commitments", if (watchDeadlines) "On" else "Paused")
+                                SummaryRow("Notification links", if (guardLinks) "On" else "Paused")
+                            }
+                        }
+                    }
+                }
+            }
+
+            saveError?.let {
+                Text(
+                    it,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.danger,
+                    modifier = Modifier.padding(horizontal = Space.xxl, vertical = Space.s).semantics { liveRegion = LiveRegionMode.Polite }
+                )
+            }
+
+            Row(
+                modifier = Modifier.padding(vertical = Space.xl),
+                horizontalArrangement = Arrangement.spacedBy(Space.s),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                repeat(STEP_COUNT) { i ->
+                    val width by animateDpAsState(if (i == step) 24.dp else 8.dp, Motion.snappy(), label = "dotWidth")
+                    val color by animateColorAsState(if (i == step) colors.accent else colors.separator, Motion.fade(Motion.Standard), label = "dotColor")
+                    Box(Modifier.size(width = width, height = 8.dp).clip(CircleShape).background(color))
+                }
+            }
+
+            Box(Modifier.fillMaxWidth().padding(horizontal = Space.xxl).padding(bottom = Space.xl)) {
+                PrimaryButton(
+                    text = when {
+                        saving -> "Saving…"
+                        step == STEP_COUNT - 1 -> "Get started"
+                        else -> "Continue"
                     },
-                    indicator = StepperIndicator.Numbers,
-                    backButtonText = "Back",
-                    nextButtonText = "Continue",
-                    completeButtonText = "Complete",
-                    modifier = Modifier
-                        .widthIn(max = 460.dp)
-                        .fillMaxWidth()
-                        .padding(horizontal = Space.gutter, vertical = Space.s)
+                    enabled = !saving,
+                    onClick = { if (step == STEP_COUNT - 1) finish() else go(step + 1) }
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun Hero(icon: ImageVector) {
+    val colors = Tokito.colors
+    Box(
+        modifier = Modifier.appear(0).size(96.dp).clip(CircleShape).background(colors.accent.copy(alpha = 0.12f)),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(icon, contentDescription = null, tint = colors.accent, modifier = Modifier.size(40.dp))
+    }
+}
+
+@Composable
+private fun PageText(title: String, body: String, index: Int) {
+    val colors = Tokito.colors
+    Column(
+        modifier = Modifier.padding(top = Space.xxl).appear(index),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(Space.s)
+    ) {
+        Text(title, style = MaterialTheme.typography.headlineMedium, color = colors.textHigh, textAlign = TextAlign.Center)
+        Text(body, style = MaterialTheme.typography.bodyLarge, color = colors.textMid, textAlign = TextAlign.Center)
+    }
+}
+
+@Composable
+private fun ToggleCard(title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    val colors = Tokito.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(Space.cardRadius))
+            .background(colors.cardTranslucent)
+            .padding(horizontal = Space.l, vertical = Space.m),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f).padding(end = Space.m)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, color = colors.textHigh)
+            Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = colors.textMid)
+        }
+        SquishSwitch(checked = checked, onCheckedChange = onChange)
+    }
+}
+
+@Composable
+private fun SummaryRow(label: String, value: String) {
+    val colors = Tokito.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(Space.field)
+            .clip(RoundedCornerShape(Space.fieldRadius))
+            .background(colors.cardTranslucent)
+            .padding(horizontal = Space.l),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(label, style = MaterialTheme.typography.bodyLarge, color = colors.textHigh)
+        Text(value, style = MaterialTheme.typography.bodyLarge, color = if (value == "On") colors.success else colors.textMid)
     }
 }

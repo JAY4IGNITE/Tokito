@@ -56,13 +56,13 @@ object Inset {
     /** Outer grouped card corner radius (Echo-Music 24dp standard). */
     val corner = Space.cardRadius
     /** Inner segmented cell corner radius. */
-    val innerCorner = 6.dp
+    val innerCorner = 8.dp
     /** Gap between segmented cells in a group. */
     val cellGap = 2.5.dp
     /** Standard row touch target height. */
-    val rowMinHeight = 52.dp
+    val rowMinHeight = 56.dp
     /** Standard rounded-square icon well. */
-    val iconWell = 30.dp
+    val iconWell = 32.dp
     /** Separator start when a row has no icon. */
     val textInset = 16.dp
     /** Separator start past an icon well: 16 + 30 + 12 = 58dp. */

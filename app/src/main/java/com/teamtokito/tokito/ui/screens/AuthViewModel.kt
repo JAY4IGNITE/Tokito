@@ -119,6 +119,10 @@ class AuthViewModel : ViewModel() {
         onAuthenticated: (Boolean) -> Unit
     ) {
         if (!SessionManager.isConfigured || busy) return
+        if (google && !SessionManager.googleEnabled) {
+            fail("Google sign-in isn't set up in this build.")
+            return
+        }
         if (lockSeconds > 0 && !google) return
         val address = email.trim()
         val activeMode = mode

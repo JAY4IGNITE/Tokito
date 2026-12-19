@@ -15,7 +15,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -28,6 +28,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,6 +58,7 @@ import com.teamtokito.tokito.ui.components.PrimaryButton
 import com.teamtokito.tokito.ui.components.Space
 import com.teamtokito.tokito.ui.components.TokitoLogo
 import com.teamtokito.tokito.ui.components.TokitoTextField
+import com.teamtokito.tokito.ui.components.appear
 import com.teamtokito.tokito.ui.components.pressScale
 import com.teamtokito.tokito.ui.theme.Tokito
 
@@ -105,7 +108,7 @@ fun AuthScreen(
     ) {
         item(key = "auth-logo") {
             Box(Modifier.fillMaxWidth().padding(top = Space.s, bottom = Space.xs), contentAlignment = Alignment.Center) {
-                TokitoLogo(colors = colors, modifier = Modifier.size(72.dp))
+                TokitoLogo(colors = colors, modifier = Modifier.size(72.dp).appear(0))
             }
         }
 
@@ -120,11 +123,28 @@ fun AuthScreen(
                         modifier = Modifier
                             .widthIn(max = 420.dp)
                             .fillMaxWidth()
-                            .padding(horizontal = Space.gutter, vertical = Space.l),
+                            .padding(horizontal = Space.gutter, vertical = Space.l)
+                            .appear(1),
                         verticalArrangement = Arrangement.spacedBy(Space.xxl)
                     ) {
                         when {
-                            state == null -> PrimaryButton(text = "Continue on this phone", onClick = guest)
+                            state == null -> {
+                                // No Supabase keys in this build: accounts can't work, so local use is the only way in.
+                                var unavailable by remember { androidx.compose.runtime.mutableStateOf(false) }
+                                Column(verticalArrangement = Arrangement.spacedBy(Space.l)) {
+                                    PrimaryButton(text = "Continue on this phone", onClick = guest)
+                                    AuthDivider()
+                                    GoogleContinueButton(onClick = { unavailable = true })
+                                    if (unavailable) {
+                                        Text(
+                                            "Accounts aren't set up in this build, so Google sign-in is unavailable.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = Tokito.colors.danger,
+                                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                                        )
+                                    }
+                                }
+                            }
 
                             state.first == AuthMode.Reset && state.second -> ResetSent(
                                 email = vm.email.trim(),
@@ -197,7 +217,7 @@ fun AuthScreen(
                                         onClick = submit
                                     )
                                     if (current == AuthMode.Login || current == AuthMode.Register) {
-                                        if (SessionManager.googleEnabled) {
+                                        run {
                                             AuthDivider()
                                             GoogleContinueButton(enabled = !busy, onClick = { vm.submit(context, true, onAuthenticated) })
                                         }
@@ -213,13 +233,6 @@ fun AuthScreen(
                                             text = if (current == AuthMode.Login) "New to Tokito? Create an account" else "Have an account? Sign in",
                                             enabled = !busy,
                                             onClick = { vm.switchMode(if (current == AuthMode.Login) AuthMode.Register else AuthMode.Login) }
-                                        )
-                                        LinkButton(
-                                            text = "Continue without an account",
-                                            enabled = !busy,
-                                            color = colors.textMid,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            onClick = guest
                                         )
                                     }
                                 }
@@ -315,7 +328,7 @@ private fun GoogleContinueButton(enabled: Boolean = true, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 52.dp)
+            .height(Space.field)
             .pressScale(interaction, 0.97f)
             .clip(CircleShape)
             .background(container)
