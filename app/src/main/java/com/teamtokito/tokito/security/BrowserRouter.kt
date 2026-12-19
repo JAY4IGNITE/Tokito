@@ -104,7 +104,6 @@ object BrowserRouter {
                 context.startActivity(Intent(view).addCategory(Intent.CATEGORY_BROWSABLE).setPackage(browser.packageName))
                 return browser.label
             } catch (_: ActivityNotFoundException) {
-                // Try the next installed external browser.
             }
         }
         return null

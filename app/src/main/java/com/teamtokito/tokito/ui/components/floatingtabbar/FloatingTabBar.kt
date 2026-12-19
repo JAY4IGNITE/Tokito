@@ -314,7 +314,6 @@ class FloatingTabBarScrollConnection(
       accumulatedScroll = 0f
     }
 
-    // Accumulate scroll
     accumulatedScroll += scrollDelta
 
     when (inlineBehavior) {

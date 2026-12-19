@@ -77,7 +77,6 @@ fun LockScreen(onUnlocked: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        // Native Apple-style lock icon well
         Box(
             modifier = Modifier
                 .size(80.dp)

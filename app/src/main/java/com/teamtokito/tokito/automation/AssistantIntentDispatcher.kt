@@ -497,7 +497,6 @@ class AssistantIntentDispatcher(
     }
 
     // ------------------------------------------------------------------------------------
-    // Reminders
     // ------------------------------------------------------------------------------------
 
     internal data class ParsedReminder(val title: String, val triggerTime: Long)

@@ -1,6 +1,7 @@
 package com.teamtokito.tokito.email
 
 import com.teamtokito.tokito.security.LinkScanner
+import com.teamtokito.tokito.security.Reason
 import java.util.Locale
 
 /**
@@ -65,7 +66,7 @@ object EmailThreatScanner {
 
         if (authFailed) {
             score += 40
-            reasons += "The sender failed its identity check, so this message may be forged"
+            reasons += Reason.of("mail_forged")
         }
 
         val (name, address) = splitSender(from)
@@ -78,7 +79,7 @@ object EmailThreatScanner {
             LinkScanner.registrableDomain(shownAddress) != senderReg
         ) {
             score += 45
-            reasons += "The name shows one address but the mail comes from $senderDomain"
+            reasons += Reason.of("mail_name_addr", senderDomain)
         } else if (senderReg.isNotBlank()) {
             val brand = LinkScanner.protectedBrands.firstOrNull { b ->
                 val core = senderReg.substringBefore('.')
@@ -86,7 +87,7 @@ object EmailThreatScanner {
             }
             if (brand != null && senderReg !in LinkScanner.trustedDomains) {
                 score += if (senderReg in freeMail) 45 else 35
-                reasons += "The name says \"$brand\" but the mail comes from $senderDomain"
+                reasons += Reason.of("mail_name_brand", brand, senderDomain)
             }
         }
 
@@ -100,11 +101,11 @@ object EmailThreatScanner {
             when (v.level) {
                 LinkScanner.RiskLevel.DANGER -> if (worstLink < 60) {
                     worstLink = 60
-                    reasons += "A link goes to ${v.host.ifBlank { "an unsafe address" }}: ${v.reasons.first()}"
+                    reasons += Reason.of("mail_link_goes", v.host, v.reasons.first())
                 }
                 LinkScanner.RiskLevel.CAUTION -> if (worstLink < 25) {
                     worstLink = 25
-                    reasons += "A link looks unsafe: ${v.reasons.first()}"
+                    reasons += Reason.of("mail_link_unsafe", v.reasons.first())
                 }
                 else -> Unit
             }
@@ -116,7 +117,7 @@ object EmailThreatScanner {
             val real = runCatching { java.net.URI(link.href).host }.getOrNull()?.lowercase(Locale.ROOT) ?: continue
             if (LinkScanner.registrableDomain(LinkScanner.normalizeHost(shown)) != LinkScanner.registrableDomain(LinkScanner.normalizeHost(real))) {
                 mismatch = true
-                reasons += "A link shows ${link.text.trim().take(40)} but really opens $real"
+                reasons += Reason.of("mail_link_text", link.text.trim().take(40), real)
                 break
             }
         }
@@ -126,19 +127,19 @@ object EmailThreatScanner {
         val hits = pressure.count { it.containsMatchIn(text) }
         if (hits >= 2) {
             score += 25
-            reasons += "Uses pressure wording typical of scams"
+            reasons += Reason.of("mail_pressure")
         } else if (hits == 1) {
             score += 10
         }
 
         if (scamCategory != null) {
             score += 50
-            reasons += "Reads like a known scam: $scamCategory"
+            reasons += Reason.of("mail_known_scam", scamCategory)
         }
 
         if (aimedAtAssistants) {
             score += 40
-            reasons += "Contains text written to give orders to an AI assistant"
+            reasons += Reason.of("mail_ai")
         }
 
         val level = when {

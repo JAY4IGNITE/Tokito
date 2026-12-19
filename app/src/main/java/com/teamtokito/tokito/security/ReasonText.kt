@@ -3,9 +3,9 @@ package com.teamtokito.tokito.security
 import com.teamtokito.tokito.R
 import com.teamtokito.tokito.ui.T
 
-/** A scanner's English explanation, shown in the language the user chose. Anything unrecognised stays as written. */
+/** Words a scanner finding ([Reason]) in the user's language. Text that is not a [Reason] is shown as written. */
 object ReasonText {
-    private val res = mapOf(
+    val texts = mapOf(
         "payload" to R.string.rs_payload, "malformed" to R.string.rs_malformed, "at_trick" to R.string.rs_at_trick,
         "known_phish" to R.string.rs_known_phish, "raw_ip" to R.string.rs_raw_ip, "lookalike_chars" to R.string.rs_lookalike_chars,
         "verified" to R.string.rs_verified, "typosquat" to R.string.rs_typosquat, "brand_inside" to R.string.rs_brand_inside,
@@ -24,13 +24,13 @@ object ReasonText {
     )
 
     fun localize(reason: String): String {
-        val m = ReasonPatterns.match(reason) ?: return reason
-        val id = res[m.id] ?: return reason
-        // A link reason carries another reason inside it ("A link looks unsafe: <reason>"); translate that too.
-        val args = if (m.id == "mail_link_goes") listOf(m.args[0], localize(m.args[1]))
-                   else if (m.id == "mail_link_unsafe") listOf(localize(m.args[0]))
-                   else m.args
-        return T.s(id, *args.toTypedArray())
+        val parsed = Reason.parse(reason) ?: return reason
+        val res = texts[parsed.id] ?: return reason
+        var args = parsed.args
+        // A link reason carries the finding about the link inside it: the rest of its details are that finding.
+        if (parsed.id == "mail_link_goes") args = listOf(args[0], localize(Reason.innerOf(args.drop(1))))
+        if (parsed.id == "mail_link_unsafe") args = listOf(localize(Reason.innerOf(args)))
+        return T.s(res, *args.toTypedArray())
     }
 
     fun localizeAll(text: String): String = text.lines().joinToString("\n") { if (it.isBlank()) it else localize(it) }

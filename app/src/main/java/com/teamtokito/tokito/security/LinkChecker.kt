@@ -19,7 +19,11 @@ object LinkChecker {
         val reasons: List<String>
     )
 
-    suspend fun check(context: Context, url: String): Verdict {
+    suspend fun check(context: Context, url: String): Verdict = verdict(context, url).also {
+        if (it.level != LinkScanner.RiskLevel.SAFE) com.teamtokito.tokito.sync.ThreatSync.noteSeen(context, it.host, it.level == LinkScanner.RiskLevel.DANGER)
+    }
+
+    private suspend fun verdict(context: Context, url: String): Verdict {
         withContext(Dispatchers.IO) { ThreatHostList.ensureLoaded(context) }
         val v = LinkScanner.scan(url)
         if (com.teamtokito.tokito.sync.ThreatSync.isBlocked(context, v.host)) {

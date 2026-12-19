@@ -51,6 +51,20 @@ test("bad input never crashes the server", async () => {
   } finally { await s.close(); }
 });
 
+test("sites the phone flagged show on the dashboard as site and level only", async () => {
+  const s = await start();
+  try {
+    const ts = Date.now();
+    const seen = [{ ts, domain: "https://Evil-Bank.com/login?otp=123456", level: "danger" }, { ts, domain: "x.com", level: "bogus" }, { ts: "no", domain: "y.com", level: "caution" }];
+    assert.strictEqual((await s.call("POST", "/sync", { body: syncBody(s, { seen }) })).status, 200);
+    await s.call("POST", "/sync", { body: syncBody(s, { seen }) });
+    const r = await s.call("GET", "/api/seen", { token: await s.login("bob") });
+    assert.deepStrictEqual(r.body.seen.map((x) => [x.domain, x.level]), [["evil-bank.com", "danger"]]);
+    assert.ok(!JSON.stringify(r.body).includes("otp"), "no link path or query is kept");
+    assert.strictEqual((await s.call("GET", "/api/seen")).status, 401);
+  } finally { await s.close(); }
+});
+
 test("phone sync is encrypted, blocks the domain in the hosts file at once, and shows in history", async () => {
   const s = await start();
   try {

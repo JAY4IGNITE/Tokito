@@ -147,7 +147,6 @@ fun AvatarPicker(
 
         Spacer(Modifier.height(Space.m))
 
-        // Large animated preview avatar
         Box(
             modifier = Modifier
                 .size(92.dp)

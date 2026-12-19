@@ -46,7 +46,6 @@ class NotificationCaptureService : NotificationListenerService() {
         val notification = sbn?.notification ?: return
         val packageName = sbn.packageName
 
-        // IGNORE ONGOING AND SYSTEM NOTIFICATIONS
         if ((notification.flags and Notification.FLAG_ONGOING_EVENT) != 0 ||
             (notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0
         ) {
@@ -251,7 +250,6 @@ class NotificationCaptureService : NotificationListenerService() {
                 )
             )
 
-            // Also save it to the tasks table
             app.database.taskDao().insertTask(
                 Task(
                     title = extracted.what,

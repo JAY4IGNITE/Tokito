@@ -134,7 +134,6 @@ object EmailDeadlineExtractor {
                 try {
                     return LocalDate.parse(normalized, fmt)
                 } catch (_: DateTimeParseException) {
-                    // try next formatter
                 }
             }
             for (fmt in MONTH_DAY_FORMATTERS) {
@@ -148,7 +147,6 @@ object EmailDeadlineExtractor {
                     if (d.isBefore(today)) d = d.plusYears(1)
                     return d
                 } catch (_: DateTimeParseException) {
-                    // try next formatter
                 }
             }
         }

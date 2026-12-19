@@ -791,4 +791,5 @@ Don\'t click links or reply. Open Tokito to see why.</string>
     <string name="rs_mail_known_scam">Reads like a known scam: %1$s</string>
     <string name="rs_mail_ai">Contains text written to give orders to an AI assistant</string>
     <string name="c_off">Off</string>
+    <string name="td_pending">Pending</string>
 </resources>

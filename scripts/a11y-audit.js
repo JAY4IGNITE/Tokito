@@ -55,7 +55,8 @@ function audit(screen) {
   for (const n of all) {
     if (n.y2 >= 1278 || n.y1 <= 2) continue; // cut off by the screen edge while scrolled
     if (n.x2 > W + 2 || n.x1 < -2) out.push(`past screen edge: "${n.text || n.desc}" [${n.x1},${n.x2}]`);
-    if (n.clickable && !n.text && !n.desc && !named(n)) out.push(`unnamed control at [${n.x1},${n.y1}]`);
+    // Compose rows that merge their children show as an empty LinearLayout in uiautomator, though TalkBack reads them whole.
+    if (n.clickable && !/LinearLayout/.test(n.cls) && !n.text && !n.desc && !named(n)) out.push(`unnamed control at [${n.x1},${n.y1}]`);
     const w = (n.x2 - n.x1) / DP, h = (n.y2 - n.y1) / DP;
     if (n.clickable && n.x2 > n.x1 && (w < 48 || h < 48) && !/Tab|Switch/.test(n.cls)) out.push(`small target ${Math.round(w)}x${Math.round(h)} dp: "${n.text || n.desc}"`);
   }
@@ -65,11 +66,13 @@ function audit(screen) {
 adb("shell", "wm", "size", "720x1280"); adb("shell", "wm", "density", "320");
 let problems = [];
 try {
-  for (const lang of ["en", "hi", "te"]) {
+  for (const lang of (process.env.LANGS || "en,hi,te").split(",")) {
     const t = L[lang];
     setPrefs(lang); launch();
     const visit = (name, go) => {
+      if (process.env.ONLY && !process.env.ONLY.split(",").includes(name)) return;
       go();
+      if (process.env.DUMP) console.log(nodes().filter((o) => o.clickable).map((o) => `${o.cls} [${o.x1},${o.y1},${o.x2},${o.y2}] "${o.text || o.desc}"`).join("\n"));
       const found = audit(`${lang}/${name}`);
       console.log(`${lang}/${name}: ${found.length ? found.length + " finding(s)" : "clean"}`);
       problems.push(...found);

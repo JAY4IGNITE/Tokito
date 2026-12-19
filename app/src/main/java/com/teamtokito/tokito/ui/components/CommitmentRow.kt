@@ -81,7 +81,6 @@ private fun launchReminder(context: Context, event: CapturedEvent) {
             context.startActivity(intent)
             return
         } catch (e: ActivityNotFoundException) {
-            // try the next one
         } catch (e: SecurityException) {
             toast(context, T.s(R.string.cr_alarm_perm))
             return

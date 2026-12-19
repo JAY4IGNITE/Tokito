@@ -103,7 +103,6 @@ fun AppearanceScreen(onBack: () -> Unit) {
             )
         }
 
-        // Theme Mode
         insetSection(
             key = "theme",
             header = T.s(R.string.ap_theme)
@@ -121,7 +120,6 @@ fun AppearanceScreen(onBack: () -> Unit) {
             }
         }
 
-        // Typography
         insetSection(
             key = "typography",
             header = T.s(R.string.ap_typo)
@@ -209,7 +207,6 @@ fun AppearanceScreen(onBack: () -> Unit) {
             }
         }
 
-        // Liquid Glass Engine Controls
         insetSection(
             key = "liquid-glass",
             header = T.s(R.string.ap_glass)
@@ -476,7 +473,6 @@ private fun AppearancePreviewCard(modifier: Modifier = Modifier) {
 
             Spacer(Modifier.height(Space.m))
 
-            // Mini Floating Glass Pill Bar preview
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.Center,

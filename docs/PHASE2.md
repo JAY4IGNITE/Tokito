@@ -43,6 +43,18 @@ kind of normal link. The Indian messages (about 1,300 from 104 templates in Engl
 and are far more regular than real scam texts, so the 100 % on them says little; the UCI figure is the more honest one, and it is English only.
 In the app the URL model can only raise a clean-looking link to **Caution**, never block on its own, and it needs a 97 % score.
 
+## How the dashboard and the phone connect
+
+They never talk to each other. Both talk to the agent on the laptop, which is the only place the shared list lives.
+
+```
+phone  --(encrypted sync, key from the pairing QR)-->  agent  <--(HTTP, sign in with a role)--  dashboard in the laptop browser
+```
+
+- **Phone to agent:** `POST /sync`, every message sealed with AES-256-GCM using the key from the pairing QR. The phone sends what you blocked or unblocked and the sites it flagged (site name and level only). The reply carries the laptop's block list.
+- **Dashboard to agent:** `http://<laptop>:8443/`, a sign-in page. A token carries your role: owner and admin can block or unblock, family can only read, admin also sees the audit log and manages users. A role that is not allowed gets 403.
+- **So:** block a site on the dashboard, and the phone has it within about 15 minutes (or at once when Device sync is open). Block a site on the phone, and it shows on the dashboard and in the laptop's hosts file after the next sync. A risky link the phone checks shows under "Seen on the phone".
+
 ## If the phone cannot reach the laptop
 
 The Device sync screen names what is wrong. In order of how often it happens:

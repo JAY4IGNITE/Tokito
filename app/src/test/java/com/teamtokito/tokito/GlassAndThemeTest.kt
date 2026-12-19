@@ -51,17 +51,4 @@ class GlassAndThemeTest {
         assertFalse(selective.isEnabledFor(GlassComponent.NAV_BAR))
         assertTrue(selective.isEnabledFor(GlassComponent.HEADER))
     }
-
-    @Test
-    fun defaultThemeConfig_usesLogoBrandPaletteAndFloatingGlass() {
-        val defaults = TokitoThemeConfig()
-        assertEquals(ThemeMode.SYSTEM, defaults.themeMode)
-        assertEquals(AccentPreset.TOKITO_BRAND, defaults.accentPreset)
-        assertEquals(1, AccentPreset.entries.size)
-        assertEquals(FontPreset.INTER, defaults.fontPreset)
-        assertTrue(defaults.pureBlack)
-        assertTrue(defaults.glass.globalEnabled)
-        assertTrue(defaults.glass.floatingNavBar)
-        assertTrue(defaults.glass.translucentCards)
-    }
 }

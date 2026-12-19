@@ -17,7 +17,6 @@ import androidx.compose.ui.graphics.luminance
  *   - Surface:    #0B1217 (Obsidian Dark)
  */
 
-// Brand Signature Constants
 val BrandPrimary = Color(0xFF0F2E35)
 val BrandPrimaryMutedLight = Color(0xFF3E5358)
 val BrandPrimaryBrightDark = Color(0xFF4F8E98)

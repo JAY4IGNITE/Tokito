@@ -38,6 +38,15 @@ object ThreatSync {
     /** Changes made here that the laptop has not confirmed yet. A reply that predates them must not undo them. */
     private val pendingBlock = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private val pendingUnblock = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    private val pendingSeen = java.util.concurrent.ConcurrentLinkedQueue<JSONObject>()
+
+    /** Tells the laptop dashboard a risky site was met. Only the site name and the level go; never the link or the message. */
+    fun noteSeen(context: Context, host: String, danger: Boolean) {
+        ensureLoaded(context)
+        if (pairing == null || cleanDomain(host) == null) return
+        pendingSeen.add(JSONObject().put("ts", System.currentTimeMillis()).put("domain", host).put("level", if (danger) "danger" else "caution"))
+        while (pendingSeen.size > 100) pendingSeen.poll()
+    }
 
     @Synchronized
     private fun ensureLoaded(context: Context) {
@@ -128,8 +137,9 @@ object ThreatSync {
         runCatching {
             val sendBlock = (block + pendingBlock).distinct()
             val sendUnblock = (unblock + pendingUnblock).distinct()
+            val sendSeen = pendingSeen.toList()
             val msg = JSONObject().put("ts", System.currentTimeMillis()).put("nonce", ByteArray(12).also(random::nextBytes).joinToString("") { "%02x".format(it) })
-                .put("block", JSONArray(sendBlock)).put("unblock", JSONArray(sendUnblock)).toString()
+                .put("block", JSONArray(sendBlock)).put("unblock", JSONArray(sendUnblock)).put("seen", JSONArray(sendSeen)).toString()
             val body = JSONObject().put("pairId", p.pairId).put("data", SyncCrypto.seal(p.key, msg, p.pairId)).toString()
             // Known addresses first, all at once and the one that worked last time in front; the slower
             // network search only runs when none of them answers (the laptop may have a new address).
@@ -147,7 +157,7 @@ object ThreatSync {
             lastHost = host
             val data = JSONObject(reply).optString("data").takeIf { it.isNotEmpty() } ?: error(T.s(R.string.sy_refused))
             val r = JSONObject(SyncCrypto.open(p.key, data, p.pairId))
-            pendingBlock.removeAll(sendBlock.toSet()); pendingUnblock.removeAll(sendUnblock.toSet())
+            pendingBlock.removeAll(sendBlock.toSet()); pendingUnblock.removeAll(sendUnblock.toSet()); pendingSeen.removeAll(sendSeen.toSet())
             applyReply(context, r)
             AuditLog.record(context, "sync", "ok", host)
             blocked.size

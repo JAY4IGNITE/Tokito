@@ -1,5 +1,6 @@
 package com.teamtokito.tokito
 
+import com.teamtokito.tokito.security.Reason
 import com.teamtokito.tokito.security.LinkScanner
 import com.teamtokito.tokito.security.LinkScanner.RiskLevel
 import org.junit.Assert.assertEquals
@@ -131,7 +132,7 @@ class LinkScannerTest {
         assertTrue(withPort.reasons.any { it.contains("8080") })
         val withUserInfo = LinkScanner.scan("https://sbi.co.in@аpple.com/verify")
         assertEquals(RiskLevel.DANGER, withUserInfo.level)
-        assertTrue(withUserInfo.reasons.any { it.contains("'@' trick") })
+        assertTrue(withUserInfo.reasons.any { Reason.idOf(it) == "at_trick" })
     }
 
     // ---- F44: short-brand typosquat false positives ----
@@ -168,7 +169,7 @@ class LinkScannerTest {
     fun upiPercentEncodedPayeeIsNotMalformed() {
         val verdict = LinkScanner.scan("upi://pay?pa=merchant%40okaxis&pn=Shop&am=100")
         assertEquals("merchant@okaxis", verdict.host)
-        assertTrue(verdict.reasons.none { it.contains("malformed") })
+        assertTrue(verdict.reasons.none { Reason.idOf(it) == "malformed" })
     }
 
     @Test

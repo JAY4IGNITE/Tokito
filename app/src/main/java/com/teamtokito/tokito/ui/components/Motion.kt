@@ -173,9 +173,6 @@ class TokitoHaptics internal constructor(private val view: View) {
     /** A detent: a segment or tab passing under the finger. */
     fun tick() = perform(if (Build.VERSION.SDK_INT >= 34) HapticFeedbackConstants.SEGMENT_TICK else HapticFeedbackConstants.CLOCK_TICK)
 
-    /** The first words of a transcript arriving. */
-    fun clockTick() = perform(HapticFeedbackConstants.CLOCK_TICK)
-
     /** A drag crossed the point where releasing would commit. */
     fun threshold() = perform(
         if (Build.VERSION.SDK_INT >= 34) HapticFeedbackConstants.GESTURE_THRESHOLD_ACTIVATE

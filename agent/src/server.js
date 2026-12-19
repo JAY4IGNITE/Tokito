@@ -1,4 +1,6 @@
+const fs = require("fs");
 const http = require("http");
+const path = require("path");
 const { open, seal, hashPassword, verifyPassword, signToken, verifyToken } = require("./crypto");
 const { RateLimiter } = require("./ratelimit");
 const { cleanDomain, ROLES, USERNAME } = require("./validate");
@@ -63,6 +65,10 @@ function createServer({ store, config, now = Date.now }) {
     let changed = false;
     for (const raw of Array.isArray(msg.block) ? msg.block.slice(0, 200) : []) { const d = cleanDomain(raw); if (d) changed = store.block(d, "phone") || changed; }
     for (const raw of Array.isArray(msg.unblock) ? msg.unblock.slice(0, 200) : []) { const d = cleanDomain(raw); if (d) changed = store.unblock(d, "phone") || changed; }
+    for (const e of Array.isArray(msg.seen) ? msg.seen.slice(0, 100) : []) {
+      const d = e && cleanDomain(e.domain);
+      if (d && (e.level === "danger" || e.level === "caution") && Number.isFinite(e.ts)) store.noteSeen(d, e.level, e.ts);
+    }
     if (changed) { reapply(); store.audit("device", "owner", "sync", "applied"); }
     const reply = { ts: t, blocklist: store.domains(), history: store.history(50) };
     return send(res, 200, { data: seal(store.key, reply, store.pairId) });
@@ -123,6 +129,7 @@ function createServer({ store, config, now = Date.now }) {
       const had = store.unblock(d, c.sub); reapply(); store.audit(c.sub, c.role, "blocklist.remove", had ? "ok" : "absent", d);
       return send(res, had ? 200 : 404, { domain: d });
     }
+    if (route === "GET /api/seen") { if (!guard("history:read", "seen.read")) return; return send(res, 200, { seen: store.seen() }); }
     if (route === "GET /api/audit") { if (!guard("audit:read", "audit.read")) return; return send(res, 200, { audit: store.readAudit() }); }
     if (route === "POST /api/users") {
       const c = guard("users:manage", "users.create"); if (!c) return;
@@ -145,35 +152,7 @@ function createServer({ store, config, now = Date.now }) {
 }
 
 /** The laptop dashboard: sign in, then see and do only what your role allows. It holds no data itself; every list comes from the API. */
-function dashboard(nonce) {
-  return `<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Tokito agent</title>
-<style nonce="${nonce}">body{font:16px system-ui;margin:1rem auto;max-width:44rem;padding:0 1rem;background:#f7efe6;color:#0b1217}h1{font-size:1.4rem}h2{font-size:1.1rem;margin-top:1.6rem}
-input,select,button{font:inherit;padding:.5rem .7rem;margin:.2rem .2rem .2rem 0;border-radius:8px;border:1px solid #c9b8a4}button{background:#d96b2b;color:#fff;border-color:#d96b2b;cursor:pointer}
-button.x{background:#fff;color:#a4290f;border-color:#a4290f}table{width:100%;border-collapse:collapse}td,th{padding:.4rem;border-bottom:1px solid #d8c9b8;text-align:left}
-#msg{min-height:1.4rem;font-weight:600}.bad{color:#a4290f}.ok{color:#116b3a}[hidden]{display:none}</style>
-<h1>Tokito agent</h1><p id=msg role=status></p>
-<form id=login><h2>Sign in</h2><label>User <input id=u autocomplete=username required></label><label>Password <input id=p type=password autocomplete=current-password required></label><button>Sign in</button></form>
-<main id=app hidden><p>Signed in as <b id=who></b> (<span id=role></span>) <button class=x id=out type=button>Sign out</button></p>
-<h2>Blocked domains</h2><form id=add><input id=dom placeholder="scam-bank.com" required><button>Block</button></form><table id=bl></table>
-<h2>Sync history</h2><table id=hist></table>
-<section id=auditS hidden><h2>Audit log</h2><table id=audit></table></section>
-<section id=usersS hidden><h2>Add a user</h2><form id=nu><input id=nuu placeholder=username required><input id=nup type=password placeholder="password (8+)" required><select id=nur><option>owner<option>family<option>admin</select><button>Create</button></form></section></main>
-<script nonce="${nonce}">
-const $=(i)=>document.getElementById(i);let token="",role="";
-const say=(t,ok)=>{$("msg").textContent=t||"";$("msg").className=ok?"ok":"bad"};
-async function api(m,p,b){const r=await fetch(p,{method:m,headers:{"Content-Type":"application/json",...(token?{Authorization:"Bearer "+token}:{})},body:b?JSON.stringify(b):undefined});let j={};try{j=await r.json()}catch(e){}if(!r.ok)throw new Error((j.error||"error")+" ("+r.status+")");return j}
-function rows(t,head,data){t.replaceChildren();const h=t.insertRow();head.forEach(x=>{const c=document.createElement("th");c.textContent=x;h.appendChild(c)});data.forEach(r=>{const tr=t.insertRow();r.forEach(x=>{const c=tr.insertCell();if(x instanceof Node)c.appendChild(x);else c.textContent=x})})}
-async function refresh(){
-  const bl=await api("GET","/api/blocklist");rows($("bl"),["Domain",""],bl.domains.map(d=>{const b=document.createElement("button");b.className="x";b.type="button";b.textContent="Unblock";b.onclick=async()=>{try{await api("DELETE","/api/blocklist/"+encodeURIComponent(d));say("Unblocked "+d,true);refresh()}catch(e){say(e.message)}};return [d,b]}));
-  const h=await api("GET","/api/history");rows($("hist"),["When","Action","Domain","From"],h.history.map(x=>[new Date(x.ts).toLocaleString(),x.action,x.domain,x.source]));
-  $("auditS").hidden=$("usersS").hidden=role!=="admin";
-  if(role==="admin"){const a=await api("GET","/api/audit");rows($("audit"),["When","Who","Role","Action","Result","Target #"],a.audit.map(x=>[x.ts,x.actor,x.role,x.action,x.outcome,x.target]))}
-}
-$("login").onsubmit=async(e)=>{e.preventDefault();try{const r=await api("POST","/api/login",{username:$("u").value,password:$("p").value});token=r.token;role=r.role;$("p").value="";$("who").textContent=$("u").value;$("role").textContent=role;$("login").hidden=true;$("app").hidden=false;say("",true);await refresh()}catch(x){say(x.message)}};
-$("add").onsubmit=async(e)=>{e.preventDefault();try{await api("POST","/api/blocklist",{domain:$("dom").value});$("dom").value="";say("Blocked.",true);refresh()}catch(x){say(x.message)}};
-$("nu").onsubmit=async(e)=>{e.preventDefault();try{await api("POST","/api/users",{username:$("nuu").value,password:$("nup").value,role:$("nur").value});$("nup").value="";say("User created.",true);refresh()}catch(x){say(x.message)}};
-$("out").onclick=()=>{token="";role="";$("app").hidden=true;$("login").hidden=false;say("Signed out.",true)};
-</script>`;
-}
+const DASHBOARD = fs.readFileSync(path.join(__dirname, "dashboard.html"), "utf8");
+const dashboard = (nonce) => DASHBOARD.replaceAll("{{NONCE}}", nonce);
 
 module.exports = { createServer, PERMS };

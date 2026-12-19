@@ -332,21 +332,6 @@ fun SecondaryButton(
 )
 
 @Composable
-fun DangerButton(
-    text: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-    icon: ImageVector? = null,
-    fill: Boolean = false
-) = CapsuleButton(
-    text, onClick,
-    Tokito.colors.danger.copy(alpha = if (Tokito.colors.isDark) 0.18f else 0.12f),
-    Tokito.colors.danger,
-    modifier, enabled, icon, fill
-)
-
-@Composable
 fun LinkButton(
     text: String,
     onClick: () -> Unit,

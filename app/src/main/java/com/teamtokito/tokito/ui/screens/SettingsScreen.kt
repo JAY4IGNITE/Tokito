@@ -1004,7 +1004,6 @@ private fun VoiceSelectionSheet(
 
                         Spacer(Modifier.width(Space.s))
 
-                        // Audio preview button
                         IconButton(
                             onClick = {
                                 if (isPreviewing) {

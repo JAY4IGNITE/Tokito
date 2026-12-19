@@ -1,5 +1,6 @@
 package com.teamtokito.tokito
 
+import com.teamtokito.tokito.security.Reason
 import com.teamtokito.tokito.email.EmailHttp
 import com.teamtokito.tokito.email.EmailLink
 import com.teamtokito.tokito.email.EmailThreatScanner
@@ -50,7 +51,7 @@ class EmailThreatScannerTest {
             links = listOf(EmailLink("www.hdfcbank.com/login", "https://secure-hdfc-login.xyz/a"))
         )
         assertEquals(EmailThreatScanner.DANGER, v.level)
-        assertTrue(v.reasons.any { it.contains("really opens") })
+        assertTrue(v.reasons.any { Reason.idOf(it) == "mail_link_text" })
     }
 
     @Test

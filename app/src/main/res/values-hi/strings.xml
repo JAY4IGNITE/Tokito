@@ -788,4 +788,5 @@
     <string name="rs_mail_known_scam">जाने-पहचाने स्कैम जैसा लगता है: %1$s</string>
     <string name="rs_mail_ai">इसमें AI सहायक को आदेश देने के लिए लिखा टेक्स्ट है</string>
     <string name="c_off">बंद</string>
+    <string name="td_pending">लंबित</string>
 </resources>

@@ -40,6 +40,16 @@ class Store {
   }
   history(limit = 100) { return this.state.history.slice(-limit).reverse(); }
 
+  /** Dangerous or suspicious sites the phone met: the site name and level only, never a full link or message. */
+  noteSeen(domain, level, ts) {
+    const seen = (this.state.seen ||= []);
+    if (seen.some((x) => x.domain === domain && x.level === level && x.ts === ts)) return;
+    seen.push({ ts, domain, level });
+    if (seen.length > 200) seen.shift();
+    this.save();
+  }
+  seen(limit = 100) { return (this.state.seen || []).slice(-limit).reverse(); }
+
   /** Audit entries carry a hash of the target, never the target or any message text. */
   audit(actor, role, action, outcome, target = "") {
     const entry = { ts: new Date().toISOString(), actor, role, action, outcome, target: target ? sha256(target).slice(0, 16) : "" };

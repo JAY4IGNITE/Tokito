@@ -69,10 +69,6 @@ object EmailAgentController {
     private var pendingAction: PendingAgentAction? = null
     private const val PENDING_TTL_MS = 2 * 60_000L
 
-    fun clearPending() {
-        pendingAction = null
-    }
-
     fun parseCommand(cleaned: String): EmailAgentCommand? {
         val text = cleaned.trim()
         val lower = text.lowercase(Locale.ROOT)
