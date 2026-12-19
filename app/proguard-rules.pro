@@ -45,3 +45,8 @@
 # LiteRT-LM loads its classes from native code by name.
 -keep class com.google.ai.edge.litertlm.** { *; }
 -dontwarn com.google.ai.edge.litertlm.**
+
+# libsodium (lazysodium) calls into JNA by reflection.
+-keep class com.sun.jna.** { *; }
+-keep class com.goterl.lazysodium.** { *; }
+-dontwarn java.awt.**

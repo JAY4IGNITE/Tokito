@@ -184,19 +184,25 @@ private fun ScanGuardScreen(onClose: () -> Unit) {
         }
     }
 
+    var pairingBusy by remember { mutableStateOf(false) }
+
     fun handlePayload(raw: String) {
         if (outcome !is ScanOutcome.Scanning) return
         statusBanner = null
         if (com.teamtokito.tokito.sync.Pairing.looksLikePairing(raw)) {
-            statusBanner = if (!com.teamtokito.tokito.security.Rbac.require(context, com.teamtokito.tokito.security.Permission.ManageSync)) {
-                context.getString(R.string.rl_forbidden)
-            } else if (com.teamtokito.tokito.sync.ThreatSync.pair(context, raw)) {
-                haptics.confirm()
-                scope.launch { com.teamtokito.tokito.sync.ThreatSync.sync(context) }
-                context.getString(R.string.ds_paired_with, com.teamtokito.tokito.sync.ThreatSync.pairedWith(context) ?: "")
-            } else {
-                haptics.reject()
-                context.getString(R.string.ds_bad_code)
+            if (pairingBusy) return // the camera sees the same QR many times a second; the one-time secret can only be spent once
+            if (!com.teamtokito.tokito.security.Rbac.require(context, com.teamtokito.tokito.security.Permission.ManageSync)) { statusBanner = context.getString(R.string.rl_forbidden); return }
+            pairingBusy = true
+            statusBanner = context.getString(R.string.ds_pairing)
+            scope.launch {
+                com.teamtokito.tokito.sync.ThreatSync.pair(context, raw)
+                    .onSuccess { fp ->
+                        haptics.confirm()
+                        statusBanner = context.getString(R.string.ds_paired_fp, com.teamtokito.tokito.sync.ThreatSync.pairedWith(context) ?: "", fp)
+                        com.teamtokito.tokito.sync.ThreatSync.sync(context)
+                    }
+                    .onFailure { haptics.reject(); statusBanner = it.message ?: context.getString(R.string.ds_bad_code) }
+                pairingBusy = false
             }
             return
         }

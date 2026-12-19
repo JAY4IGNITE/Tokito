@@ -173,6 +173,14 @@
     <string name="ds_blocked">Blocked</string>
     <string name="ds_unblocked">Unblocked</string>
     <string name="ds_from_phone">this phone</string>
+    <string name="ds_pairing">Pairing with the laptop…</string>
+    <string name="ds_paired_fp">Paired with %1$s. Check that this code matches the laptop: %2$s</string>
+    <string name="ds_fingerprints">This phone %1$s · laptop %2$s. Both screens must show the same codes.</string>
+    <string name="ds_dir_in">from %1$s</string>
+    <string name="ds_dir_out">to %1$s</string>
+    <string name="ds_status_applied">Applied</string>
+    <string name="ds_status_rejected">Rejected</string>
+    <string name="ds_status_failed">Failed</string>
     <string name="ds_from_laptop">laptop</string>
     <string name="rl_forbidden">Your role is not allowed to do this.</string>
     <string name="rl_title">Users &amp; roles</string>
