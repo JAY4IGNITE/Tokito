@@ -3,8 +3,8 @@ package com.teamtokito.tokito.voice
 import android.content.Context
 import java.util.Locale
 
-enum class VoiceLang(val code: String, val speechTag: String) {
-    EN("en", "en-IN"), HI("hi", "hi-IN"), TE("te", "te-IN")
+enum class VoiceLang(val code: String, val speechTag: String, val label: String) {
+    EN("en", "en-IN", "English"), HI("hi", "hi-IN", "Hindi (Devanagari)"), TE("te", "te-IN", "Telugu (Telugu script)")
 }
 
 enum class VoiceGender(val key: String) { Female("f"), Male("m") }

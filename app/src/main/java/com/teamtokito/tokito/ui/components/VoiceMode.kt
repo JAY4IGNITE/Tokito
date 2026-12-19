@@ -48,6 +48,7 @@ import com.teamtokito.tokito.db.entities.Memory
 import com.teamtokito.tokito.ui.T
 import com.teamtokito.tokito.ui.theme.Tokito
 import com.teamtokito.tokito.voice.VoiceGender
+import com.teamtokito.tokito.voice.VoiceLang
 import com.teamtokito.tokito.voice.VoicePhase
 import com.teamtokito.tokito.voice.VoiceSession
 
@@ -135,6 +136,20 @@ fun VoiceModeOverlay(
                     Text(session.reply, style = MaterialTheme.typography.bodyLarge, color = colors.textHigh, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
                 }
             }
+            Row(horizontalArrangement = Arrangement.spacedBy(Space.s), verticalAlignment = Alignment.CenterVertically) {
+                for (l in VoiceLang.entries) {
+                    val on = session.voice.lang == l
+                    Text(
+                        l.code.uppercase(),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (on) colors.onAccent else colors.textHigh,
+                        modifier = Modifier.clip(CircleShape).background(if (on) colors.accent else colors.surfaceRaised)
+                            .clickable(role = Role.RadioButton) { session.setLang(l) }
+                            .padding(horizontal = Space.l, vertical = Space.s)
+                    )
+                }
+            }
+            Spacer(Modifier.height(Space.s))
             Row(horizontalArrangement = Arrangement.spacedBy(Space.s), verticalAlignment = Alignment.CenterVertically) {
                 for (g in VoiceGender.entries) {
                     val on = session.voice.gender == g

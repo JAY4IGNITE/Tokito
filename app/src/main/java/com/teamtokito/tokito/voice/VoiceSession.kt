@@ -9,6 +9,9 @@ import androidx.compose.runtime.setValue
 import com.teamtokito.tokito.R
 import com.teamtokito.tokito.automation.AssistantIntentDispatcher
 import com.teamtokito.tokito.db.CapturedEvent
+import com.teamtokito.tokito.automation.ChatPreferences
+import com.teamtokito.tokito.automation.ResponseStyle
+import com.teamtokito.tokito.db.entities.ChatHistoryEntity
 import com.teamtokito.tokito.db.entities.Memory
 import com.teamtokito.tokito.ui.T
 import kotlinx.coroutines.CoroutineScope
@@ -31,6 +34,9 @@ class VoiceSession(
     var note by mutableStateOf<String?>(null); private set
     var voice by mutableStateOf(VoiceCatalog.find(VoiceCatalog.listeningLang(context), VoiceCatalog.gender(context))); private set
 
+    /** Earlier turns of this conversation, so follow-ups ("and tomorrow?") reach the LLM with context. */
+    private val history = mutableListOf<ChatHistoryEntity>()
+
     private val tts = NeuralTts(context)
     private val input = SpeechInput(context, { heard = it }, ::onHeard, { level = it }, ::onSpeechError)
     private var job: Job? = null
@@ -41,13 +47,19 @@ class VoiceSession(
         voice = VoiceCatalog.find(voice.lang, g)
     }
 
+    /** Picks the language to listen for and answer in, and with it the matching neural voice. */
+    fun setLang(l: VoiceLang) {
+        voice = VoiceCatalog.find(l, voice.gender)
+        if (phase == VoicePhase.Listening) listen()
+    }
+
     fun listen() {
         if (!open) return
         tts.stop(); job?.cancel()
         if (!input.isAvailable()) { note = T.s(R.string.vm_no_stt); phase = VoicePhase.Idle; return }
         note = null; heard = ""; level = 0f
         phase = VoicePhase.Listening
-        input.start(VoiceCatalog.listeningLang(context))
+        input.start(voice.lang)
     }
 
     private fun onSpeechError(code: Int) {
@@ -66,9 +78,17 @@ class VoiceSession(
         phase = VoicePhase.Thinking
         job = scope.launch {
             val (events, memories) = data()
+            val base = ChatPreferences.load(context)
+            val settings = base.copy(
+                responseStyle = ResponseStyle.CONCISE,
+                systemPrompt = "Spoken chat. Reply only in ${voice.lang.label}, 1-3 short plain sentences, no markdown, lists or emojis. " + base.systemPrompt
+            )
             val answer = runCatching {
-                dispatcher.processChatTurn(query = text, events = events, memories = memories, shouldSpeak = false).message
+                dispatcher.processChatTurn(query = text, history = history.toList(), events = events, memories = memories, settings = settings, shouldSpeak = false).message
             }.getOrElse { T.s(R.string.vm_error) }
+            history += ChatHistoryEntity(role = "user", message = text)
+            history += ChatHistoryEntity(role = "assistant", message = answer)
+            while (history.size > 12) history.removeAt(0)
             reply = answer
             speak(answer)
             if (open) listen()
