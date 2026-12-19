@@ -21,34 +21,38 @@ function open(key, envelope, aad) {
 
 const sha256 = (s) => crypto.createHash("sha256").update(String(s)).digest("hex");
 
-async function hashPassword(password) {
-  const salt = crypto.randomBytes(16);
-  const dk = await new Promise((res, rej) => crypto.scrypt(password, salt, 32, { N: 16384 }, (e, k) => (e ? rej(e) : res(k))));
-  return `scrypt$${salt.toString("hex")}$${dk.toString("hex")}`;
-}
+const bcrypt = require("bcryptjs");
+const COST = 12; // OWASP floor for bcrypt; never lower it, even in tests
+// A fixed hash to compare against when the user doesn't exist, so a wrong name costs as much time as a wrong password.
+const DUMMY = bcrypt.hashSync("tokito-dummy-password", COST);
 
+const hashPassword = (password) => bcrypt.hash(password, COST);
 async function verifyPassword(password, stored) {
-  const [alg, saltHex, hashHex] = String(stored).split("$");
-  if (alg !== "scrypt") return false;
-  const dk = await new Promise((res, rej) => crypto.scrypt(password, Buffer.from(saltHex, "hex"), 32, { N: 16384 }, (e, k) => (e ? rej(e) : res(k))));
-  return crypto.timingSafeEqual(dk, Buffer.from(hashHex, "hex"));
+  const real = typeof stored === "string" && stored.startsWith("$2");
+  const ok = await bcrypt.compare(password, real ? stored : DUMMY);
+  return real && ok;
 }
 
 const b64u = (b) => Buffer.from(b).toString("base64url");
+const HEADER = b64u(JSON.stringify({ alg: "HS256", typ: "JWT" }));
+const mac = (secret, data) => crypto.createHmac("sha256", secret).update(data).digest("base64url");
 
-function signToken(secret, payload, ttlSeconds = 3600) {
+/** Standard HS256 JWT. */
+function signToken(secret, payload, ttlSeconds = 900) {
   const body = b64u(JSON.stringify({ ...payload, exp: Math.floor(Date.now() / 1000) + ttlSeconds }));
-  const sig = crypto.createHmac("sha256", secret).update(body).digest("base64url");
-  return `${body}.${sig}`;
+  return `${HEADER}.${body}.${mac(secret, `${HEADER}.${body}`)}`;
 }
 
+/** The claims, or null for anything forged, malformed or expired. Never throws. */
 function verifyToken(secret, token) {
-  const [body, sig] = String(token).split(".");
-  if (!body || !sig) return null;
-  const want = crypto.createHmac("sha256", secret).update(body).digest("base64url");
-  if (sig.length !== want.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(want))) return null;
-  const payload = JSON.parse(Buffer.from(body, "base64url").toString("utf8"));
-  return payload.exp > Date.now() / 1000 ? payload : null;
+  try {
+    const [h, body, sig] = String(token).split(".");
+    if (h !== HEADER || !body || !sig) return null;
+    const want = mac(secret, `${h}.${body}`);
+    if (sig.length !== want.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(want))) return null;
+    const payload = JSON.parse(Buffer.from(body, "base64url").toString("utf8"));
+    return payload && payload.exp > Date.now() / 1000 ? payload : null;
+  } catch { return null; }
 }
 
 module.exports = { seal, open, sha256, hashPassword, verifyPassword, signToken, verifyToken };

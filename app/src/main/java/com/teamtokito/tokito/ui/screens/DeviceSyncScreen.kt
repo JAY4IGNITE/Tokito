@@ -41,6 +41,9 @@ import kotlinx.coroutines.launch
 import java.text.DateFormat
 import java.util.Date
 
+/** While the screen is open and a laptop is paired, pick up its changes this often. */
+private const val POLL_MS = 5_000L
+
 /** Pair with the laptop agent, block a domain on both, and see what was synced. */
 @Composable
 fun DeviceSyncScreen(onBack: () -> Unit) {
@@ -56,11 +59,11 @@ fun DeviceSyncScreen(onBack: () -> Unit) {
 
     val paired = remember(tick) { ThreatSync.pairedWith(context) }
     val blocked = remember(tick) { ThreatSync.blockedDomains(context) }
-    val history = remember(tick) { ThreatSync.history(context).take(30) }
+    val history = remember(tick) { ThreatSync.history(context).take(50) }
+    val prints = remember(tick) { ThreatSync.fingerprints(context) }
     val canBlock = Rbac.can(context, Permission.ManageBlocklist)
     val canSync = Rbac.can(context, Permission.ManageSync)
     val forbidden = context.getString(R.string.rl_forbidden)
-    val pairedFail = context.getString(R.string.ds_bad_code)
     val synced = context.getString(R.string.ds_synced)
 
     fun run(block: suspend () -> Result<*>) {
@@ -78,8 +81,13 @@ fun DeviceSyncScreen(onBack: () -> Unit) {
     // While the screen is open and a laptop is paired, pick up its changes every few seconds.
     LaunchedEffect(paired) {
         while (paired != null && Rbac.can(context, Permission.ManageSync)) {
-            ThreatSync.sync(context).onSuccess { tick++; if (message != null && message != synced) message = null }.onFailure { message = it.message }
-            delay(5000)
+            ThreatSync.sync(context)
+                .onSuccess {
+                    tick++
+                    if (message != null && message != synced) message = null
+                }
+                .onFailure { message = it.message }
+            delay(POLL_MS)
         }
     }
 
@@ -111,12 +119,12 @@ fun DeviceSyncScreen(onBack: () -> Unit) {
                     TokitoTextField(value = code, onValueChange = { code = it }, placeholder = context.getString(R.string.ds_code_ph), singleLine = false)
                     PrimaryButton(text = context.getString(R.string.ds_pair), enabled = code.isNotBlank() && !busy, onClick = {
                         if (!canSync) { message = forbidden; return@PrimaryButton }
-                        if (ThreatSync.pair(context, code)) { code = ""; run { ThreatSync.sync(context) } } else message = pairedFail
+                        run { ThreatSync.pair(context, code).onSuccess { code = ""; ThreatSync.sync(context) } }
                     })
                 }
             }
         } else {
-            insetSection("laptop", header = context.getString(R.string.ds_laptop_h)) {
+            insetSection("laptop", header = context.getString(R.string.ds_laptop_h), footer = prints?.let { context.getString(R.string.ds_fingerprints, it.first, it.second) }) {
                 row("syncnow") {
                     InsetRow(
                         title = context.getString(R.string.ds_sync_now), icon = AppleSymbols.ArrowCounterClockwise, enabled = !busy,
@@ -159,11 +167,15 @@ fun DeviceSyncScreen(onBack: () -> Unit) {
 
         insetSection("history", header = context.getString(R.string.ds_history_h)) {
             if (history.isEmpty()) row("none") { InsetRow(title = context.getString(R.string.ds_history_none)) }
-            history.forEachIndexed { i, e ->
-                row("h$i-${e.ts}") {
+            history.forEach { e ->
+                row("h-${e.id}") {
+                    val what = if (e.value.isEmpty()) e.reason else "${if (e.action == "add") context.getString(R.string.ds_blocked) else context.getString(R.string.ds_unblocked)} ${e.value}"
+                    val dir = context.getString(if (e.direction == "in") R.string.ds_dir_in else R.string.ds_dir_out, e.peerName)
+                    val status = context.getString(when (e.status) { "applied" -> R.string.ds_status_applied; "failed" -> R.string.ds_status_failed; else -> R.string.ds_status_rejected })
                     InsetRow(
-                        title = e.domain,
-                        subtitle = "${if (e.action == "block") context.getString(R.string.ds_blocked) else context.getString(R.string.ds_unblocked)} · ${if (e.source == "phone") context.getString(R.string.ds_from_phone) else context.getString(R.string.ds_from_laptop)} · ${DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(e.ts))}"
+                        title = what,
+                        subtitle = listOf(status, dir, "${e.latencyMs} ms", DateFormat.getTimeInstance(DateFormat.MEDIUM).format(Date(e.ts))).plus(listOfNotNull(e.reason.takeIf { it.isNotEmpty() && e.value.isNotEmpty() })).joinToString(" · "),
+                        iconTint = if (e.status == "applied") colors.textMid else colors.danger
                     )
                 }
             }

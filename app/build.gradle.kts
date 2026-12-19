@@ -174,6 +174,11 @@ dependencies {
     // Unit tests (app/src/test)
     // Offline speech engine for the Piper neural voices (Voice mode). Fetch with scripts/fetch-voices.sh.
     implementation(mapOf("name" to "sherpa-onnx-1.12.23", "ext" to "aar"))
+    // libsodium for the laptop sync (same primitives as the agent). The JVM unit tests use the desktop build of it.
+    implementation("com.goterl:lazysodium-android:5.1.0@aar")
+    implementation("net.java.dev.jna:jna:5.14.0@aar")
+    testImplementation("com.goterl:lazysodium-java:5.1.4")
+    testImplementation("net.java.dev.jna:jna:5.14.0")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
 }

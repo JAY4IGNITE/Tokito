@@ -170,6 +170,14 @@
     <string name="ds_blocked">ब्लॉक किया</string>
     <string name="ds_unblocked">अनब्लॉक किया</string>
     <string name="ds_from_phone">यह फ़ोन</string>
+    <string name="ds_pairing">लैपटॉप से जोड़ा जा रहा है…</string>
+    <string name="ds_paired_fp">%1$s से जुड़ गया। जाँचें कि यह कोड लैपटॉप पर दिखे कोड से मेल खाता है: %2$s</string>
+    <string name="ds_fingerprints">यह फ़ोन %1$s · लैपटॉप %2$s। दोनों स्क्रीन पर एक जैसे कोड दिखने चाहिए।</string>
+    <string name="ds_dir_in">%1$s से</string>
+    <string name="ds_dir_out">%1$s को</string>
+    <string name="ds_status_applied">लागू</string>
+    <string name="ds_status_rejected">अस्वीकृत</string>
+    <string name="ds_status_failed">विफल</string>
     <string name="ds_from_laptop">लैपटॉप</string>
     <string name="rl_forbidden">आपकी भूमिका को यह करने की अनुमति नहीं है।</string>
     <string name="rl_title">उपयोगकर्ता और भूमिकाएँ</string>

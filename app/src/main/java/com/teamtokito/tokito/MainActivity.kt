@@ -591,21 +591,21 @@ class MainActivity : FragmentActivity() {
                                         )
                                         androidx.compose.material3.NavigationRailItem(
                                             selected = false,
-                                            onClick = { openVoice() },
-                                            icon = { androidx.compose.material3.Icon(com.teamtokito.tokito.ui.components.AppleSymbols.Mic, null) },
-                                            label = { androidx.compose.material3.Text(com.teamtokito.tokito.ui.T.s(R.string.vm_talk), maxLines = 1) },
-                                            colors = androidx.compose.material3.NavigationRailItemDefaults.colors(
-                                                unselectedIconColor = railColors.accent,
-                                                unselectedTextColor = railColors.textMid
-                                            )
-                                        )
-                                        androidx.compose.material3.NavigationRailItem(
-                                            selected = false,
                                             onClick = { com.teamtokito.tokito.security.ScanGuardActivity.open(context) },
                                             icon = { androidx.compose.material3.Icon(com.teamtokito.tokito.ui.components.AppleSymbols.QrCode, null) },
                                             label = { androidx.compose.material3.Text(com.teamtokito.tokito.ui.T.s(R.string.tb_scan), maxLines = 1) },
                                             colors = androidx.compose.material3.NavigationRailItemDefaults.colors(
                                                 unselectedIconColor = railColors.textMid,
+                                                unselectedTextColor = railColors.textMid
+                                            )
+                                        )
+                                        androidx.compose.material3.NavigationRailItem(
+                                            selected = false,
+                                            onClick = { openVoice() },
+                                            icon = { androidx.compose.material3.Icon(com.teamtokito.tokito.ui.components.AppleSymbols.Mic, null) },
+                                            label = { androidx.compose.material3.Text(com.teamtokito.tokito.ui.T.s(R.string.vm_orb_cd), maxLines = 1) },
+                                            colors = androidx.compose.material3.NavigationRailItemDefaults.colors(
+                                                unselectedIconColor = railColors.accent,
                                                 unselectedTextColor = railColors.textMid
                                             )
                                         )
@@ -618,7 +618,7 @@ class MainActivity : FragmentActivity() {
                                     navController.selectTab(tab, route)
                                 },
                                 onScan = { com.teamtokito.tokito.security.ScanGuardActivity.open(context) },
-                                onVoice = { openVoice() },
+                                onMic = { openVoice() },
                                 modifier = Modifier.align(Alignment.BottomCenter)
                             )
                             if (voiceOpen) {

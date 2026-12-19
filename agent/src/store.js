@@ -1,64 +1,67 @@
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
-const { sha256 } = require("./crypto");
+const { AuditLog } = require("./audit");
+const { newIdentity, fingerprint } = require("./sodium");
 
-/** JSON-file state: pairing key, blocklist, sync history, users. Message contents are never stored. */
+const LOG_MAX = 5000, HISTORY_MAX = 500;
+/** (lamport, origin_device) decides who wins; the same item twice compares equal. */
+const cmp = (a, b) => a.lamport - b.lamport || (a.origin_device < b.origin_device ? -1 : a.origin_device > b.origin_device ? 1 : 0);
+
+/** JSON-file state (mode 0600): identity keys, trusted peers, threat items, sync history, users. Message contents are never stored. */
 class Store {
   constructor(dir) {
     this.dir = dir;
     fs.mkdirSync(dir, { recursive: true });
     this.file = path.join(dir, "state.json");
-    this.auditFile = path.join(dir, "audit.log");
-    this.state = fs.existsSync(this.file)
-      ? JSON.parse(fs.readFileSync(this.file, "utf8"))
-      : { pairId: crypto.randomBytes(6).toString("hex"), key: crypto.randomBytes(32).toString("base64"), blocklist: {}, history: [], users: {} };
+    this.auditLog = new AuditLog(dir);
+    this.pairing = null; // in memory only: { secret, exp, owner, group }
+    this.state = fs.existsSync(this.file) ? JSON.parse(fs.readFileSync(this.file, "utf8")) : {};
+    Object.assign(this.state, { users: {}, refresh: {}, threats: [], peers: {}, items: {}, log: [], head: 0, lamport: 0, history: [], ...this.state });
+    if (!this.state.identity) this.state.identity = newIdentity();
+    this.ids = new Set(this.state.log.map((i) => i.id));
     this.save();
   }
   save() { fs.writeFileSync(this.file, JSON.stringify(this.state, null, 2), { mode: 0o600 }); }
-  get key() { return Buffer.from(this.state.key, "base64"); }
-  get pairId() { return this.state.pairId; }
-  domains() { return Object.keys(this.state.blocklist).sort(); }
+  get me() { return this.state.identity; }
+  get fingerprint() { return fingerprint(this.me.ed_pk, this.me.x_pk); }
 
-  block(domain, source) {
-    const added = !this.state.blocklist[domain];
-    this.state.blocklist[domain] = { since: Date.now(), source };
-    if (added) this.log("block", domain, source);
-    this.save();
-    return added;
+  // --- threat items ------------------------------------------------------------------------------
+  domains() { return Object.values(this.state.items).filter((i) => i.kind === "domain" && i.action === "add").map((i) => i.value).sort(); }
+  isBlocked(domain) { const i = this.state.items[`domain:${domain}`]; return !!i && i.action === "add"; }
+  isSignature(hash) { const i = this.state.items[`signature:${hash}`]; return !!i && i.action === "add"; }
+
+  /** A new item made on this laptop (REST call or CLI). */
+  newItem({ kind, value, action, source = "laptop", severity = "high" }) {
+    this.state.lamport += 1;
+    return { id: crypto.randomUUID(), kind, value, action, severity, source, created_at: Date.now(), lamport: this.state.lamport, origin_device: this.me.device_id };
   }
-  unblock(domain, source) {
-    const had = !!this.state.blocklist[domain];
-    delete this.state.blocklist[domain];
-    if (had) this.log("unblock", domain, source);
-    this.save();
-    return had;
+
+  /** Idempotent last-writer-wins merge. `{status:"applied"|"rejected", reason, changed}`. */
+  merge(item) {
+    if (this.ids.has(item.id)) return { status: "applied", reason: "duplicate", changed: false };
+    this.state.lamport = Math.max(this.state.lamport, item.lamport);
+    const key = `${item.kind}:${item.value}`, cur = this.state.items[key];
+    if (cur && cmp(item, cur) <= 0) return { status: "rejected", reason: "older than the current entry", changed: false };
+    const wasOn = !!cur && cur.action === "add";
+    this.state.items[key] = item;
+    this.state.log.push({ idx: ++this.state.head, ...item }); this.ids.add(item.id);
+    if (this.state.log.length > LOG_MAX) this.ids.delete(this.state.log.shift().id);
+    return { status: "applied", reason: "", changed: wasOn !== (item.action === "add") };
   }
-  log(action, domain, source) {
-    this.state.history.push({ ts: Date.now(), action, domain, source });
-    if (this.state.history.length > 500) this.state.history.shift();
+  /** Items the peer has not seen: log entries after its cursor that did not originate on that peer. */
+  since(cursor, peerId, limit = 200) {
+    return this.state.log.filter((e) => e.idx > cursor && e.origin_device !== peerId).slice(0, limit).map(({ idx, ...item }) => item);
+  }
+
+  // --- history -----------------------------------------------------------------------------------
+  /** id, ts, direction(in|out), peer_name, kind, value, action, status(applied|rejected|failed), latency_ms, reason (+ created/received/enforced timestamps). */
+  addHistory(row) {
+    this.state.history.push({ id: crypto.randomBytes(4).toString("hex"), ts: Date.now(), ...row });
+    if (this.state.history.length > HISTORY_MAX) this.state.history.shift();
   }
   history(limit = 100) { return this.state.history.slice(-limit).reverse(); }
 
-  /** Dangerous or suspicious sites the phone met: the site name and level only, never a full link or message. */
-  noteSeen(domain, level, ts) {
-    const seen = (this.state.seen ||= []);
-    if (seen.some((x) => x.domain === domain && x.level === level && x.ts === ts)) return;
-    seen.push({ ts, domain, level });
-    if (seen.length > 200) seen.shift();
-    this.save();
-  }
-  seen(limit = 100) { return (this.state.seen || []).slice(-limit).reverse(); }
-
-  /** Audit entries carry a hash of the target, never the target or any message text. */
-  audit(actor, role, action, outcome, target = "") {
-    const entry = { ts: new Date().toISOString(), actor, role, action, outcome, target: target ? sha256(target).slice(0, 16) : "" };
-    fs.appendFileSync(this.auditFile, JSON.stringify(entry) + "\n");
-    return entry;
-  }
-  readAudit(limit = 100) {
-    if (!fs.existsSync(this.auditFile)) return [];
-    return fs.readFileSync(this.auditFile, "utf8").trim().split("\n").filter(Boolean).slice(-limit).reverse().map((l) => JSON.parse(l));
-  }
+  audit(e) { return this.auditLog.record(e); }
 }
-module.exports = { Store };
+module.exports = { Store, cmp };

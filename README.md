@@ -11,7 +11,7 @@
 
 <p align="center">
   <a href="https://github.com/NandiVardhan2007/Tokito/releases/latest">
-    <img src="https://img.shields.io/badge/release-v1.2.1-D96B2B?style=flat-square" alt="Release v1.2.1" />
+    <img src="https://img.shields.io/badge/release-v1.2.0-D96B2B?style=flat-square" alt="Release v1.2.0" />
   </a>
   <img src="https://img.shields.io/badge/Android-API%2026%2B-0F2E35?style=flat-square" alt="Android API 26+" />
   <img src="https://img.shields.io/badge/AI-100%25%20On--Device-0B1217?style=flat-square" alt="100% On-Device AI" />
@@ -131,34 +131,61 @@ See [docs/RELEASING.md](docs/RELEASING.md) for keystore setup and required GitHu
 
 ## Phase 2: laptop sync, scam models, roles, Telugu and Hindi
 
-Details and a requirement-by-requirement table are in [docs/PHASE2.md](docs/PHASE2.md).
+Details and a requirement-by-requirement table are in [docs/PHASE2.md](docs/PHASE2.md). A step-by-step demo with proof for every check is in [DEMO.md](DEMO.md).
 
 **Run it with one command**
 
 ```sh
-scripts/start.sh            # macOS / Linux   (Windows: scripts\start.ps1)
+scripts/start.sh            # macOS / Linux   (Windows: scripts\start.ps1, in an Administrator terminal to edit the real hosts file)
 docker compose up           # or in a container (copy agent/.env.example to agent/.env first)
+cd agent && npm run pair    # prints the one-time pairing QR (needs TOKITO_USER / TOKITO_PASSWORD of a device owner)
 ```
 
-The agent prints a QR code. In the app, scan it with ScanGuard (Scan tab) or paste the code in Settings > Device sync. Open `http://<laptop>:8443/` to sign in to the laptop dashboard (roles decide what you can do). If the phone cannot connect, see "If the phone cannot reach the laptop" in [docs/PHASE2.md](docs/PHASE2.md); on Windows run `scripts\allow-firewall.ps1` once as administrator.
+In the app, scan the QR with ScanGuard (Scan tab) or paste the code in Settings > Device sync, then compare the fingerprint on both screens. If the phone cannot connect, see "If the phone cannot reach the laptop" in [docs/PHASE2.md](docs/PHASE2.md); on Windows run `scripts\allow-firewall.ps1` once as administrator.
 
-**Environment variables** (`agent/.env`, copied from `agent/.env.example`; secrets never go in code)
+**Environment variables** (`agent/.env`, copied from `agent/.env.example`; secrets never go in code; the agent will not start without the first two)
 
 | Name | Meaning |
 |---|---|
-| `PORT` | Port the agent listens on (default 8443) |
-| `JWT_SECRET` | Signs login tokens. Required. |
-| `ADMIN_USER`, `ADMIN_PASSWORD` | The first admin, created on first start |
+| `JWT_SECRET` | Signs login tokens. Required, 32+ characters. |
+| `HMAC_PEPPER` | Keys the HMAC that makes message indicators irreversible. Required, 32+ characters. |
+| `ADMIN_USER`, `ADMIN_PASSWORD`, `OWNER_USER`, `OWNER_PASSWORD` | The first admin and the first device owner, created on first start |
+| `HOST`, `PORT` | Address and port the agent listens on (default `0.0.0.0:8443`) |
+| `AGENT_URL` | Where `npm run pair` and `npm run accept` find the running agent (default `http://127.0.0.1:PORT`) |
 | `HOSTS_FILE` | The file domains are blocked in (default: the system hosts file; needs administrator/root) |
-| `DATA_DIR` | Where the agent keeps its pairing key, blocklist, history and audit log |
+| `DATA_DIR` | Where the agent keeps its keys, peers, blocklist, history and audit log |
+| `RATE_LOGIN`, `RATE_WRITE`, `RATE_READ`, `RATE_SYNC`, `RATE_PAIR` | Requests per minute (defaults 5, 30, 120, 120, 10). Set `RATE_LOGIN=2` to see a 429 fast. |
+| `RATE_WINDOW_SECONDS`, `ACCESS_TTL_SECONDS`, `REFRESH_TTL_DAYS`, `PAIR_TTL_SECONDS`, `MAX_CLOCK_SKEW_SECONDS` | Rate window, token lifetimes, how long a pairing QR works (default 120 s) and the allowed phone/laptop clock difference (default 60 s) |
+
+**Security model**
+
+- *Pairing:* the laptop shows a QR with its Ed25519 and X25519 public keys and a 32-byte secret that works once and dies after 120 s. The phone proves it holds the secret with an HMAC (the secret never crosses the wire); the laptop proves it back. Each side stores the other's public keys as a trusted peer. Peers are recognised by key, not by IP. Both screens show a 12-hex fingerprint to compare by eye.
+- *On the wire:* every message is `{v, sender_id, seq, ts, nonce, ciphertext, sig}`: libsodium `crypto_kx` session keys, XChaCha20-Poly1305 for the payload, an Ed25519 signature over the envelope. Tampered, replayed (`seq`), stale (>60 s) and unknown-peer messages get a bare 400 and are written to the audit log and the sync history with their reason.
+- *Merge:* each blocked domain or signature is an item with a lamport clock; the highest `(lamport, origin_device)` wins, so the same item twice is a no-op and the devices converge. Domains are lower-cased, punycoded and refused if they are IPs, wildcards or malformed.
+- *Enforcement:* the laptop writes the `# TOKITO BEGIN` / `# TOKITO END` block of the hosts file atomically after copying a backup, flushes the DNS cache, and records `received_at` / `enforced_at`.
+- *Passwords and tokens:* bcrypt (cost 12), short-lived access JWT (15 min), single-use rotating refresh tokens.
+- *Logs:* message text is never stored; only `HMAC-SHA256(pepper, indicator)` plus a verdict. Responses use allow-lists, the logger redacts, and the audit log is append-only and hash-chained (`npm run verify-audit`).
+
+**Permission matrix** (one table in `agent/src/permissions.js`; a wrong role is a 403, no token a 401)
+
+| Action | device_owner | family_member | admin |
+|---|---|---|---|
+| View the threat log (hashed indicators) | yes | yes, their owner's group only | counts and times only |
+| Block / unblock domains, push sync | yes | 403 | 403 |
+| Pair / unpair devices | yes | 403 | 403 |
+| Invite / remove family members | yes (own group) | 403 | 403 |
+| Manage users and roles | 403 | 403 | yes |
+| View the audit log | own actions | 403 | all |
+| Export / delete threat logs | yes (own group) | 403 | yes (audited) |
 
 **Tests**
 
 ```sh
 scripts/test-all.sh                         # everything
-cd agent && npm test                        # laptop agent: 13 tests, coverage report
-cd agent && npm run perf                    # sync round-trip timing
-./gradlew :app:testDebugUnitTest            # Android unit tests
+cd agent && npm test                        # laptop agent: 24 tests, ~92 % line coverage
+cd agent && npm run perf                    # sync round trip timing (p50 about 11 ms locally)
+cd agent && npm run accept -- <domain> --simulate   # phone -> laptop enforcement, fails over 10 s
+./gradlew :app:testDebugUnitTest            # Android unit tests (169)
 node scripts/a11y-audit.js                  # accessibility and 360 dp width check on the emulator
 ```
 
@@ -168,11 +195,11 @@ flowchart LR
     N[Notification listener] --> S[Link, message and model checks]
     L[LinkGuard / ScanGuard] --> S
     S --> A[Alert: Block, Ignore, Listen]
-    A --> B[Blocklist]
+    A --> B[Blocklist items]
     R[Roles + audit log] -.guards.-> B
   end
-  B <-- "AES-256-GCM over the local network (QR pairing, mDNS)" --> G
+  B <-- "signed XChaCha20-Poly1305 envelopes over the LAN (QR pairing, mDNS)" --> G
   subgraph Laptop
-    G[Agent API: roles, 403, 429, audit] --> H[hosts file]
+    G[Agent API: roles, 403, 429, hash-chained audit] --> H[hosts file + DNS flush]
   end
 ```

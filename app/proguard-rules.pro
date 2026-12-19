@@ -46,6 +46,11 @@
 -keep class com.google.ai.edge.litertlm.** { *; }
 -dontwarn com.google.ai.edge.litertlm.**
 
+# libsodium (lazysodium) calls into JNA by reflection.
+-keep class com.sun.jna.** { *; }
+-keep class com.goterl.lazysodium.** { *; }
+-dontwarn java.awt.**
+
 # Release builds keep no debug, verbose or info logging: nothing about a message, link or person is written to the device log.
 -assumenosideeffects class android.util.Log {
     public static int v(...);

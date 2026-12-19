@@ -125,3 +125,6 @@ store-shots/
 # The laptop agent keeps its manifest and lockfile
 !agent/package.json
 !agent/package-lock.json
+
+# Local release output (APK + checksum); the GitHub Release is where these live.
+/dist/
