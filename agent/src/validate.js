@@ -1,4 +1,5 @@
 const { z } = require("zod");
+const { KEY_B64 } = require("./sodium");
 
 const DOMAIN = /^(?=.{1,253}$)(?!-)([a-z0-9-]{1,63}(?<!-)\.)+[a-z]{2,63}$/;
 const NEVER_BLOCK = new Set(["localhost", "localhost.localdomain"]);
@@ -33,13 +34,32 @@ const schemas = {
     sender: z.string().max(200).optional(),
     source_device: z.string().regex(/^[a-zA-Z0-9_. -]{1,40}$/).default("phone")
   }),
+  addSignature: z.strictObject({ hash: z.string().regex(/^[a-fA-F0-9]{64}$/).transform((h) => h.toLowerCase()) }),
   name: username,
+  pair: z.strictObject({ device_id: z.string().regex(/^[0-9a-f]{16}$/), name: z.string().min(1).max(40), ed25519_pubkey: z.string().regex(KEY_B64), x25519_pubkey: z.string().regex(KEY_B64), proof: z.string().regex(/^[0-9a-f]{64}$/) }),
+  peerId: z.string().regex(/^[0-9a-f]{16}$/),
+  item: z.strictObject({
+    id: z.uuid(), kind: z.enum(["domain", "signature"]), value: z.string().min(1).max(253), action: z.enum(["add", "remove"]),
+    severity: z.enum(["low", "medium", "high"]), source: z.string().max(40), created_at: z.number().int().positive(),
+    lamport: z.number().int().min(0).max(2 ** 40), origin_device: z.string().regex(/^[0-9a-f]{16}$/)
+  }),
   auditQuery: z.strictObject({
     limit: z.coerce.number().int().min(1).max(200).default(50),
     before: z.coerce.number().int().min(1).optional(),
     actor: username.optional(), action: z.string().max(40).optional(), outcome: z.enum(["success", "denied", "error"]).optional()
   })
 };
+
+schemas.sync = z.strictObject({ cursor: z.number().int().min(0), items: z.array(z.unknown()).max(200) });
+
+/** An item with its value normalised (domain cleaned, signature lower-cased), or null when the value is not valid for its kind. */
+function cleanItem(raw) {
+  const r = schemas.item.safeParse(raw);
+  if (!r.success) return null;
+  const i = r.data;
+  const value = i.kind === "domain" ? cleanDomain(i.value) : /^[a-fA-F0-9]{64}$/.test(i.value) ? i.value.toLowerCase() : null;
+  return value ? { ...i, value } : null;
+}
 
 /** Parsed value, or throws a 400/422 whose message names the fields and never echoes a value. */
 function parse(schema, value) {
@@ -49,4 +69,4 @@ function parse(schema, value) {
   throw Object.assign(new Error("invalid input: " + fields.join(", ")), { status: 422 });
 }
 
-module.exports = { cleanDomain, ROLES, USERNAME, schemas, parse };
+module.exports = { cleanItem, cleanDomain, ROLES, USERNAME, schemas, parse };

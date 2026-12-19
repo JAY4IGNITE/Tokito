@@ -22,7 +22,10 @@ function load(overrides = {}) {
     pepper: env.HMAC_PEPPER || "",
     adminUser: env.ADMIN_USER || "admin",
     adminPassword: env.ADMIN_PASSWORD || "",
+    ownerUser: env.OWNER_USER || "owner",
+    ownerPassword: env.OWNER_PASSWORD || "",
     hostsFile: env.HOSTS_FILE || (process.platform === "win32" ? "C:\\Windows\\System32\\drivers\\etc\\hosts" : "/etc/hosts"),
+    realHosts: !env.HOSTS_FILE, // only the real hosts file is worth a DNS flush
     dataDir: path.resolve(env.DATA_DIR || path.join(__dirname, "..", "data")),
     deviceName: env.DEVICE_NAME || os.hostname(),
     // Requests per minute. Lower them in .env to see a 429 quickly in a demo.

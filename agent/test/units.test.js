@@ -4,20 +4,10 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const crypto = require("crypto");
-const { seal, open, hashPassword, verifyPassword, signToken, verifyToken } = require("../src/crypto");
+const { hashPassword, verifyPassword, signToken, verifyToken } = require("../src/crypto");
 const { cleanDomain } = require("../src/validate");
 const { RateLimiter } = require("../src/ratelimit");
 const { applyBlocklist, BEGIN } = require("../src/blocker");
-
-test("seal/open round-trips and rejects tampering or a different pairing", () => {
-  const key = crypto.randomBytes(32);
-  const env = seal(key, { a: 1 }, "pair1");
-  assert.deepStrictEqual(open(key, env, "pair1"), { a: 1 });
-  assert.throws(() => open(key, env, "pair2"));
-  assert.throws(() => open(crypto.randomBytes(32), env, "pair1"));
-  const raw = Buffer.from(env, "base64"); raw[20] ^= 1;
-  assert.throws(() => open(key, raw.toString("base64"), "pair1"));
-});
 
 test("passwords are hashed, not stored", async () => {
   const h = await hashPassword("hunter2hunter2");

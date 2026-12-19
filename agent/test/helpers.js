@@ -5,12 +5,14 @@ const { Store } = require("../src/store");
 const { createServer } = require("../src/server");
 const crypto = require("crypto");
 const { hashPassword } = require("../src/crypto");
+const { ready } = require("../src/sodium");
 
 // Throwaway credentials, different every run, so no password literal lives in the repo.
 const rand = () => crypto.randomBytes(12).toString("hex");
 const passwords = {};
 
 async function start(opts = {}) {
+  await ready;
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tokito-agent-"));
   const hosts = path.join(dir, "hosts");
   fs.writeFileSync(hosts, "127.0.0.1 localhost\n");
@@ -30,6 +32,6 @@ async function start(opts = {}) {
     return { status: res.status, body: await res.json().catch(() => ({})), headers: res.headers };
   };
   const login = async (u) => (await call("POST", "/api/login", { body: { username: u, password: passwords[u] } })).body.access_token;
-  return { store, config, hosts, call, passwords, login, clock, base, rand, close: () => new Promise((r) => server.close(r)) };
+  return { store, config, server, hosts, call, passwords, login, clock, base, rand, close: () => new Promise((r) => server.close(r)) };
 }
 module.exports = { start };

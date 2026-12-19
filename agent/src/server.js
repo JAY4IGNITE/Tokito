@@ -1,10 +1,10 @@
 const http = require("http");
 const crypto = require("crypto");
-const { open, seal, hashPassword, verifyPassword, signToken, verifyToken } = require("./crypto");
+const { hashPassword, verifyPassword, signToken, verifyToken } = require("./crypto");
 const { RateLimiter } = require("./ratelimit");
 const { cleanDomain, schemas, parse } = require("./validate");
 const { can } = require("./permissions");
-const { applyBlocklist } = require("./blocker");
+const { createSync } = require("./sync");
 const { scanMessage } = require("./indicators");
 const log = require("./log");
 
@@ -17,9 +17,9 @@ function createServer({ store, config, now = Date.now }) {
   const writeLimit = new RateLimiter(L.write, 60_000, now);
   const readLimit = new RateLimiter(L.read, 60_000, now);
   const syncLimit = new RateLimiter(L.sync, 60_000, now);
-  const seen = new Map(); // nonce -> ts, to refuse a replayed sync request
-
-  const reapply = () => { try { applyBlocklist(config.hostsFile, store.domains()); return true; } catch (e) { log.error("hosts update failed", { code: e.code || e.message }); return false; } };
+  const pairLimit = new RateLimiter(10, 60_000, now);
+  const sync = createSync({ store, config, now });
+  const lanAddresses = () => Object.values(require("os").networkInterfaces()).flat().filter((i) => i.family === "IPv4" && !i.internal).map((i) => i.address);
 
   const send = (res, code, body, headers = {}) => {
     const out = typeof body === "string" || code < 400 ? body : { ...body, request_id: res.rid };
@@ -41,46 +41,43 @@ function createServer({ store, config, now = Date.now }) {
     throw Object.assign(new Error("invalid json"), { status: 400 });
   };
 
-  async function syncHandler(req, res, ctx) {
-    const body = await json(req);
-    const rej = (reason) => { store.audit({ ...ctx, actor: "device", role: "device_owner", action: "sync.accept", type: "sync", outcome: "denied" }); return send(res, 400, { error: "bad request" }); };
-    if (body.pairId !== store.pairId || typeof body.data !== "string") return rej();
-    let msg;
-    try { msg = open(store.key, body.data, store.pairId); } catch { return rej(); }
-    const t = now();
-    if (typeof msg.nonce !== "string" || Math.abs(t - Number(msg.ts)) > 60_000 || seen.has(msg.nonce)) return rej();
-    seen.set(msg.nonce, t);
-    for (const [n, ts] of seen) if (t - ts > 120_000) seen.delete(n);
-
-    let changed = false;
-    for (const raw of Array.isArray(msg.block) ? msg.block.slice(0, 200) : []) { const d = cleanDomain(raw); if (d) changed = store.block(d, "phone") || changed; }
-    for (const raw of Array.isArray(msg.unblock) ? msg.unblock.slice(0, 200) : []) { const d = cleanDomain(raw); if (d) changed = store.unblock(d, "phone") || changed; }
-    if (changed) { reapply(); store.audit({ ...ctx, actor: "device", role: "device_owner", action: "sync.accept", type: "sync", outcome: "success" }); }
-    return send(res, 200, { data: seal(store.key, { ts: t, blocklist: store.domains(), history: store.history(50) }, store.pairId) });
-  }
-
   // Each route: [method, path pattern, permission or null, rate class, handler(ctx)]. Permission and limits are applied once, in handle().
   const routes = [
     ["GET", /^\/api\/blocklist$/, "blocklist:read", "read", (c) => c.send(200, { domains: store.domains() })],
     ["GET", /^\/api\/history$/, "history:read", "read", (c) => c.send(200, { history: store.history() })],
     ["POST", /^\/api\/blocklist$/, "blocklist:write", "write", async (c) => {
       const { domain } = parse(schemas.addBlock, await json(c.req));
-      store.block(domain, c.user.sub); reapply();
+      const r = await localChange({ kind: "domain", value: domain, action: "add", source: c.user.sub });
       c.done("blocklist.add", "domain", domain);
-      c.send(201, { domain });
+      c.send(201, { domain, enforced: r.enforced });
     }],
-    ["DELETE", /^\/api\/blocklist\/(.+)$/, "blocklist:write", "write", (c, m) => {
+    ["DELETE", /^\/api\/blocklist\/(.+)$/, "blocklist:write", "write", async (c, m) => {
       const domain = cleanDomain(decodeURIComponent(m[1]));
       if (!domain) throw Object.assign(new Error("invalid input: domain"), { status: 422 });
-      const had = store.unblock(domain, c.user.sub); reapply();
-      c.done("blocklist.remove", "domain", domain, had ? "success" : "error");
-      c.send(had ? 200 : 404, had ? { domain } : { error: "not blocked" });
+      if (!store.isBlocked(domain)) { c.done("blocklist.remove", "domain", domain, "error"); return c.send(404, { error: "not blocked" }); }
+      const r = await localChange({ kind: "domain", value: domain, action: "remove", source: c.user.sub });
+      c.done("blocklist.remove", "domain", domain);
+      c.send(200, { domain, enforced: r.enforced });
+    }],
+    ["POST", /^\/api\/signatures$/, "blocklist:write", "write", async (c) => {
+      const { hash } = parse(schemas.addSignature, await json(c.req));
+      await localChange({ kind: "signature", value: hash, action: "add", source: c.user.sub });
+      c.done("signature.add", "signature", hash);
+      c.send(201, { hash });
+    }],
+
+    // Pairing: only a device_owner starts it; the one-time secret is shown as a QR code for 120 seconds.
+    ["POST", /^\/api\/pair\/start$/, "devices:manage", "write", (c) => c.send(201, sync.pairStart(c.user, lanAddresses()))],
+    ["GET", /^\/api\/peers$/, "devices:manage", "read", (c) => c.send(200, { peers: Object.entries(store.state.peers).filter(([, p]) => p.group === c.user.group).map(([id, p]) => ({ device_id: id, name: p.name, since: p.since, fingerprint: require("./sodium").fingerprint(p.ed_pk, p.x_pk) })) })],
+    ["DELETE", /^\/api\/peers\/([^/]+)$/, "devices:manage", "write", (c, m) => {
+      const id = parse(schemas.peerId, m[1]);
+      return c.send(sync.unpair(id, c.user.group, c.ctx, c.user.sub) ? 200 : 404, { device_id: id });
     }],
 
     // Threat log: hashed indicators only. Family sees their owner's group; admin sees counts and times, never indicators.
     ["POST", /^\/api\/scan$/, "threats:write", "write", async (c) => {
       const { text, sender, source_device } = parse(schemas.scan, await json(c.req));
-      const r = scanMessage({ text, sender }, { pepper: config.pepper, isBlocked: (d) => store.state.blocklist[d] });
+      const r = scanMessage({ text, sender }, { pepper: config.pepper, isBlocked: (d) => store.isBlocked(d), isSignature: (h) => store.isSignature(h) });
       const entry = { id: crypto.randomUUID(), ts: Date.now(), group: c.user.group, source_device, verdict: r.verdict, score: r.score, indicators: r.indicators };
       store.state.threats.push(entry); if (store.state.threats.length > 2000) store.state.threats.shift(); store.save();
       c.done("threat.scan", "threat", entry.id);
@@ -150,6 +147,16 @@ function createServer({ store, config, now = Date.now }) {
     }]
   ];
 
+  /** A change made on this laptop: LWW item, hosts file, and a history row. The phone picks the item up on its next sync. */
+  async function localChange(spec) {
+    const item = store.newItem(spec), t = now();
+    store.merge(item);
+    const e = await sync.enforce(); const done = now();
+    store.addHistory({ direction: "out", peer_name: "this laptop", kind: item.kind, value: item.value, action: item.action, status: e.ok ? "applied" : "failed", latency_ms: done - t, reason: e.ok ? "" : e.reason, created_at: item.created_at, received_at: t, enforced_at: e.ok ? done : 0 });
+    store.save();
+    return { enforced: e.ok };
+  }
+
   async function login(req, res, ctx) {
     const { username, password } = parse(schemas.login, await json(req));
     const wait = loginLimit.check(`${ctx.ip}|${username}`);
@@ -190,8 +197,15 @@ function createServer({ store, config, now = Date.now }) {
     }
     if (route === "POST /sync") {
       const wait = syncLimit.check(ip);
-      if (wait) { store.audit({ ...ctx, actor: "device", action: "sync.accept", type: "sync", outcome: "denied" }); return send(res, 429, { error: "too many requests" }, { "Retry-After": String(wait) }); }
-      return syncHandler(req, res, ctx);
+      if (wait) { store.audit({ ...ctx, actor: "device", action: "sync.reject", type: "sync", resource: "rate limit", outcome: "denied" }); return send(res, 429, { error: "too many requests" }, { "Retry-After": String(wait) }); }
+      try { return send(res, 200, await sync.handle(await json(req), ctx)); }
+      catch (e) { if (e.reject) return send(res, 400, { error: "bad request" }); throw e; } // never say why
+    }
+    if (route === "POST /pair") {
+      const wait = pairLimit.check(ip);
+      if (wait) return send(res, 429, { error: "too many requests" }, { "Retry-After": String(wait) });
+      const r = sync.pairComplete(await json(req), ctx);
+      return r.ok ? send(res, 201, r) : send(res, 403, { error: "forbidden" });
     }
     if (route === "POST /api/login") return login(req, res, ctx);
     if (route === "POST /api/refresh") return refresh(req, res, ctx);
@@ -219,6 +233,7 @@ function createServer({ store, config, now = Date.now }) {
     const c = {
       req, url, user: claims,
       send: (code, body) => send(res, code, body),
+      ctx: who,
       done: (action, type, resource, outcome = "success") => store.audit({ ...who, action, type, resource, outcome })
     };
     return fn(c, url.pathname.match(re));
@@ -235,12 +250,12 @@ function createServer({ store, config, now = Date.now }) {
 }
 
 function dashboard(store) {
-  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-  const rows = store.history(50).map((h) => `<tr><td>${esc(new Date(h.ts).toLocaleString())}</td><td>${esc(h.action)}</td><td>${esc(h.domain)}</td><td>${esc(h.source)}</td></tr>`).join("");
+  const esc = (x) => String(x).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const rows = store.history(100).map((h) => `<tr><td>${esc(new Date(h.ts).toLocaleTimeString())}</td><td>${esc(h.direction)}</td><td>${esc(h.peer_name)}</td><td>${esc(h.action)} ${esc(h.kind)}</td><td>${esc(h.value)}</td><td>${esc(h.status)}</td><td>${esc(h.latency_ms)} ms</td><td>${esc(h.reason)}</td></tr>`).join("");
   return `<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Tokito agent</title>
-<style>body{font:16px system-ui;margin:1rem auto;max-width:42rem;padding:0 1rem;background:#f7efe6;color:#0b1217}h1{font-size:1.4rem}table{width:100%;border-collapse:collapse}td,th{padding:.4rem;border-bottom:1px solid #d8c9b8;text-align:left}</style>
-<h1>Tokito agent</h1><p>${store.domains().length} blocked domains Â· sync history</p>
-<table><tr><th>When</th><th>Action</th><th>Domain</th><th>From</th></tr>${rows || "<tr><td colspan=4>Nothing synced yet.</td></tr>"}</table>`;
+<style>body{font:15px system-ui;margin:1rem auto;max-width:60rem;padding:0 1rem;background:#f7efe6;color:#0b1217}h1{font-size:1.4rem}table{width:100%;border-collapse:collapse}td,th{padding:.35rem;border-bottom:1px solid #d8c9b8;text-align:left}</style>
+<h1>Tokito agent</h1><p>${store.domains().length} blocked domains · ${Object.keys(store.state.peers).length} paired devices · this laptop's fingerprint <b>${esc(store.fingerprint)}</b></p>
+<table><tr><th>Time</th><th>Dir</th><th>Peer</th><th>Change</th><th>Value</th><th>Status</th><th>Latency</th><th>Reason</th></tr>${rows || "<tr><td colspan=8>Nothing synced yet.</td></tr>"}</table>`;
 }
 
 module.exports = { createServer };
