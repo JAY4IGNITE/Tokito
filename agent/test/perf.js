@@ -1,15 +1,16 @@
-// Run: npm run perf. Measures the agent's sync round trip (encrypt, apply, hosts-file write, encrypt reply).
+// Run: npm run perf. Measures the agent's sync round trip (verify, decrypt, apply, hosts-file write, encrypt reply).
 const { start } = require("./helpers");
-const { seal, open } = require("../src/crypto");
+const { Phone } = require("./phone");
 (async () => {
   const s = await start();
+  const phone = new Phone("perf");
+  await phone.pair(s.base, await s.login("alice"));
   const times = [];
   for (let i = 0; i < 100; i++) {
-    const body = { pairId: s.store.pairId, data: seal(s.store.key, { ts: Date.now(), nonce: "n" + i, block: [`site${i}.example.com`] }, s.store.pairId) };
+    const env = phone.envelope([phone.item("domain", `site${i}.example.com`)]);
     const t = process.hrtime.bigint();
-    const r = await s.call("POST", "/sync", { body });
+    await phone.post(env);
     times.push(Number(process.hrtime.bigint() - t) / 1e6);
-    open(s.store.key, r.body.data, s.store.pairId);
   }
   times.sort((a, b) => a - b);
   const p = (q) => times[Math.floor(q * (times.length - 1))].toFixed(1);

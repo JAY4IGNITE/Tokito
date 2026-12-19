@@ -15,7 +15,7 @@
 | R3 | Sync history on both devices | phone: Device sync screen; laptop: `http://<laptop>:8443/` | |
 | R4 | Roles: device owner, family member, admin; 403 for a wrong role | agent API (`agent/src/server.js`), phone `security/Rbac.kt` | `agent/test/api.test.js`; Settings > Users & roles |
 | R4 | Validation, rate limits (429), no crashes | agent `validate.js`, `ratelimit.js`; phone `RateLimiter` | `npm test` in `agent/` |
-| R4 | Passwords hashed, secrets in `.env`, no sensitive fields in logs | scrypt hashes, `agent/.env`; audit logs hold hashes only | `agent/data/audit.log` |
+| R4 | Passwords hashed, secrets in `.env`, no sensitive fields in logs | bcrypt (cost 12) hashes, `agent/.env`; audit logs hold hashes only | `agent/data/audit.log` |
 | R4 | Message text not stored; only hashed indicators | `security/Privacy.kt`, `AuditLog.kt`, `ThreatReview.kt` | Settings > Users & roles > Privacy (off by default) |
 | R4 | Audit trail | phone: Users & roles > Audit log (admin); laptop: `GET /api/audit` (admin) | |
 | R5 | English, Telugu, Hindi with a language switch | `res/values*/strings.xml`, `ui/AppLanguage.kt`, `ui/T.kt` | Settings > Language |
@@ -23,7 +23,7 @@
 | R5 | 360 px wide, no horizontal scrolling, accessibility check | `scripts/a11y-audit.js` | `node scripts/a11y-audit.js` with the emulator running |
 | R5 | Onboarding of at most 5 steps, replayable | `OnboardingStepperScreen.kt` (4 steps), Settings > Replay the welcome tour | |
 | NFR | One-command setup | `scripts/start.sh` / `scripts/start.ps1` / `docker compose up` | |
-| NFR | Tests with one command | `scripts/test-all.sh` | agent: 13 tests, 100 % line coverage; app: JVM unit tests |
+| NFR | Tests with one command | `scripts/test-all.sh` | agent: 24 tests, about 92 % line coverage; app: JVM unit tests |
 | NFR | Performance | `agent`: `npm run perf`; app: `ScanLatencyTest`, speed test screen; `benchmark/battery.ps1` | |
 
 ## Model results (held-out test split, from `ml/out/metrics.json`)
