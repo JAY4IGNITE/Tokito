@@ -37,6 +37,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -50,23 +51,35 @@ import com.teamtokito.tokito.voice.VoiceGender
 import com.teamtokito.tokito.voice.VoicePhase
 import com.teamtokito.tokito.voice.VoiceSession
 
-/** The round voice button that sits to the right of the tab bar. */
+/** The glassmorphic voice orb button (also integrated inside [com.teamtokito.tokito.ui.TokitoTabBar]). */
 @Composable
 fun VoiceOrbButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
     val colors = Tokito.colors
     val haptics = rememberHaptics()
     val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val label = T.s(R.string.vm_orb_cd)
     Box(
         modifier = modifier
             .size(58.dp)
-            .pressScale(interaction, 0.92f)
+            .pressScale(interaction, 0.93f)
             .clip(CircleShape)
-            .background(Brush.linearGradient(listOf(colors.accent, colors.accentText)))
+            .background(colors.glassFallback)
             .clickable(interactionSource = interaction, indication = null, role = Role.Button) { haptics.press(); onClick() }
-            .semantics { contentDescription = T.s(R.string.vm_orb_cd) },
+            .semantics {
+                role = Role.Button
+                contentDescription = label
+            },
         contentAlignment = Alignment.Center
     ) {
-        androidx.compose.material3.Icon(AppleSymbols.Mic, contentDescription = null, tint = colors.onAccent, modifier = Modifier.size(26.dp))
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(colors.accentWash),
+            contentAlignment = Alignment.Center
+        ) {
+            androidx.compose.material3.Icon(AppleSymbols.Mic, contentDescription = null, tint = colors.accent, modifier = Modifier.size(20.dp))
+        }
     }
 }
 

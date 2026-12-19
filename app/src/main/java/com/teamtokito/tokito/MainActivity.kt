@@ -599,6 +599,16 @@ class MainActivity : FragmentActivity() {
                                                 unselectedTextColor = railColors.textMid
                                             )
                                         )
+                                        androidx.compose.material3.NavigationRailItem(
+                                            selected = false,
+                                            onClick = { openVoice() },
+                                            icon = { androidx.compose.material3.Icon(com.teamtokito.tokito.ui.components.AppleSymbols.Mic, null) },
+                                            label = { androidx.compose.material3.Text(com.teamtokito.tokito.ui.T.s(R.string.vm_orb_cd), maxLines = 1) },
+                                            colors = androidx.compose.material3.NavigationRailItemDefaults.colors(
+                                                unselectedIconColor = railColors.accent,
+                                                unselectedTextColor = railColors.textMid
+                                            )
+                                        )
                                     }
                                 }
                             } else TokitoTabBar(
@@ -608,14 +618,9 @@ class MainActivity : FragmentActivity() {
                                     navController.selectTab(tab, route)
                                 },
                                 onScan = { com.teamtokito.tokito.security.ScanGuardActivity.open(context) },
-                                modifier = Modifier.align(Alignment.BottomCenter).padding(end = 70.dp)
+                                onMic = { openVoice() },
+                                modifier = Modifier.align(Alignment.BottomCenter)
                             )
-                            if (!rail) {
-                                com.teamtokito.tokito.ui.components.VoiceOrbButton(
-                                    onClick = { openVoice() },
-                                    modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = Space.gutter, bottom = 12.dp)
-                                )
-                            }
                             if (voiceOpen) {
                                 com.teamtokito.tokito.ui.components.VoiceModeOverlay(
                                     dispatcher = dispatcher,
