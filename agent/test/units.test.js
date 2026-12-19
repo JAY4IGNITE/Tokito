@@ -22,6 +22,7 @@ test("seal/open round-trips and rejects tampering or a different pairing", () =>
 test("passwords are hashed, not stored", async () => {
   const h = await hashPassword("hunter2hunter2");
   assert.ok(!h.includes("hunter2"));
+  assert.ok(h.startsWith("$2") && h.split("$")[2] === "12", "bcrypt, cost 12");
   assert.ok(await verifyPassword("hunter2hunter2", h));
   assert.ok(!(await verifyPassword("nope", h)));
 });

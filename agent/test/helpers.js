@@ -14,11 +14,11 @@ async function start(opts = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tokito-agent-"));
   const hosts = path.join(dir, "hosts");
   fs.writeFileSync(hosts, "127.0.0.1 localhost\n");
-  const config = { jwtSecret: rand() + rand(), hostsFile: hosts, dataDir: dir };
+  const config = { jwtSecret: rand() + rand(), pepper: rand() + rand(), hostsFile: hosts, dataDir: dir, limits: { login: 5, write: 30, read: 120, sync: 120, ...opts.limits } };
   const store = new Store(dir);
-  for (const [name, role] of [["alice", "owner"], ["bob", "family"], ["root1", "admin"]]) {
+  for (const [name, role, group] of [["alice", "device_owner", "alice"], ["bob", "family_member", "alice"], ["carol", "device_owner", "carol"], ["root1", "admin", "root1"]]) {
     passwords[name] = rand();
-    store.state.users[name] = { role, hash: await hashPassword(passwords[name]) };
+    store.state.users[name] = { role, group, hash: await hashPassword(passwords[name]) };
   }
   store.save();
   const clock = { t: Date.now() };
@@ -29,7 +29,7 @@ async function start(opts = {}) {
     const res = await fetch(base + p, { method, headers: { "Content-Type": "application/json", ...(token ? { Authorization: "Bearer " + token } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
     return { status: res.status, body: await res.json().catch(() => ({})), headers: res.headers };
   };
-  const login = async (u) => (await call("POST", "/api/login", { body: { username: u, password: passwords[u] } })).body.token;
-  return { store, hosts, call, login, clock, base, rand, close: () => new Promise((r) => server.close(r)) };
+  const login = async (u) => (await call("POST", "/api/login", { body: { username: u, password: passwords[u] } })).body.access_token;
+  return { store, config, hosts, call, passwords, login, clock, base, rand, close: () => new Promise((r) => server.close(r)) };
 }
 module.exports = { start };

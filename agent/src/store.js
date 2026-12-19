@@ -1,18 +1,19 @@
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
-const { sha256 } = require("./crypto");
+const { AuditLog } = require("./audit");
 
-/** JSON-file state: pairing key, blocklist, sync history, users. Message contents are never stored. */
+/** JSON-file state: pairing key, blocklist, sync history, users, hashed threat log. Message contents are never stored. */
 class Store {
   constructor(dir) {
     this.dir = dir;
     fs.mkdirSync(dir, { recursive: true });
     this.file = path.join(dir, "state.json");
-    this.auditFile = path.join(dir, "audit.log");
+    this.auditLog = new AuditLog(dir);
     this.state = fs.existsSync(this.file)
       ? JSON.parse(fs.readFileSync(this.file, "utf8"))
-      : { pairId: crypto.randomBytes(6).toString("hex"), key: crypto.randomBytes(32).toString("base64"), blocklist: {}, history: [], users: {} };
+      : { pairId: crypto.randomBytes(6).toString("hex"), key: crypto.randomBytes(32).toString("base64"), blocklist: {}, history: [], users: {}, refresh: {}, threats: [] };
+    this.state.refresh ||= {}; this.state.threats ||= [];
     this.save();
   }
   save() { fs.writeFileSync(this.file, JSON.stringify(this.state, null, 2), { mode: 0o600 }); }
@@ -40,15 +41,6 @@ class Store {
   }
   history(limit = 100) { return this.state.history.slice(-limit).reverse(); }
 
-  /** Audit entries carry a hash of the target, never the target or any message text. */
-  audit(actor, role, action, outcome, target = "") {
-    const entry = { ts: new Date().toISOString(), actor, role, action, outcome, target: target ? sha256(target).slice(0, 16) : "" };
-    fs.appendFileSync(this.auditFile, JSON.stringify(entry) + "\n");
-    return entry;
-  }
-  readAudit(limit = 100) {
-    if (!fs.existsSync(this.auditFile)) return [];
-    return fs.readFileSync(this.auditFile, "utf8").trim().split("\n").filter(Boolean).slice(-limit).reverse().map((l) => JSON.parse(l));
-  }
+  audit(e) { return this.auditLog.record(e); }
 }
 module.exports = { Store };

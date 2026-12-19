@@ -1,15 +1,52 @@
+const { z } = require("zod");
+
 const DOMAIN = /^(?=.{1,253}$)(?!-)([a-z0-9-]{1,63}(?<!-)\.)+[a-z]{2,63}$/;
 const NEVER_BLOCK = new Set(["localhost", "localhost.localdomain"]);
+const IPV4 = /^\d{1,3}(\.\d{1,3}){3}$/;
 
-/** Returns the clean lower-case domain, or null when it isn't a plain domain name. */
+/** Clean lower-case punycode domain, or null when it isn't a plain domain name (IPs, wildcards, junk are refused). */
 function cleanDomain(input) {
-  if (typeof input !== "string") return null;
+  if (typeof input !== "string" || input.length > 2048) return null;
   let d = input.trim().toLowerCase().replace(/^https?:\/\//, "").split(/[/?#]/)[0].replace(/\.$/, "");
+  if (d.includes("@") || d.includes(":") || d.includes("*")) return null;
   if (d.startsWith("www.")) d = d.slice(4);
-  return DOMAIN.test(d) && !NEVER_BLOCK.has(d) ? d : null;
+  try { d = new URL("http://" + d).hostname; } catch { return null; } // punycode
+  return !IPV4.test(d) && DOMAIN.test(d) && !NEVER_BLOCK.has(d) ? d : null;
 }
 
-const ROLES = ["owner", "family", "admin"];
+const ROLES = ["device_owner", "family_member", "admin"];
 const USERNAME = /^[a-z0-9_.-]{3,32}$/;
 
-module.exports = { cleanDomain, ROLES, USERNAME };
+const username = z.string().regex(USERNAME);
+const password = z.string().min(8).max(72); // bcrypt ignores everything past 72 bytes
+const domain = z.string().max(2048).transform((v, ctx) => cleanDomain(v) ?? (ctx.addIssue({ code: "custom", message: "not a domain" }), z.NEVER));
+
+const schemas = {
+  login: z.strictObject({ username, password: z.string().min(1).max(72) }),
+  refresh: z.strictObject({ refresh_token: z.string().min(20).max(200) }),
+  addBlock: z.strictObject({ domain }),
+  family: z.strictObject({ username, password }),
+  newUser: z.strictObject({ username, password, role: z.enum(ROLES) }),
+  setRole: z.strictObject({ role: z.enum(ROLES) }),
+  scan: z.strictObject({
+    text: z.string().min(1).max(20000),
+    sender: z.string().max(200).optional(),
+    source_device: z.string().regex(/^[a-zA-Z0-9_. -]{1,40}$/).default("phone")
+  }),
+  name: username,
+  auditQuery: z.strictObject({
+    limit: z.coerce.number().int().min(1).max(200).default(50),
+    before: z.coerce.number().int().min(1).optional(),
+    actor: username.optional(), action: z.string().max(40).optional(), outcome: z.enum(["success", "denied", "error"]).optional()
+  })
+};
+
+/** Parsed value, or throws a 400/422 whose message names the fields and never echoes a value. */
+function parse(schema, value) {
+  const r = schema.safeParse(value);
+  if (r.success) return r.data;
+  const fields = [...new Set(r.error.issues.flatMap((i) => (i.code === "unrecognized_keys" ? i.keys : [i.path.join(".") || "body"])))];
+  throw Object.assign(new Error("invalid input: " + fields.join(", ")), { status: 422 });
+}
+
+module.exports = { cleanDomain, ROLES, USERNAME, schemas, parse };

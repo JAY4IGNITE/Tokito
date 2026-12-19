@@ -4,14 +4,23 @@
   "private": true,
   "description": "Laptop agent for Tokito: end-to-end encrypted threat sync with the phone, hosts-file domain blocking, role-based API.",
   "type": "commonjs",
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "start": "node src/index.js",
     "test": "node --test --experimental-test-coverage \"test/*.test.js\"",
-    "perf": "node test/perf.js"
+    "perf": "node test/perf.js",
+    "verify-audit": "node src/cli.js verify-audit",
+    "seed": "node src/cli.js seed"
   },
   "dependencies": {
+    "bcryptjs": "^3.0.3",
     "bonjour-service": "^1.3.0",
-    "qrcode-terminal": "^0.12.0"
+    "qrcode-terminal": "^0.12.0",
+    "zod": "^4.6.7"
+  },
+  "bin": {
+    "tokito-agent": "src/cli.js"
   }
 }
