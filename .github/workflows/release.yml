@@ -119,7 +119,7 @@ jobs:
             app/src/main/assets/voices
           key: voices-${{ hashFiles('scripts/fetch-voices.sh', 'scripts/convert_piper.py') }}
       - name: Fetch the voices and speech engine
-        run: scripts/fetch-voices.sh
+        run: sh scripts/fetch-voices.sh
 
       - name: Unit tests
         run: ./gradlew :app:testDebugUnitTest -PskipModel --stacktrace
