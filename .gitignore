@@ -121,3 +121,7 @@ voice-cache/
 
 # Scratch captures, Lighthouse reports and the demo agent's data
 store-shots/
+
+# The laptop agent keeps its manifest and lockfile
+!agent/package.json
+!agent/package-lock.json
