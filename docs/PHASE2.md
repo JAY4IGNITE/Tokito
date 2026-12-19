@@ -30,13 +30,18 @@
 
 | Model | Accuracy | Precision | Recall | False alarms | Size |
 |---|---|---|---|---|---|
-| URL | 96.5 % (8,000 test URLs) | 96.1 % | 96.9 % | 3.9 % | 518 KB |
-| Message | 97.5 % (630 test messages) | 98.3 % | 89.0 % | 0.4 % | 1,030 KB |
+| URL | 96.6 % (8,097 test URLs) | 95.9 % | 97.5 % | 4.4 % | 518 KB |
+| Message | 98.7 % (753 test messages) | 99.1 % | 96.6 % | 0.4 % | 1,030 KB |
 
-Read these with care. The URL negatives are Tranco domains with generic paths added, so the 96.5 % measures phishing-vs-popular-site, not
-every kind of normal link. The message set is the UCI SMS Spam Collection plus about 700 template-generated Indian scam and normal
-messages, so its test split is small and partly synthetic. In the app the URL model can only raise a clean-looking link to
-**Caution**, never block on its own, and it needs a 97 % score.
+The split is by group, so the test set holds things the model never saw a sibling of: whole hosts for URLs (a host is never on both sides),
+and whole message templates for the Indian scam messages. Accuracy by source: phishing links 97.5 %, popular sites
+95.6 %; UCI SMS 98.2 %, generated Indian messages 100.0 %.
+
+Read these with care. The phishing links come from Phishing.Database, a public aggregate that includes PhishTank reports (PhishTank's own
+download needs a key). The URL negatives are Tranco domains with generic paths added, so the figure measures phishing-vs-popular-site, not every
+kind of normal link. The Indian messages (about 1,300 from 104 templates in English, Hinglish, Hindi and Telugu) were written for this project
+and are far more regular than real scam texts, so the 100 % on them says little; the UCI figure is the more honest one, and it is English only.
+In the app the URL model can only raise a clean-looking link to **Caution**, never block on its own, and it needs a 97 % score.
 
 ## Not verified here
 

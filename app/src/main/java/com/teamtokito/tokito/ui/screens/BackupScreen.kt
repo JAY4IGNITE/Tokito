@@ -1,5 +1,7 @@
 package com.teamtokito.tokito.ui.screens
 
+import com.teamtokito.tokito.R
+import com.teamtokito.tokito.ui.T
 import android.text.format.Formatter
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -65,9 +67,9 @@ fun BackupScreen(
 
     val session = com.teamtokito.tokito.account.SessionManager
     if (!session.isConfigured || !Backend.isConfigured) {
-        LargeTitleScaffold(title = "Backup", onBack = onBack) {
+        LargeTitleScaffold(title = T.s(R.string.am_backup), onBack = onBack) {
             item {
-                Text("Cloud backup is unavailable in this build. Your local data is still on this phone.",
+                Text(T.s(R.string.bk_unavail),
                     modifier = Modifier.padding(Space.l), color = colors.textMid)
             }
         }
@@ -102,36 +104,36 @@ fun BackupScreen(
     }
 
     LargeTitleScaffold(
-        title = "Backup",
-        subtitle = { LargeTitleSubtitle("End-to-end encrypted") },
+        title = T.s(R.string.am_backup),
+        subtitle = { LargeTitleSubtitle(T.s(R.string.st_e2e)) },
         actions = { LinkButton("Sign out", { vm.signOut() }, enabled = working == null) },
         onBack = onBack
     ) {
         insetSection(
             key = "last",
-            header = "Last backup"
+            header = T.s(R.string.bk_last)
         ) {
             row("when", Inset.iconInset) {
                 InsetRow(
-                    title = "This phone",
+                    title = T.s(R.string.bk_phone),
                     icon = AppleSymbols.CloudUpload,
                     iconTint = colors.accent,
-                    value = if (status.lastBackupAt == 0L) "Never" else SimpleDateFormat("d MMM, HH:mm", Locale.getDefault()).format(Date(status.lastBackupAt)),
+                    value = if (status.lastBackupAt == 0L) T.s(R.string.st_never) else SimpleDateFormat("d MMM, HH:mm", Locale.getDefault()).format(Date(status.lastBackupAt)),
                     subtitle = if (status.lastBackupSize > 0) Formatter.formatShortFileSize(context, status.lastBackupSize) else null
                 )
             }
             row("server", Inset.iconInset) {
                 val m = serverMeta
                 InsetRow(
-                    title = "On the server",
+                    title = T.s(R.string.bk_server),
                     icon = AppleSymbols.CloudDownload,
                     iconTint = colors.info,
                     value = when {
-                        !Backend.isConfigured -> "Not set up"
-                        lookupError -> "Unavailable"
-                        !serverChecked -> "Checking…"
-                        m == null -> "None"
-                        else -> runCatching { SimpleDateFormat("d MMM, HH:mm", Locale.getDefault()).format(Date.from(Instant.parse(m.createdAt))) }.getOrDefault("Saved")
+                        !Backend.isConfigured -> T.s(R.string.bk_notsetup)
+                        lookupError -> T.s(R.string.st_unavailable)
+                        !serverChecked -> T.s(R.string.bk_checking)
+                        m == null -> T.s(R.string.bk_none)
+                        else -> runCatching { SimpleDateFormat("d MMM, HH:mm", Locale.getDefault()).format(Date.from(Instant.parse(m.createdAt))) }.getOrDefault(T.s(R.string.bk_saved))
                     },
                     subtitle = m?.let { Formatter.formatShortFileSize(context, it.size) }
                 )
@@ -154,7 +156,7 @@ fun BackupScreen(
                         }
                     } else {
                         PrimaryButton(
-                            text = "Back up now",
+                            text = T.s(R.string.bk_now),
                             enabled = Backend.isConfigured && serverChecked,
                             onClick = {
                                 if (hasPassword) {
@@ -166,7 +168,7 @@ fun BackupScreen(
                         )
                     }
                     if (lookupError && Backend.isConfigured) {
-                        LinkButton("Retry", { vm.clearError(); vm.refreshServerMeta() }, enabled = working == null)
+                        LinkButton(T.s(R.string.ai_retry), { vm.clearError(); vm.refreshServerMeta() }, enabled = working == null)
                     }
                     error?.let {
                         Spacer(Modifier.height(Space.s))
@@ -183,14 +185,14 @@ fun BackupScreen(
 
         insetSection(
             key = "encryption",
-            header = "Encryption"
+            header = T.s(R.string.bk_enc)
         ) {
             row("password", Inset.iconInset) {
                 InsetRow(
-                    title = "Backup password",
+                    title = T.s(R.string.bk_pw),
                     icon = AppleSymbols.Key,
                     iconTint = colors.warning,
-                    value = if (hasPassword) "On" else "Not set",
+                    value = if (hasPassword) T.s(R.string.c_on) else T.s(R.string.bk_notset),
                     chevron = true,
                     enabled = working == null,
                     onClick = { settingPassword = true }
@@ -201,7 +203,7 @@ fun BackupScreen(
         insetSection(key = "auto", header = "Automatic backups") {
             row("frequency", Inset.iconInset) {
                 InsetRow(
-                    title = "Back up",
+                    title = T.s(R.string.bk_backup),
                     icon = AppleSymbols.Clock,
                     iconTint = colors.accent,
                     value = status.frequency.name,
@@ -212,7 +214,7 @@ fun BackupScreen(
             }
             row("wifi", Inset.iconInset) {
                 InsetRow(
-                    title = "Only on Wi-Fi",
+                    title = T.s(R.string.bk_wifi),
                     icon = AppleSymbols.Wifi,
                     iconTint = colors.info,
                     trailing = {
@@ -224,10 +226,10 @@ fun BackupScreen(
             }
         }
 
-        insetSection(key = "restore", header = "Restore") {
+        insetSection(key = "restore", header = T.s(R.string.bk_restore_b)) {
             row("restore", Inset.iconInset) {
                 InsetRow(
-                    title = "Restore from backup",
+                    title = T.s(R.string.bk_restore),
                     icon = AppleSymbols.CloudDownload,
                     iconTint = colors.success,
                     enabled = serverMeta != null && working == null,
@@ -236,7 +238,7 @@ fun BackupScreen(
             }
             row("delete") {
                 InsetRow(
-                    title = "Delete backup from server",
+                    title = T.s(R.string.bk_delete),
                     destructive = true,
                     enabled = serverMeta != null && working == null,
                     onClick = if (serverMeta != null) ({ confirmDelete = true }) else null
@@ -278,7 +280,7 @@ fun BackupScreen(
             onDismissRequest = { pickingFrequency = false },
             shape = MaterialTheme.shapes.extraLarge,
             containerColor = colors.surface,
-            title = { Text("Back up automatically", style = MaterialTheme.typography.titleLarge, color = colors.textHigh) },
+            title = { Text(T.s(R.string.bk_auto), style = MaterialTheme.typography.titleLarge, color = colors.textHigh) },
             text = {
                 Column {
                     BackupManager.Frequency.entries.forEach { f ->
@@ -303,15 +305,15 @@ fun BackupScreen(
             onDismissRequest = { confirmDelete = false },
             shape = MaterialTheme.shapes.extraLarge,
             containerColor = colors.surface,
-            title = { Text("Delete your backup?", style = MaterialTheme.typography.titleLarge, color = colors.textHigh) },
-            text = { Text("The encrypted backup is erased from the server. What's on this phone stays.", style = MaterialTheme.typography.bodyMedium, color = colors.textMid) },
+            title = { Text(T.s(R.string.bk_del_q), style = MaterialTheme.typography.titleLarge, color = colors.textHigh) },
+            text = { Text(T.s(R.string.bk_del_msg), style = MaterialTheme.typography.bodyMedium, color = colors.textMid) },
             confirmButton = {
-                LinkButton(text = "Delete", color = colors.danger, style = MaterialTheme.typography.titleLarge, onClick = {
+                LinkButton(text = T.s(R.string.c_delete), color = colors.danger, style = MaterialTheme.typography.titleLarge, onClick = {
                     confirmDelete = false
                     vm.deleteBackup(onSuccess = { haptics.confirm() }, onFailure = { haptics.reject() })
                 })
             },
-            dismissButton = { LinkButton(text = "Cancel", onClick = { confirmDelete = false }) }
+            dismissButton = { LinkButton(text = T.s(R.string.c_cancel), onClick = { confirmDelete = false }) }
         )
     }
 }
@@ -327,26 +329,26 @@ private fun PasswordSetupDialog(changing: Boolean, onDismiss: () -> Unit, onSet:
         shape = MaterialTheme.shapes.extraLarge,
         containerColor = colors.surface,
         icon = { androidx.compose.material3.Icon(AppleSymbols.Lock, contentDescription = null, tint = colors.accent) },
-        title = { Text(if (changing) "New backup password" else "Create a backup password", style = MaterialTheme.typography.titleLarge, color = colors.textHigh) },
+        title = { Text(if (changing) T.s(R.string.bk_newpw) else T.s(R.string.bk_createpw), style = MaterialTheme.typography.titleLarge, color = colors.textHigh) },
         text = {
             Column {
                 Text(
-                    "Nobody can reset this password, including Tokito. If you forget it, you won't be able to restore your backup.",
+                    T.s(R.string.bk_pw_warn),
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.textMid
                 )
                 Spacer(Modifier.height(Space.m))
-                TokitoTextField(pw, { pw = it }, "At least 8 characters", keyboardType = KeyboardType.Password, visualTransformation = PasswordVisualTransformation())
+                TokitoTextField(pw, { pw = it }, T.s(R.string.bk_8), keyboardType = KeyboardType.Password, visualTransformation = PasswordVisualTransformation())
                 Spacer(Modifier.height(Space.s))
-                TokitoTextField(confirm, { confirm = it }, "Type it again", keyboardType = KeyboardType.Password, visualTransformation = PasswordVisualTransformation())
+                TokitoTextField(confirm, { confirm = it }, T.s(R.string.bk_again), keyboardType = KeyboardType.Password, visualTransformation = PasswordVisualTransformation())
                 if (confirm.isNotEmpty() && pw != confirm) {
                     Spacer(Modifier.height(Space.xs))
-                    Text("The passwords don't match.", style = MaterialTheme.typography.bodySmall, color = colors.danger)
+                    Text(T.s(R.string.bk_nomatch), style = MaterialTheme.typography.bodySmall, color = colors.danger)
                 }
             }
         },
-        confirmButton = { LinkButton(text = "Save", enabled = ok, style = MaterialTheme.typography.titleLarge, onClick = { onSet(pw) }) },
-        dismissButton = { LinkButton(text = "Cancel", onClick = onDismiss) }
+        confirmButton = { LinkButton(text = T.s(R.string.c_save), enabled = ok, style = MaterialTheme.typography.titleLarge, onClick = { onSet(pw) }) },
+        dismissButton = { LinkButton(text = T.s(R.string.c_cancel), onClick = onDismiss) }
     )
 }
 
@@ -361,13 +363,13 @@ fun RestoreDialog(onDismiss: () -> Unit, onRestore: (String, (String) -> Unit) -
         onDismissRequest = { if (!busy) onDismiss() },
         shape = MaterialTheme.shapes.extraLarge,
         containerColor = colors.surface,
-        title = { Text("Restore your backup", style = MaterialTheme.typography.titleLarge, color = colors.textHigh) },
+        title = { Text(T.s(R.string.bk_restore_t), style = MaterialTheme.typography.titleLarge, color = colors.textHigh) },
         text = {
             Column {
-                Text("Enter the password you set when you backed up. What's on this phone will be replaced.",
+                Text(T.s(R.string.bk_restore_d),
                     style = MaterialTheme.typography.bodyMedium, color = colors.textMid)
                 Spacer(Modifier.height(Space.m))
-                TokitoTextField(pw, { pw = it; error = null }, "Backup password", keyboardType = KeyboardType.Password, visualTransformation = PasswordVisualTransformation())
+                TokitoTextField(pw, { pw = it; error = null }, T.s(R.string.bk_pw), keyboardType = KeyboardType.Password, visualTransformation = PasswordVisualTransformation())
                 if (busy) {
                     Spacer(Modifier.height(Space.s))
                     Row(
@@ -380,7 +382,7 @@ fun RestoreDialog(onDismiss: () -> Unit, onRestore: (String, (String) -> Unit) -
                             color = colors.accent
                         )
                         Text(
-                            "Restoring…",
+                            T.s(R.string.bk_restoring),
                             style = MaterialTheme.typography.bodyMedium,
                             color = colors.textMid
                         )
@@ -393,7 +395,7 @@ fun RestoreDialog(onDismiss: () -> Unit, onRestore: (String, (String) -> Unit) -
             }
         },
         confirmButton = {
-            LinkButton(text = "Restore", enabled = pw.isNotEmpty() && !busy, style = MaterialTheme.typography.titleLarge, onClick = {
+            LinkButton(text = T.s(R.string.bk_restore_b), enabled = pw.isNotEmpty() && !busy, style = MaterialTheme.typography.titleLarge, onClick = {
                 busy = true
                 onRestore(pw) { message ->
                     busy = false
@@ -401,6 +403,6 @@ fun RestoreDialog(onDismiss: () -> Unit, onRestore: (String, (String) -> Unit) -
                 }
             })
         },
-        dismissButton = { LinkButton(text = "Cancel", enabled = !busy, onClick = onDismiss) }
+        dismissButton = { LinkButton(text = T.s(R.string.c_cancel), enabled = !busy, onClick = onDismiss) }
     )
 }

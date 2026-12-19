@@ -2,7 +2,7 @@ const http = require("http");
 const { open, seal, hashPassword, verifyPassword, signToken, verifyToken } = require("./crypto");
 const { RateLimiter } = require("./ratelimit");
 const { cleanDomain, ROLES, USERNAME } = require("./validate");
-const { applyBlocklist } = require("./blocker");
+const { applyBlocklist, flushDns } = require("./blocker");
 
 // What each role may do. A missing permission is a 403.
 const PERMS = {
@@ -19,7 +19,7 @@ function createServer({ store, config, now = Date.now }) {
   const syncLimit = new RateLimiter(120, 60_000, now);
   const seen = new Map(); // nonce -> ts, to refuse a replayed sync request
 
-  const reapply = () => { try { applyBlocklist(config.hostsFile, store.domains()); return true; } catch (e) { console.error("hosts update failed:", e.code || e.message); return false; } };
+  const reapply = () => { try { applyBlocklist(config.hostsFile, store.domains()); if (!config.noFlush) flushDns(); return true; } catch (e) { console.error("hosts update failed:", e.code || e.message); return false; } };
 
   const send = (res, code, body, headers = {}) => {
     const data = typeof body === "string" ? body : JSON.stringify(body);
@@ -50,13 +50,15 @@ function createServer({ store, config, now = Date.now }) {
 
   async function syncHandler(req, res) {
     const body = await json(req);
-    if (body.pairId !== store.pairId || typeof body.data !== "string") return send(res, 400, { error: "bad request" });
+    if (body.pairId !== store.pairId || typeof body.data !== "string") return send(res, 400, { error: "bad request", code: "pair" });
     let msg;
-    try { msg = open(store.key, body.data, store.pairId); } catch { store.audit("device", "device", "sync", "rejected"); return send(res, 400, { error: "bad request" }); }
+    try { msg = open(store.key, body.data, store.pairId); } catch { store.audit("device", "device", "sync", "rejected"); return send(res, 400, { error: "bad request", code: "key" }); }
     const t = now();
-    if (typeof msg.nonce !== "string" || Math.abs(t - Number(msg.ts)) > 60_000 || seen.has(msg.nonce)) { store.audit("device", "device", "sync", "replay"); return send(res, 400, { error: "bad request" }); }
+    if (typeof msg.nonce !== "string") return send(res, 400, { error: "bad request", code: "key" });
+    if (Math.abs(t - Number(msg.ts)) > 300_000) { store.audit("device", "device", "sync", "clock"); return send(res, 400, { error: "bad request", code: "clock" }); }
+    if (seen.has(msg.nonce)) { store.audit("device", "device", "sync", "replay"); return send(res, 400, { error: "bad request", code: "replay" }); }
     seen.set(msg.nonce, t);
-    for (const [n, ts] of seen) if (t - ts > 120_000) seen.delete(n);
+    for (const [n, ts] of seen) if (t - ts > 600_000) seen.delete(n);
 
     let changed = false;
     for (const raw of Array.isArray(msg.block) ? msg.block.slice(0, 200) : []) { const d = cleanDomain(raw); if (d) changed = store.block(d, "phone") || changed; }
@@ -76,7 +78,11 @@ function createServer({ store, config, now = Date.now }) {
       if (wait) return send(res, 429, { error: "too many requests" }, { "Retry-After": String(wait) });
       return syncHandler(req, res);
     }
-    if (route === "GET /" || route === "GET /health") return route === "GET /health" ? send(res, 200, { ok: true }) : send(res, 200, dashboard(store));
+    if (route === "GET /health") return send(res, 200, { ok: true });
+    if (route === "GET /" || route === "GET /dashboard") {
+      const nonce = require("crypto").randomBytes(16).toString("base64");
+      return send(res, 200, dashboard(nonce), { "Content-Security-Policy": `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; connect-src 'self'; base-uri 'none'; form-action 'none'`, "Cache-Control": "no-store" });
+    }
 
     if (route === "POST /api/login") {
       const wait = loginLimit.check(ip);
@@ -138,13 +144,36 @@ function createServer({ store, config, now = Date.now }) {
   });
 }
 
-function dashboard(store) {
-  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-  const rows = store.history(50).map((h) => `<tr><td>${esc(new Date(h.ts).toLocaleString())}</td><td>${esc(h.action)}</td><td>${esc(h.domain)}</td><td>${esc(h.source)}</td></tr>`).join("");
+/** The laptop dashboard: sign in, then see and do only what your role allows. It holds no data itself; every list comes from the API. */
+function dashboard(nonce) {
   return `<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Tokito agent</title>
-<style>body{font:16px system-ui;margin:1rem auto;max-width:42rem;padding:0 1rem;background:#f7efe6;color:#0b1217}h1{font-size:1.4rem}table{width:100%;border-collapse:collapse}td,th{padding:.4rem;border-bottom:1px solid #d8c9b8;text-align:left}</style>
-<h1>Tokito agent</h1><p>${store.domains().length} blocked domains · sync history</p>
-<table><tr><th>When</th><th>Action</th><th>Domain</th><th>From</th></tr>${rows || "<tr><td colspan=4>Nothing synced yet.</td></tr>"}</table>`;
+<style nonce="${nonce}">body{font:16px system-ui;margin:1rem auto;max-width:44rem;padding:0 1rem;background:#f7efe6;color:#0b1217}h1{font-size:1.4rem}h2{font-size:1.1rem;margin-top:1.6rem}
+input,select,button{font:inherit;padding:.5rem .7rem;margin:.2rem .2rem .2rem 0;border-radius:8px;border:1px solid #c9b8a4}button{background:#d96b2b;color:#fff;border-color:#d96b2b;cursor:pointer}
+button.x{background:#fff;color:#a4290f;border-color:#a4290f}table{width:100%;border-collapse:collapse}td,th{padding:.4rem;border-bottom:1px solid #d8c9b8;text-align:left}
+#msg{min-height:1.4rem;font-weight:600}.bad{color:#a4290f}.ok{color:#116b3a}[hidden]{display:none}</style>
+<h1>Tokito agent</h1><p id=msg role=status></p>
+<form id=login><h2>Sign in</h2><label>User <input id=u autocomplete=username required></label><label>Password <input id=p type=password autocomplete=current-password required></label><button>Sign in</button></form>
+<main id=app hidden><p>Signed in as <b id=who></b> (<span id=role></span>) <button class=x id=out type=button>Sign out</button></p>
+<h2>Blocked domains</h2><form id=add><input id=dom placeholder="scam-bank.com" required><button>Block</button></form><table id=bl></table>
+<h2>Sync history</h2><table id=hist></table>
+<section id=auditS hidden><h2>Audit log</h2><table id=audit></table></section>
+<section id=usersS hidden><h2>Add a user</h2><form id=nu><input id=nuu placeholder=username required><input id=nup type=password placeholder="password (8+)" required><select id=nur><option>owner<option>family<option>admin</select><button>Create</button></form></section></main>
+<script nonce="${nonce}">
+const $=(i)=>document.getElementById(i);let token="",role="";
+const say=(t,ok)=>{$("msg").textContent=t||"";$("msg").className=ok?"ok":"bad"};
+async function api(m,p,b){const r=await fetch(p,{method:m,headers:{"Content-Type":"application/json",...(token?{Authorization:"Bearer "+token}:{})},body:b?JSON.stringify(b):undefined});let j={};try{j=await r.json()}catch(e){}if(!r.ok)throw new Error((j.error||"error")+" ("+r.status+")");return j}
+function rows(t,head,data){t.replaceChildren();const h=t.insertRow();head.forEach(x=>{const c=document.createElement("th");c.textContent=x;h.appendChild(c)});data.forEach(r=>{const tr=t.insertRow();r.forEach(x=>{const c=tr.insertCell();if(x instanceof Node)c.appendChild(x);else c.textContent=x})})}
+async function refresh(){
+  const bl=await api("GET","/api/blocklist");rows($("bl"),["Domain",""],bl.domains.map(d=>{const b=document.createElement("button");b.className="x";b.type="button";b.textContent="Unblock";b.onclick=async()=>{try{await api("DELETE","/api/blocklist/"+encodeURIComponent(d));say("Unblocked "+d,true);refresh()}catch(e){say(e.message)}};return [d,b]}));
+  const h=await api("GET","/api/history");rows($("hist"),["When","Action","Domain","From"],h.history.map(x=>[new Date(x.ts).toLocaleString(),x.action,x.domain,x.source]));
+  $("auditS").hidden=$("usersS").hidden=role!=="admin";
+  if(role==="admin"){const a=await api("GET","/api/audit");rows($("audit"),["When","Who","Role","Action","Result","Target #"],a.audit.map(x=>[x.ts,x.actor,x.role,x.action,x.outcome,x.target]))}
+}
+$("login").onsubmit=async(e)=>{e.preventDefault();try{const r=await api("POST","/api/login",{username:$("u").value,password:$("p").value});token=r.token;role=r.role;$("p").value="";$("who").textContent=$("u").value;$("role").textContent=role;$("login").hidden=true;$("app").hidden=false;say("",true);await refresh()}catch(x){say(x.message)}};
+$("add").onsubmit=async(e)=>{e.preventDefault();try{await api("POST","/api/blocklist",{domain:$("dom").value});$("dom").value="";say("Blocked.",true);refresh()}catch(x){say(x.message)}};
+$("nu").onsubmit=async(e)=>{e.preventDefault();try{await api("POST","/api/users",{username:$("nuu").value,password:$("nup").value,role:$("nur").value});$("nup").value="";say("User created.",true);refresh()}catch(x){say(x.message)}};
+$("out").onclick=()=>{token="";role="";$("app").hidden=true;$("login").hidden=false;say("Signed out.",true)};
+</script>`;
 }
 
 module.exports = { createServer, PERMS };

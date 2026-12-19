@@ -3,6 +3,8 @@ package com.teamtokito.tokito.sync
 import android.content.Context
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
+import com.teamtokito.tokito.R
+import com.teamtokito.tokito.ui.T
 import com.teamtokito.tokito.security.AuditLog
 import com.teamtokito.tokito.security.RateLimiter
 import com.teamtokito.tokito.security.Vault
@@ -74,8 +76,11 @@ object ThreatSync {
         ensureLoaded(context)
         val p = Pairing.parse(code) ?: return false
         pairing = p
+        lastHost = null
+        pendingBlock.addAll(blocked) // what you blocked before pairing goes to the laptop; the laptop's list comes back too
         persist(context)
         AuditLog.record(context, "sync.pair", "ok", p.pairId)
+        ThreatSyncWorker.refresh(context)
         return true
     }
 
@@ -84,6 +89,7 @@ object ThreatSync {
         pairing = null
         persist(context)
         AuditLog.record(context, "sync.unpair", "ok", "")
+        ThreatSyncWorker.refresh(context)
     }
 
     private fun addHistory(action: String, domain: String, source: String) {
@@ -125,22 +131,62 @@ object ThreatSync {
             val msg = JSONObject().put("ts", System.currentTimeMillis()).put("nonce", ByteArray(12).also(random::nextBytes).joinToString("") { "%02x".format(it) })
                 .put("block", JSONArray(sendBlock)).put("unblock", JSONArray(sendUnblock)).toString()
             val body = JSONObject().put("pairId", p.pairId).put("data", SyncCrypto.seal(p.key, msg, p.pairId)).toString()
-            val hosts = (p.hosts + discover(context, p.pairId)).distinct()
-            var lastError: Exception? = null
-            for (host in hosts) {
-                try {
-                    val reply = post(host, p.port, body)
-                    val data = JSONObject(reply).optString("data").takeIf { it.isNotEmpty() } ?: error("The laptop refused the request.")
-                    val r = JSONObject(SyncCrypto.open(p.key, data, p.pairId))
-                    pendingBlock.removeAll(sendBlock.toSet()); pendingUnblock.removeAll(sendUnblock.toSet())
-                    applyReply(context, r)
-                    AuditLog.record(context, "sync", "ok", host)
-                    return@runCatching blocked.size
-                } catch (e: Exception) { lastError = e }
+            // Known addresses first, all at once and the one that worked last time in front; the slower
+            // network search only runs when none of them answers (the laptop may have a new address).
+            val known = (listOf(lastHost).filterNotNull() + p.hosts).distinct()
+            var attempt = tryHosts(known, p, body)
+            if (attempt.reply == null) {
+                val found = discover(context, p.pairId).filter { it !in known }
+                if (found.isNotEmpty()) attempt = tryHosts(found, p, body).let { if (it.reply != null) it else attempt }
             }
-            AuditLog.record(context, "sync", "failed", "")
-            throw lastError ?: IllegalStateException("No laptop address to try.")
+            val (host, reply) = attempt.host to attempt.reply
+            if (reply == null) {
+                AuditLog.record(context, "sync", "failed", "")
+                throw java.io.IOException(attempt.problem(p.port))
+            }
+            lastHost = host
+            val data = JSONObject(reply).optString("data").takeIf { it.isNotEmpty() } ?: error(T.s(R.string.sy_refused))
+            val r = JSONObject(SyncCrypto.open(p.key, data, p.pairId))
+            pendingBlock.removeAll(sendBlock.toSet()); pendingUnblock.removeAll(sendUnblock.toSet())
+            applyReply(context, r)
+            AuditLog.record(context, "sync", "ok", host)
+            blocked.size
         }
+    }
+
+    @Volatile private var lastHost: String? = null
+
+    private class Attempt(val host: String, val reply: String?, val errors: Map<String, Throwable>) {
+        /** What to tell the user, in the order of what is most likely wrong. */
+        fun problem(port: Int): String {
+            val e = errors.values
+            val hosts = errors.keys.joinToString(", ")
+            return when {
+                e.any { it is SyncRefused && it.code == "clock" } -> T.s(R.string.sy_clock)
+                e.any { it is SyncRefused && (it.code == "pair" || it.code == "key") } -> T.s(R.string.sy_pair)
+                e.any { it is SyncRefused && it.status == 429 } -> T.s(R.string.sy_rate)
+                e.any { it is java.net.ConnectException } -> T.s(R.string.sy_refused_port, hosts, port)
+                else -> T.s(R.string.sy_unreachable, hosts, port)
+            }
+        }
+    }
+
+    private class SyncRefused(val status: Int, val code: String) : java.io.IOException("refused $status $code")
+
+    /** Asks every address at once and takes the first that answers. */
+    private fun tryHosts(hosts: List<String>, p: Pairing, body: String): Attempt {
+        if (hosts.isEmpty()) return Attempt("", null, emptyMap())
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(hosts.size)
+        val done = java.util.concurrent.ExecutorCompletionService<Pair<String, Result<String>>>(pool)
+        try {
+            hosts.forEach { h -> done.submit { h to runCatching { post(h, p.port, body) } } }
+            val errors = LinkedHashMap<String, Throwable>()
+            repeat(hosts.size) {
+                val (h, r) = done.take().get()
+                r.onSuccess { return Attempt(h, it, errors) }.onFailure { errors[h] = it }
+            }
+            return Attempt("", null, errors)
+        } finally { pool.shutdownNow() }
     }
 
     private fun applyReply(context: Context, r: JSONObject) {
@@ -156,7 +202,7 @@ object ThreatSync {
     /** Plain HTTP/1.1 over a socket: the body is already end-to-end encrypted, so cleartext HTTP policy isn't needed. */
     private fun post(host: String, port: Int, body: String): String {
         Socket().use { s ->
-            s.connect(InetSocketAddress(host, port), 3000)
+            s.connect(InetSocketAddress(host, port), 2500)
             s.soTimeout = 5000
             val bytes = body.toByteArray()
             s.getOutputStream().apply {
@@ -168,8 +214,7 @@ object ThreatSync {
             val headers = raw.substringBefore("\r\n\r\n").lowercase()
             var payload = raw.substringAfter("\r\n\r\n", "")
             if ("transfer-encoding: chunked" in headers) payload = dechunk(payload)
-            if (status == 429) error("The laptop says too many requests. Wait a minute.")
-            if (status !in 200..299) error("The laptop refused the request ($status).")
+            if (status !in 200..299) throw SyncRefused(status, runCatching { JSONObject(payload).optString("code") }.getOrDefault(""))
             return payload
         }
     }

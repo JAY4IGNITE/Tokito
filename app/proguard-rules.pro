@@ -45,3 +45,10 @@
 # LiteRT-LM loads its classes from native code by name.
 -keep class com.google.ai.edge.litertlm.** { *; }
 -dontwarn com.google.ai.edge.litertlm.**
+
+# Release builds keep no debug, verbose or info logging: nothing about a message, link or person is written to the device log.
+-assumenosideeffects class android.util.Log {
+    public static int v(...);
+    public static int d(...);
+    public static int i(...);
+}

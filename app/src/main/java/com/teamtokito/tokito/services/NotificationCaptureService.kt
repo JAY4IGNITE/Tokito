@@ -121,7 +121,7 @@ class NotificationCaptureService : NotificationListenerService() {
                     com.teamtokito.tokito.security.ThreatReview.flag(applicationContext, com.teamtokito.tokito.security.ThreatReview.Flag(
                         System.currentTimeMillis(), senderKey, title.ifBlank { packageName }, "link", com.teamtokito.tokito.sync.SyncCrypto.indicator(verdict.host), verdict.localScore))
                     LinkGuardNotifier.showDangerAlert(applicationContext, url, verdict)
-                    Log.w(TAG, "LinkGuard flagged dangerous URL: $url (score ${verdict.localScore})")
+                    Log.w(TAG, "LinkGuard flagged a dangerous link #${com.teamtokito.tokito.sync.SyncCrypto.indicator(verdict.host)} (score ${verdict.localScore})")
                 }
             }
         } catch (e: Exception) {
@@ -232,7 +232,7 @@ class NotificationCaptureService : NotificationListenerService() {
                 rawText = text
             )
             val priority = ImportanceScorer.toPriority(importanceScore)
-            Log.d(TAG, "Extracted: ${extracted.what} | Score: $importanceScore | Priority: $priority")
+            Log.d(TAG, "Extracted a commitment | Score: $importanceScore | Priority: $priority")
 
             // STEP 8: Save to events table with priority (blank fields are stored as null)
             val eventId = app.database.eventDao().insertEvent(

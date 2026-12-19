@@ -216,7 +216,7 @@ object EmailDeadlineExtractor {
             if (triggerTime != null) {
                 db.reminderDao().insertReminder(Reminder(taskId = taskId, triggerTime = triggerTime))
                 ReminderScheduler.schedule(context, taskId, extracted.what, triggerTime)
-                Log.d(TAG, "Scheduled email deadline reminder for '${extracted.what}' at $triggerTime")
+                Log.d(TAG, "Scheduled an email deadline reminder at $triggerTime")
             }
         }
     }

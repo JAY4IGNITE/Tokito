@@ -50,26 +50,6 @@ import com.teamtokito.tokito.voice.VoiceGender
 import com.teamtokito.tokito.voice.VoicePhase
 import com.teamtokito.tokito.voice.VoiceSession
 
-/** The round voice button that sits to the right of the tab bar. */
-@Composable
-fun VoiceOrbButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val colors = Tokito.colors
-    val haptics = rememberHaptics()
-    val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-    Box(
-        modifier = modifier
-            .size(58.dp)
-            .pressScale(interaction, 0.92f)
-            .clip(CircleShape)
-            .background(Brush.linearGradient(listOf(colors.accent, colors.accentText)))
-            .clickable(interactionSource = interaction, indication = null, role = Role.Button) { haptics.press(); onClick() }
-            .semantics { contentDescription = T.s(R.string.vm_orb_cd) },
-        contentAlignment = Alignment.Center
-    ) {
-        androidx.compose.material3.Icon(AppleSymbols.Mic, contentDescription = null, tint = colors.onAccent, modifier = Modifier.size(26.dp))
-    }
-}
-
 /** Full-screen Voice mode: talk, the assistant answers out loud, then it listens again until you close it. */
 @Composable
 fun VoiceModeOverlay(

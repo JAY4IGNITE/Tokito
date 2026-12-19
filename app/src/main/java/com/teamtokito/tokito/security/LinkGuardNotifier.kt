@@ -36,12 +36,12 @@ object LinkGuardNotifier {
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
             != PackageManager.PERMISSION_GRANTED
         ) {
-            Log.w(TAG, "POST_NOTIFICATIONS not granted; dropping LinkGuard alert for $url")
+            Log.w(TAG, "POST_NOTIFICATIONS not granted; dropping a LinkGuard alert")
             return
         }
         // Notifications may also be disabled for the app (or this channel) in system settings.
         if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) {
-            Log.w(TAG, "Notifications disabled for the app; dropping LinkGuard alert for $url")
+            Log.w(TAG, "Notifications disabled for the app; dropping a LinkGuard alert")
             return
         }
 

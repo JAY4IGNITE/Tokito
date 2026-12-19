@@ -19,10 +19,12 @@ const { applyBlocklist } = require("./blocker");
 
   const server = createServer({ store, config });
   server.listen(config.port, "0.0.0.0", () => {
-    const ips = Object.values(require("os").networkInterfaces()).flat().filter((i) => i.family === "IPv4" && !i.internal).map((i) => i.address);
+    const ips = require("./net").lanAddresses();
     const pairing = JSON.stringify({ v: 1, name: config.deviceName, hosts: ips, port: config.port, pairId: store.pairId, key: store.state.key });
     fs.writeFileSync(require("path").join(config.dataDir, "pairing.json"), pairing, { mode: 0o600 });
     console.log(`Tokito agent listening on :${config.port}`);
+    console.log(`Phone must be on the same Wi-Fi as this computer. Reachable at: ${ips.join(", ") || "(no network found)"} port ${config.port}`);
+    if (process.platform === "win32") console.log("If the phone cannot connect, allow the port once (as administrator): scripts\\allow-firewall.ps1");
     console.log("\nScan this with Tokito > Settings > Device sync > Pair:\n");
     require("qrcode-terminal").generate(pairing, { small: true });
     try {

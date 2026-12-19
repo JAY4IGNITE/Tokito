@@ -1,5 +1,7 @@
 package com.teamtokito.tokito.ui.components
 
+import com.teamtokito.tokito.R
+import com.teamtokito.tokito.ui.T
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
@@ -107,7 +109,7 @@ fun AvatarPicker(
     selectedId: String,
     onSelect: (AvatarOption) -> Unit,
     modifier: Modifier = Modifier,
-    title: String = "Choose your avatar",
+    title: String = T.s(R.string.av_choose),
     options: List<AvatarOption> = AvatarPickerDefaults.options(Tokito.colors)
 ) {
     val colors = Tokito.colors

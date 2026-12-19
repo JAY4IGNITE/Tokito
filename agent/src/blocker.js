@@ -1,4 +1,5 @@
 const fs = require("fs");
+const { execFile } = require("child_process");
 
 const BEGIN = "# TOKITO-BEGIN (managed by the Tokito agent, do not edit)";
 const END = "# TOKITO-END";
@@ -19,4 +20,12 @@ function applyBlocklist(hostsFile, domains) {
   fs.writeFileSync(hostsFile, text + eol);
 }
 
-module.exports = { applyBlocklist, BEGIN, END };
+/** Tells the system resolver to forget what it cached, so a newly blocked domain stops opening at once. Best effort. */
+function flushDns() {
+  const cmd = process.platform === "win32" ? ["ipconfig", ["/flushdns"]]
+    : process.platform === "darwin" ? ["dscacheutil", ["-flushcache"]]
+    : ["resolvectl", ["flush-caches"]];
+  execFile(cmd[0], cmd[1], { timeout: 5000 }, () => {});
+}
+
+module.exports = { applyBlocklist, flushDns, BEGIN, END };

@@ -1,5 +1,7 @@
 package com.teamtokito.tokito.ui.screens
 
+import com.teamtokito.tokito.R
+import com.teamtokito.tokito.ui.T
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -58,7 +60,7 @@ fun LockScreen(onUnlocked: () -> Unit) {
             a.startActivity(android.content.Intent(android.provider.Settings.ACTION_SECURITY_SETTINGS))
             return
         }
-        if (AppLock.authenticate(a, "Unlock Tokito", "Use your biometric or screen lock") == AppLock.Outcome.Unlocked) onUnlocked()
+        if (AppLock.authenticate(a, T.s(R.string.lk_unlock_t), T.s(R.string.lk_unlock_s)) == AppLock.Outcome.Unlocked) onUnlocked()
     }
     LaunchedEffect(Unit) { if (activity != null && AppLock.isAvailable(activity)) unlock() }
 
@@ -93,21 +95,21 @@ fun LockScreen(onUnlocked: () -> Unit) {
         }
         Spacer(Modifier.height(Space.l))
         Text(
-            text = "Tokito is locked",
+            text = T.s(R.string.lk_locked),
             style = MaterialTheme.typography.headlineMedium,
             color = colors.textHigh,
             textAlign = TextAlign.Center
         )
         Spacer(Modifier.height(Space.xs))
         Text(
-            text = "Unlock with biometric or screen lock",
+            text = T.s(R.string.lk_with),
             style = MaterialTheme.typography.bodyMedium,
             color = colors.textMid,
             textAlign = TextAlign.Center
         )
         Spacer(Modifier.height(Space.xl))
         PrimaryButton(
-            text = if (activity != null && AppLock.isAvailable(activity)) "Unlock" else "Set up screen lock",
+            text = if (activity != null && AppLock.isAvailable(activity)) T.s(R.string.lk_unlock) else T.s(R.string.lk_setup),
             fill = false,
             onClick = { scope.launch { unlock() } }
         )

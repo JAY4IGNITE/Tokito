@@ -98,7 +98,8 @@ fun TokitoTabBar(
     selected: Tab,
     onSelect: (Tab) -> Unit,
     modifier: Modifier = Modifier,
-    onScan: (() -> Unit)? = null
+    onScan: (() -> Unit)? = null,
+    onVoice: (() -> Unit)? = null
 ) {
     val colors = Tokito.colors
     val themeConfig = LocalThemeConfig.current
@@ -119,6 +120,7 @@ fun TokitoTabBar(
             selected = selected,
             onSelect = onSelect,
             onScan = onScan,
+            onVoice = onVoice,
             modifier = modifier
         )
         return
@@ -176,6 +178,7 @@ fun TokitoTabBar(
         val latestSelected by rememberUpdatedState(selected)
         val latestOnSelect by rememberUpdatedState(onSelect)
         val latestOnScan by rememberUpdatedState(onScan)
+        val latestOnVoice by rememberUpdatedState(onVoice)
 
         FloatingTabBar(
             selectedTabKey = selected.route,
@@ -195,6 +198,7 @@ fun TokitoTabBar(
             contentKey = listOf(
                 showLabels,
                 onScan != null,
+                onVoice != null,
                 useLiquidGlass,
                 colors.isDark,
                 colors.accent,
@@ -284,6 +288,26 @@ fun TokitoTabBar(
                 )
             }
 
+            if (onVoice != null) {
+                // The bar's own round tab: same glass as the pill, stays on its right when the pill collapses.
+                standaloneTab(
+                    key = "voice",
+                    icon = {
+                        Icon(
+                            imageVector = AppleSymbols.Mic,
+                            contentDescription = T.s(R.string.vm_orb_cd),
+                            tint = colors.accent,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    },
+                    onClick = {
+                        haptics.press()
+                        latestOnVoice?.invoke()
+                    },
+                    indication = null
+                )
+            }
+
         }
     }
 }
@@ -293,6 +317,7 @@ private fun DockedGlassTabBar(
     selected: Tab,
     onSelect: (Tab) -> Unit,
     onScan: (() -> Unit)? = null,
+    onVoice: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val colors = Tokito.colors
@@ -365,6 +390,18 @@ private fun DockedGlassTabBar(
                         modifier = Modifier.weight(1f)
                     )
                 }
+                if (onVoice != null) {
+                    DockedScanTabItem(
+                        onClick = {
+                            haptics.press()
+                            onVoice()
+                        },
+                        icon = AppleSymbols.Mic,
+                        label = T.s(R.string.vm_talk),
+                        description = T.s(R.string.vm_orb_cd),
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
         }
     }
@@ -426,7 +463,10 @@ private fun DockedTabItem(
 @Composable
 private fun DockedScanTabItem(
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    icon: ImageVector = AppleSymbols.QrCode,
+    label: String = T.s(R.string.tb_scan),
+    description: String = T.s(R.string.tb_scan_sg)
 ) {
     val colors = Tokito.colors
     val interaction = remember { MutableInteractionSource() }
@@ -445,20 +485,20 @@ private fun DockedScanTabItem(
             )
             .semantics {
                 role = Role.Button
-                contentDescription = T.s(R.string.tb_scan_sg)
+                contentDescription = description
             },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
         Icon(
-            imageVector = AppleSymbols.QrCode,
+            imageVector = icon,
             contentDescription = null,
             tint = colors.accent,
             modifier = Modifier.size(21.dp)
         )
         Spacer(Modifier.height(2.dp))
         if (androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.3f) Text(
-            text = T.s(R.string.tb_scan),
+            text = label,
             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, lineHeight = 12.sp),
             color = tint,
             fontWeight = FontWeight.Medium

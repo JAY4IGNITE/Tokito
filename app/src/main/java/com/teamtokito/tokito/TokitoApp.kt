@@ -87,6 +87,7 @@ class TokitoApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        com.teamtokito.tokito.sync.ThreatSyncWorker.refresh(this)
         com.teamtokito.tokito.account.SessionManager.initialize(this)
         appScope.launch { com.teamtokito.tokito.security.ThreatHostList.ensureLoaded(this@TokitoApp) }
         // A killed backup or restore can leave decrypted copies behind; remove them on every start.

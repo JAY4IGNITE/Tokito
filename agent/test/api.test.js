@@ -68,7 +68,10 @@ test("phone sync is encrypted, blocks the domain in the hosts file at once, and 
     assert.deepStrictEqual(open(s.store.key, unblock.body.data, s.store.pairId).blocklist, []);
     assert.ok(!fs.readFileSync(s.hosts, "utf8").includes("phish-bank"));
     const page = await fetch(s.base + "/");
-    assert.ok((await page.text()).includes("phish-bank.com"), "history page lists it");
+    const html = await page.text();
+    assert.ok(!html.includes("phish-bank.com"), "the dashboard page itself holds no data");
+    assert.ok(/script-src 'nonce-/.test(page.headers.get("content-security-policy")), "scripts only run with the page nonce");
+    assert.strictEqual((await s.call("GET", "/api/history")).status, 401, "history needs a sign-in");
   } finally { await s.close(); }
 });
 
@@ -78,7 +81,7 @@ test("sync refuses a wrong key, a replay, a stale timestamp and a wrong pair id"
     const ok = syncBody(s, { block: ["a.com"] });
     assert.strictEqual((await s.call("POST", "/sync", { body: ok })).status, 200);
     assert.strictEqual((await s.call("POST", "/sync", { body: ok })).status, 400, "replay");
-    const stale = { pairId: s.store.pairId, data: seal(s.store.key, { ts: Date.now() - 600_000, nonce: "n1", block: ["b.com"] }, s.store.pairId) };
+    const stale = { pairId: s.store.pairId, data: seal(s.store.key, { ts: Date.now() - 900_000, nonce: "n1", block: ["b.com"] }, s.store.pairId) };
     assert.strictEqual((await s.call("POST", "/sync", { body: stale })).status, 400);
     const wrongKey = { pairId: s.store.pairId, data: seal(Buffer.alloc(32, 1), { ts: Date.now(), nonce: "n2" }, s.store.pairId) };
     assert.strictEqual((await s.call("POST", "/sync", { body: wrongKey })).status, 400);
