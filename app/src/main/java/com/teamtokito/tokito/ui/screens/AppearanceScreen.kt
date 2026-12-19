@@ -1,5 +1,7 @@
 package com.teamtokito.tokito.ui.screens
 
+import com.teamtokito.tokito.R
+import com.teamtokito.tokito.ui.T
 import androidx.compose.ui.semantics.*
 
 import android.os.Build
@@ -79,12 +81,12 @@ fun AppearanceScreen(onBack: () -> Unit) {
     var showGlassTuning by remember { mutableStateOf(false) }
 
     LargeTitleScaffold(
-        title = "Appearance",
-        subtitle = { LargeTitleSubtitle("Theme, Liquid Glass, and typography") },
+        title = T.s(R.string.ap_title),
+        subtitle = { LargeTitleSubtitle(T.s(R.string.ap_sub)) },
         onBack = onBack,
         actions = {
             LinkButton(
-                text = "Reset",
+                text = T.s(R.string.c_reset),
                 onClick = {
                     controller?.resetDefaults()
                     haptics.confirm()
@@ -101,10 +103,9 @@ fun AppearanceScreen(onBack: () -> Unit) {
             )
         }
 
-        // Theme Mode
         insetSection(
             key = "theme",
-            header = "Theme"
+            header = T.s(R.string.ap_theme)
         ) {
             row("mode") {
                 Column(modifier = Modifier.padding(Space.m)) {
@@ -119,10 +120,9 @@ fun AppearanceScreen(onBack: () -> Unit) {
             }
         }
 
-        // Typography
         insetSection(
             key = "typography",
-            header = "Typography"
+            header = T.s(R.string.ap_typo)
         ) {
             row("font-family", Inset.iconInset) {
                 Column(modifier = Modifier.padding(horizontal = Space.m, vertical = Space.s)) {
@@ -132,7 +132,7 @@ fun AppearanceScreen(onBack: () -> Unit) {
                         modifier = Modifier.padding(vertical = Space.xs)
                     ) {
                         Icon(AppleSymbols.TextFormat, contentDescription = null, tint = colors.accent, modifier = Modifier.size(18.dp))
-                        Text("Font family", style = MaterialTheme.typography.titleMedium, color = colors.textHigh)
+                        Text(T.s(R.string.ap_font), style = MaterialTheme.typography.titleMedium, color = colors.textHigh)
                     }
                     JellyRadio(
                         items = remember { FontPreset.entries.map { JellyRadioItem(it.name, it.label) } },
@@ -153,12 +153,12 @@ fun AppearanceScreen(onBack: () -> Unit) {
         // Navigation & Surface Style
         insetSection(
             key = "navigation",
-            header = "Navigation & Surfaces"
+            header = T.s(R.string.ap_nav)
         ) {
             row("floating-bar", Inset.iconInset) {
                 InsetRow(
-                    title = "Floating Pill Tab Bar",
-                    subtitle = "Centered glass dock with Voice Orb",
+                    title = T.s(R.string.ap_pill),
+                    subtitle = T.s(R.string.ap_pill_d),
                     icon = AppleSymbols.DockBottom,
                     iconTint = colors.accent,
                     trailing = {
@@ -174,8 +174,8 @@ fun AppearanceScreen(onBack: () -> Unit) {
             if (config.glass.floatingNavBar) {
                 row("collapse-scroll", Inset.iconInset) {
                     InsetRow(
-                        title = "Collapse on Scroll",
-                        subtitle = "Shrinks tab pill while scrolling down",
+                        title = T.s(R.string.ap_collapse),
+                        subtitle = T.s(R.string.ap_collapse_d),
                         icon = AppleSymbols.ChevronDown,
                         iconTint = colors.info,
                         trailing = {
@@ -191,8 +191,8 @@ fun AppearanceScreen(onBack: () -> Unit) {
             }
             row("translucent-cards", Inset.iconInset) {
                 InsetRow(
-                    title = "Translucent Cards",
-                    subtitle = "Soft layered surfaces with hairline borders",
+                    title = T.s(R.string.ap_cards),
+                    subtitle = T.s(R.string.ap_cards_d),
                     icon = AppleSymbols.Layers,
                     iconTint = colors.success,
                     trailing = {
@@ -207,15 +207,14 @@ fun AppearanceScreen(onBack: () -> Unit) {
             }
         }
 
-        // Liquid Glass Engine Controls
         insetSection(
             key = "liquid-glass",
-            header = "Liquid Glass"
+            header = T.s(R.string.ap_glass)
         ) {
             row("glass-master", Inset.iconInset) {
                 InsetRow(
-                    title = "Enable Liquid Glass",
-                    subtitle = if (glassSupported) "Hardware-accelerated refraction & blur" else "Unavailable on this Android version",
+                    title = T.s(R.string.ap_glass_on),
+                    subtitle = if (glassSupported) T.s(R.string.ap_glass_d) else T.s(R.string.ap_glass_na),
                     icon = AppleSymbols.Sparkles,
                     iconTint = colors.accent,
                     enabled = glassSupported,
@@ -233,8 +232,8 @@ fun AppearanceScreen(onBack: () -> Unit) {
             if (glassSupported && config.glass.globalEnabled) {
                 row("glass-tune-toggle", Inset.iconInset) {
                     InsetRow(
-                        title = "Fine-tune glass effects",
-                        subtitle = if (showGlassTuning) "Hide blur, tint & refraction sliders" else "Blur, tint & refraction",
+                        title = T.s(R.string.ap_tune),
+                        subtitle = if (showGlassTuning) T.s(R.string.ap_tune_hide) else T.s(R.string.ap_tune_show),
                         icon = AppleSymbols.Sparkles,
                         iconTint = colors.textMid,
                         trailing = {
@@ -253,7 +252,7 @@ fun AppearanceScreen(onBack: () -> Unit) {
                 if (showGlassTuning) {
                 row("glass-blur") {
                     GlassSliderRow(
-                        title = "Blur Radius",
+                        title = T.s(R.string.ap_blur),
                         valueLabel = "${config.glass.blurRadius.roundToInt()} dp",
                         value = config.glass.blurRadius,
                         range = 0f..28f,
@@ -262,7 +261,7 @@ fun AppearanceScreen(onBack: () -> Unit) {
                 }
                 row("glass-opacity") {
                     GlassSliderRow(
-                        title = "Surface Tint Opacity",
+                        title = T.s(R.string.ap_tint),
                         valueLabel = "${(config.glass.surfaceOpacity * 100).roundToInt()}%",
                         value = config.glass.surfaceOpacity,
                         range = 0.15f..0.85f,
@@ -271,7 +270,7 @@ fun AppearanceScreen(onBack: () -> Unit) {
                 }
                 row("glass-vibrancy") {
                     GlassSliderRow(
-                        title = "Color Vibrancy",
+                        title = T.s(R.string.ap_vibrancy),
                         valueLabel = String.format("%.1fx", 1f + 0.5f * config.glass.vibrancy),
                         value = config.glass.vibrancy,
                         range = 0f..2f,
@@ -281,7 +280,7 @@ fun AppearanceScreen(onBack: () -> Unit) {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     row("glass-lens") {
                         GlassSliderRow(
-                            title = "Lens Refraction",
+                            title = T.s(R.string.ap_lens),
                             valueLabel = "${(config.glass.lensAmount * 100).roundToInt()}%",
                             value = config.glass.lensAmount,
                             range = 0f..1f,
@@ -292,8 +291,8 @@ fun AppearanceScreen(onBack: () -> Unit) {
                     }
                     row("glass-chromatic", Inset.iconInset) {
                         InsetRow(
-                            title = "Chromatic Dispersion",
-                            subtitle = "Subtle prism edge refraction on glass pills",
+                            title = T.s(R.string.ap_chroma),
+                            subtitle = T.s(R.string.ap_chroma_d),
                             icon = AppleSymbols.Eye,
                             iconTint = colors.info,
                             trailing = {
@@ -309,8 +308,8 @@ fun AppearanceScreen(onBack: () -> Unit) {
                 }
                 row("glass-surfaces", Inset.iconInset) {
                     InsetRow(
-                        title = "Apply to Voice Overlay",
-                        subtitle = "Deep blur behind voice & camera mode",
+                        title = T.s(R.string.ap_voice),
+                        subtitle = T.s(R.string.ap_voice_d),
                         icon = AppleSymbols.Layers,
                         iconTint = colors.accent,
                         trailing = {
@@ -330,7 +329,7 @@ fun AppearanceScreen(onBack: () -> Unit) {
         insetSection(key = "reset") {
             row("reset-row", Inset.iconInset) {
                 InsetRow(
-                    title = "Restore Default Appearance",
+                    title = T.s(R.string.ap_default),
                     icon = AppleSymbols.ArrowCounterClockwise,
                     iconTint = colors.textMid,
                     onClick = {
@@ -459,14 +458,14 @@ private fun AppearancePreviewCard(modifier: Modifier = Modifier) {
                         )
                     }
                     Text(
-                        text = if (config.glass.globalEnabled) "Glass · ${config.fontPreset.label}" else "Solid · ${config.fontPreset.label}",
+                        text = if (config.glass.globalEnabled) T.s(R.string.ap_glass_font, config.fontPreset.label) else T.s(R.string.ap_solid_font, config.fontPreset.label),
                         style = MaterialTheme.typography.labelSmall,
                         color = colors.textMid
                     )
                 }
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    text = "Preview of your cards and navigation",
+                    text = T.s(R.string.ap_preview),
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.textMid
                 )
@@ -474,7 +473,6 @@ private fun AppearancePreviewCard(modifier: Modifier = Modifier) {
 
             Spacer(Modifier.height(Space.m))
 
-            // Mini Floating Glass Pill Bar preview
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.Center,

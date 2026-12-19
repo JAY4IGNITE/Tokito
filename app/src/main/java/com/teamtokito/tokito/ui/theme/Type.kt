@@ -70,7 +70,5 @@ fun tokitoTypography(preset: FontPreset = FontPreset.INTER): Typography {
     )
 }
 
-val TokitoTypography = tokitoTypography(FontPreset.INTER)
-
 /** Tabular figures for dynamic numerical metrics. */
 fun TextStyle.metricNumber(): TextStyle = copy(fontFeatureSettings = "tnum")

@@ -1,5 +1,6 @@
 package com.teamtokito.tokito
 
+import com.teamtokito.tokito.security.Reason
 import com.teamtokito.tokito.security.LinkScanner
 import com.teamtokito.tokito.security.QrCodeDecoder
 import com.teamtokito.tokito.security.ScanClassification
@@ -35,7 +36,7 @@ class OfflineLinkGuardTest {
         assertEquals(LISTED, ThreatHostList.listedAs("login.$LISTED"))
         val v = LinkScanner.scan("https://$LISTED/account")
         assertEquals(LinkScanner.RiskLevel.DANGER, v.level)
-        assertTrue(v.reasons.any { it.startsWith("Known phishing site") })
+        assertTrue(v.reasons.any { Reason.idOf(it) == "known_phish" })
     }
 
     @Test fun ordinarySitesAreNotListed() {

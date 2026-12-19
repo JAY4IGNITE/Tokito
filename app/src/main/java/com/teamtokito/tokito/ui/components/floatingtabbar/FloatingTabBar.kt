@@ -298,20 +298,22 @@ class FloatingTabBarScrollConnection(
     accumulatedScroll = 0f
   }
 
-  override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+  // After the list has taken what it can: a page too short to scroll must not collapse the bar, and a
+  // list already at its end must not flicker it. Only distance the content really moved counts.
+  override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
     // Only respond to real finger drags; ignore programmatic scrolls like Ask auto-scroll.
     if (source != NestedScrollSource.UserInput || inlineBehavior == FloatingTabBarInlineBehavior.Never) {
       return Offset.Zero
     }
 
-    val scrollDelta = available.y
+    val scrollDelta = consumed.y
+    if (scrollDelta == 0f) return Offset.Zero
 
     // Reset accumulated scroll if changing direction
     if ((accumulatedScroll > 0 && scrollDelta < 0) || (accumulatedScroll < 0 && scrollDelta > 0)) {
       accumulatedScroll = 0f
     }
 
-    // Accumulate scroll
     accumulatedScroll += scrollDelta
 
     when (inlineBehavior) {

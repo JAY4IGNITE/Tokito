@@ -38,6 +38,29 @@ SCAM = [
  "అభినందనలు! మీరు Rs {a} బహుమతి గెలుచుకున్నారు. క్లెయిమ్ చేయడానికి {u} క్లిక్ చేయండి",
  "మీ విద్యుత్ కనెక్షన్ ఈ రాత్రి కట్ అవుతుంది. వెంటనే {p} కు కాల్ చేయండి",
  "మీ పేరు మీద పార్సెల్‌లో అక్రమ వస్తువులు దొరికాయి. అరెస్ట్ తప్పించుకోవడానికి వెంటనే డబ్బు పంపండి",
+ "Aadhaar update pending. Your mobile number will be blocked in 24 hours. Verify at {u}",
+ "TRAI notice: illegal activity found on your number {p}. Your SIM will be disconnected. Press 1 to talk to the officer",
+ "FedEx: your package is held at customs. Pay Rs {a} clearance fee at {u} to release it",
+ "Dear {n}, you have a pending {b} credit card limit upgrade of Rs {a}. Click {u} and enter your card number to accept",
+ "Your Amazon order of Rs {a} is confirmed. If you did not order, cancel here {u}",
+ "Congratulations {n}! Selected for work from home data entry, Rs {a} per day. Message {p} on WhatsApp now",
+ "{b} account debited Rs {a} via UPI. Not you? Share OTP with our agent on {p} to reverse the payment",
+ "Gas subsidy of Rs {a} is credited to your account. Claim now, offer ends today: {u}",
+ "Police notice: case registered against your Aadhaar for money laundering. Contact {p} to avoid arrest, do not inform family",
+ "Your PM Kisan installment of Rs {a} is blocked. Update bank details at {u} to receive it",
+ "Free recharge of Rs {a} for all Jio users. Click {u} before midnight to claim",
+ "Hi, I am calling from {b} customer care. Your debit card is blocked. Share the 6 digit code sent to you to unblock it",
+ "Your electricity meter KYC is expired. Bill will be cut tonight. Install the app from {u} and pay Rs {a} now",
+ "Investment tip: double your money in 7 days with our crypto group. Join {u}, limited seats, guaranteed returns",
+ "Scan and pay Rs 1 to confirm your delivery address, then you will receive Rs {a} cashback {u}",
+ "ఆధార్ అప్‌డేట్ పెండింగ్‌లో ఉంది. 24 గంటల్లో మీ నంబర్ బ్లాక్ అవుతుంది. {u} లో వెరిఫై చేయండి",
+ "మీ {b} క్రెడిట్ కార్డ్ పాయింట్లు ఈ రోజు ముగుస్తాయి. రీడీమ్ చేయడానికి {u} క్లిక్ చేయండి",
+ "మీ పార్సెల్ కస్టమ్స్‌లో ఆగిపోయింది. క్లియరెన్స్ ఫీజు Rs {a} వెంటనే చెల్లించండి {u}",
+ "आपका आधार अपडेट लंबित है। 24 घंटे में नंबर बंद हो जाएगा। {u} पर सत्यापित करें",
+ "पुलिस नोटिस: आपके आधार पर केस दर्ज है। गिरफ्तारी से बचने के लिए {p} पर संपर्क करें, परिवार को न बताएं",
+ "आपके {b} खाते से Rs {a} कटे हैं। वापस पाने के लिए OTP {p} पर बताएं",
+ "Aapka SIM band hone wala hai, abhi KYC karein {u}",
+ "Lottery lagi hai Rs {a} ki, paisa pane ke liye pehle Rs 500 fee bhejein {p}",
 ]
 
 HAM = [
@@ -70,6 +93,30 @@ HAM = [
  "Kal college mein milte hain, notes le aana.",
  "Bhai aaj shaam ko cricket khelne chalna hai kya?",
  "Your {b} statement for this month is ready. View it in the {b} app. We never ask for your PIN or OTP.",
+ "Your {b} savings account statement for November is ready. Open the {b} app to view it.",
+ "Parent teacher meeting is on Saturday at 10 am. Please attend.",
+ "Your {app} order #{d} has been delivered. Rate your experience in the app.",
+ "Class test on Monday, chapters 4 and 5. Revise the formulas.",
+ "Reminder: your appointment at the clinic is tomorrow at 5 pm.",
+ "OTP {d} is for your {app} login. Never share this code. Team {app}",
+ "Your mobile recharge of Rs {a} was successful. Thank you.",
+ "Mom: please buy milk and bread on your way home.",
+ "Flight AI 506 boarding starts at 6:15 pm from gate 12.",
+ "Rent for this month is due on the 5th. I will transfer it tomorrow.",
+ "Team lunch at 1 pm on Friday, the new restaurant near the office.",
+ "Water supply will be off tomorrow from 9 am to 12 pm for maintenance.",
+ "Your library book is due on Thursday. Please return or renew it.",
+ "Anna, can you share the notes for the DBMS lab?",
+ "Your gas cylinder booking is confirmed and will be delivered within 2 days.",
+ "Happy Diwali to you and your family, wishing you a bright year!",
+ "Exam hall tickets are available on the college portal from tomorrow.",
+ "రేపు ఉదయం 9 గంటలకు ఆఫీసులో కలుద్దాం, ఆలస్యం చేయకండి.",
+ "మీ {app} ఆర్డర్ డెలివరీ అయింది. ధన్యవాదాలు.",
+ "అమ్మ ఫోన్ చేసింది, సాయంత్రం త్వరగా ఇంటికి రా.",
+ "कल सुबह 9 बजे ऑफिस में मिलते हैं, देर मत करना।",
+ "आपका {app} ऑर्डर डिलीवर हो गया है। धन्यवाद।",
+ "पापा का फ़ोन आया था, शाम को जल्दी घर आ जाना।",
+ "Bhai kal exam hai, notes bhej de please.",
 ]
 
 def _fill(t, r):
@@ -78,7 +125,12 @@ def _fill(t, r):
              .replace("{d}", str(r.randint(1000, 999999))))
 
 def generate(per_template=40, seed=7):
+    """Returns [(text, label, template_id)]: label 1 for scam. The template id lets training hold whole
+    templates out, so the test set never contains a rewording of something the model trained on."""
     r = random.Random(seed)
-    scam = sorted({_fill(t, r) for t in SCAM for _ in range(per_template)})
-    ham = sorted({_fill(t, r) for t in HAM for _ in range(per_template)})
-    return scam, ham
+    out = []
+    for i, t in enumerate(SCAM):
+        out += [(m, 1, i) for m in sorted({_fill(t, r) for _ in range(per_template)})]
+    for j, t in enumerate(HAM):
+        out += [(m, 0, 1000 + j) for m in sorted({_fill(t, r) for _ in range(per_template)})]
+    return out

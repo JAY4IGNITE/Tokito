@@ -620,8 +620,8 @@ private fun ScanWebVerdictCard(
             verdict.reasons.forEachIndexed { idx, r ->
                 row("reason-$idx", Inset.iconInset) {
                     InsetRow(
-                        title = r.substringBefore(": ", r),
-                        subtitle = r.substringAfter(": ", "").takeIf { it.isNotBlank() },
+                        title = com.teamtokito.tokito.security.ReasonText.localize(r).let { it.substringBefore(": ", it) },
+                        subtitle = com.teamtokito.tokito.security.ReasonText.localize(r).substringAfter(": ", "").takeIf { it.isNotBlank() },
                         titleLines = Int.MAX_VALUE,
                         subtitleLines = Int.MAX_VALUE,
                         icon = if (blocked) AppleSymbols.ShieldAlert else AppleSymbols.InfoCircle,

@@ -340,24 +340,6 @@ internal fun rememberSourceAppNames(events: List<CapturedEvent>): Map<Int, Strin
     return resolved
 }
 
-/** One executed action: what, when, and the outcome only when it was not a plain success. */
-@Composable
-fun ActionRow(item: AutomationHistory, colors: TokitoColors) {
-    val (icon, tint, label) = outcomeLook(outcomeOf(item.result), colors)
-    InsetRow(
-        title = humaniseAction(item.actionType),
-        subtitle = listOfNotNull(
-            relativeTime(item.executedAt) + if (item.userConfirmed) T.s(R.string.td_confirmed) else "",
-            actionDetail(item)
-        ).joinToString(" · "),
-        subtitleLines = 2,
-        icon = icon,
-        iconTint = tint,
-        value = label,
-        valueColor = tint
-    )
-}
-
 /**
  * Computes real Today's Activity ring metrics from actual handled actions and pending commitments,
  * avoiding synthetic minimum targets like 5 or 3 when counts are zero.
@@ -374,19 +356,19 @@ internal fun buildTodayActivityMetrics(
     val totalWorkload = safeHandled + safePending
     return listOf(
         ActivityRingMetric(
-            label = "Handled",
+            labelRes = R.string.lr_handled,
             current = safeHandled,
             target = totalWorkload,
             color = colors.success
         ),
         ActivityRingMetric(
-            label = "Pending",
+            labelRes = R.string.td_pending,
             current = safePending,
             target = totalWorkload,
             color = colors.accent
         ),
         ActivityRingMetric(
-            label = "Urgent",
+            labelRes = R.string.c_urgent,
             current = safeUrgent,
             target = safePending,
             color = colors.danger
@@ -398,6 +380,6 @@ private fun outcomeLook(outcome: Outcome, colors: TokitoColors): Triple<ImageVec
     Outcome.Success -> Triple(AppleSymbols.CheckCircle, colors.success, null)
     Outcome.Failed -> Triple(AppleSymbols.ExclamationCircle, colors.danger, T.s(R.string.td_failed))
     Outcome.Cancelled -> Triple(AppleSymbols.Block, colors.warning, T.s(R.string.td_cancelled))
-    Outcome.Pending -> Triple(AppleSymbols.Alarm, colors.textMid, "Pending")
+    Outcome.Pending -> Triple(AppleSymbols.Alarm, colors.textMid, T.s(R.string.td_pending))
     Outcome.Other -> Triple(AppleSymbols.InfoCircle, colors.info, null)
 }

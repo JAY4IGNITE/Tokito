@@ -20,7 +20,7 @@ function createServer({ store, config, now = Date.now }) {
   const syncLimit = new RateLimiter(L.sync, W, now);
   const pairLimit = new RateLimiter(L.pair, W, now);
   const sync = createSync({ store, config, now });
-  const lanAddresses = () => Object.values(require("os").networkInterfaces()).flat().filter((i) => i.family === "IPv4" && !i.internal).map((i) => i.address);
+  const lanAddresses = () => require("./net").lanAddresses();
 
   const send = (res, code, body, headers = {}) => {
     const out = typeof body === "string" || code < 400 ? body : { ...body, request_id: res.rid };

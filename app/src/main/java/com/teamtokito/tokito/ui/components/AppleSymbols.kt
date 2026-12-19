@@ -1151,7 +1151,6 @@ object AppleSymbols {
                 moveTo(20.5f, 15.8f); lineTo(20.5f, 18.3f); quadTo(20.5f, 20.5f, 18.3f, 20.5f); lineTo(15.8f, 20.5f)
                 moveTo(8.2f, 20.5f); lineTo(5.7f, 20.5f); quadTo(3.5f, 20.5f, 3.5f, 18.3f); lineTo(3.5f, 15.8f)
             }
-            // Three crisp QR corner finder markers
             strokePath(width = 1.45f) {
                 fun finderBox(left: Float, top: Float, right: Float, bottom: Float, r: Float = 0.5f) {
                     moveTo(left + r, top)
@@ -1165,7 +1164,6 @@ object AppleSymbols {
                 finderBox(13.6f, 7.2f, 16.8f, 10.4f)
                 finderBox(7.2f, 13.6f, 10.4f, 16.8f)
             }
-            // Bottom-right QR data blocks
             fillPath {
                 fun dot(left: Float, top: Float, right: Float, bottom: Float, r: Float = 0.35f) {
                     moveTo(left + r, top)

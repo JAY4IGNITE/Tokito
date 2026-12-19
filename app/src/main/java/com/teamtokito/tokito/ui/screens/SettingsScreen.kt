@@ -190,6 +190,10 @@ fun SettingsScreen(
     }
 
     var showLanguageDialog by remember { mutableStateOf(false) }
+    var dnsOn by remember { mutableStateOf(com.teamtokito.tokito.net.DnsGuardService.isOn(context)) }
+    val dnsConsent = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { r ->
+        if (r.resultCode == android.app.Activity.RESULT_OK) { com.teamtokito.tokito.net.DnsGuardService.start(context); dnsOn = true }
+    }
     val voicePreview = remember { com.teamtokito.tokito.voice.NeuralTts(context) }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { voicePreview.release() } }
     val voiceScope = androidx.compose.runtime.rememberCoroutineScope()
@@ -347,6 +351,31 @@ fun SettingsScreen(
                     InsetRow(
                         title = androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.st_replay),
                         icon = AppleSymbols.ArrowCounterClockwise, iconTint = colors.accent, onClick = onReplayOnboarding
+                    )
+                }
+            }
+        }
+
+        if (matches("web protection", "dns", "vpn", "phishing", "all apps", "block")) {
+            insetSection(key = "webprotection", footer = com.teamtokito.tokito.ui.T.s(com.teamtokito.tokito.R.string.dns_footer)) {
+                row("dns", separatorInset = Inset.iconInset) {
+                    InsetRow(
+                        title = com.teamtokito.tokito.ui.T.s(com.teamtokito.tokito.R.string.dns_title),
+                        subtitle = if (dnsOn) com.teamtokito.tokito.ui.T.s(com.teamtokito.tokito.R.string.dns_on_sub, com.teamtokito.tokito.net.DnsGuardService.blockedCount(context))
+                                   else com.teamtokito.tokito.ui.T.s(com.teamtokito.tokito.R.string.dns_off_sub),
+                        icon = AppleSymbols.Shield, iconTint = colors.accent,
+                        trailing = {
+                            SquishSwitch(checked = dnsOn, onCheckedChange = { want ->
+                                if (!want) { com.teamtokito.tokito.net.DnsGuardService.stop(context); dnsOn = false }
+                                else if (!com.teamtokito.tokito.security.Rbac.require(context, com.teamtokito.tokito.security.Permission.ChangeSettings)) {
+                                    com.teamtokito.tokito.ui.components.Messages.show(com.teamtokito.tokito.ui.T.s(com.teamtokito.tokito.R.string.rl_forbidden))
+                                } else {
+                                    val consent = com.teamtokito.tokito.net.DnsGuardService.consentIntent(context)
+                                    if (consent == null) { com.teamtokito.tokito.net.DnsGuardService.start(context); dnsOn = true }
+                                    else dnsConsent.launch(consent)
+                                }
+                            })
+                        }
                     )
                 }
             }
@@ -975,7 +1004,6 @@ private fun VoiceSelectionSheet(
 
                         Spacer(Modifier.width(Space.s))
 
-                        // Audio preview button
                         IconButton(
                             onClick = {
                                 if (isPreviewing) {

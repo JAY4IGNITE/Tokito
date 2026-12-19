@@ -1,3 +1,4 @@
+const fs = require("fs");
 const path = require("path");
 const { load, missing } = require("./config");
 const log = require("./log");
@@ -28,6 +29,8 @@ const { applyBlocklist } = require("./blocker");
   const server = createServer({ store, config });
   server.listen(config.port, config.host, () => {
     console.log(`Tokito agent listening on :${config.port}`);
+    if (fs.existsSync("/.dockerenv") && !process.env.PUBLIC_HOSTS) console.warn("Running in a container: the address inside Docker is unreachable from a phone. Set PUBLIC_HOSTS=<laptop Wi-Fi IP> in agent/.env.");
+    if (process.platform === "win32") console.log("If the phone cannot connect, allow the port once (as administrator): scripts\\allow-firewall.ps1");
     console.log(`This laptop's fingerprint: ${store.fingerprint}  (compare it with the phone's screen)`);
     console.log("To pair a phone, run:  npm run pair   (needs TOKITO_USER and TOKITO_PASSWORD of a device owner)");
     try {

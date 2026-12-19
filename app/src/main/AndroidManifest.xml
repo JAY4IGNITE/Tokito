@@ -176,6 +176,16 @@
             </intent-filter>
         </activity>
 
+        <!-- Web protection: a local VPN that carries only DNS lookups, so known phishing hosts and blocked domains do not resolve in any app. -->
+        <service
+            android:name=".net.DnsGuardService"
+            android:exported="false"
+            android:permission="android.permission.BIND_VPN_SERVICE">
+            <intent-filter>
+                <action android:name="android.net.VpnService" />
+            </intent-filter>
+        </service>
+
         <receiver android:name=".security.LinkAlertReceiver" android:exported="false" />
 
         <service android:name=".services.NotificationCaptureService"

@@ -5,6 +5,7 @@ services:
   agent:
     build: ./agent
     env_file: ./agent/.env
+    # In a container the agent cannot see your Wi-Fi address: set PUBLIC_HOSTS=<your laptop's LAN address> in agent/.env.
     ports:
       - "8443:8443"
     volumes:

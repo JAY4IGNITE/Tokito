@@ -127,6 +127,17 @@ object ThreatSync {
     private fun row(direction: String, peerName: String, i: ThreatItem?, status: String, ms: Long, reason: String, kind: String = i?.kind ?: "") =
         SyncEvent(UUID.randomUUID().toString().take(8), System.currentTimeMillis(), direction, peerName, kind, i?.value ?: "", i?.action ?: "", status, ms, reason)
 
+    /** Records a flagged host encountered locally in sync history (domain and risk level only; never URL paths or message text). */
+    fun noteSeen(context: Context, host: String, danger: Boolean) {
+        ensureLoaded(context)
+        val clean = cleanDomain(host) ?: return
+        val level = if (danger) "danger" else "caution"
+        synchronized(this) {
+            addHistory(SyncEvent(UUID.randomUUID().toString().take(8), System.currentTimeMillis(), "local", peer?.name ?: "this phone", "seen", clean, level, "observed", 0L, ""))
+        }
+        persist(context)
+    }
+
     /** Pairs with the laptop whose QR [code] was scanned: proves we hold its one-time secret, checks it holds it too. Returns the laptop's fingerprint. */
     suspend fun pair(context: Context, code: String): Result<String> = withContext(Dispatchers.IO) {
         runCatching {

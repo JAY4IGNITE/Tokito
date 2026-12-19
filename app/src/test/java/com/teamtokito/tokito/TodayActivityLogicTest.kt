@@ -34,17 +34,17 @@ class TodayActivityLogicTest {
             urgentCount = 1,
             colors = DarkTokitoColors
         )
-        assertEquals("Handled", metrics[0].label)
+        assertEquals(R.string.lr_handled, metrics[0].labelRes)
         assertEquals(3, metrics[0].current)
         assertEquals(5, metrics[0].target)
         assertEquals(0.6f, metrics[0].progress, 0.0001f)
 
-        assertEquals("Pending", metrics[1].label)
+        assertEquals(R.string.td_pending, metrics[1].labelRes)
         assertEquals(2, metrics[1].current)
         assertEquals(5, metrics[1].target)
         assertEquals(0.4f, metrics[1].progress, 0.0001f)
 
-        assertEquals("Urgent", metrics[2].label)
+        assertEquals(R.string.c_urgent, metrics[2].labelRes)
         assertEquals(1, metrics[2].current)
         assertEquals(2, metrics[2].target)
         assertEquals(0.5f, metrics[2].progress, 0.0001f)

@@ -22,7 +22,6 @@ object DeduplicationEngine {
             val hashBytes = digest.digest(input.toByteArray())
             hashBytes.joinToString("") { "%02x".format(it) }.take(16) // short hash
         } catch (e: Exception) {
-            // Fallback to simple hashCode
             input.hashCode().toString()
         }
     }

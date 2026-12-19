@@ -1,5 +1,7 @@
 package com.teamtokito.tokito.security
 
+import com.teamtokito.tokito.R
+import com.teamtokito.tokito.ui.T
 import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -36,12 +38,12 @@ object LinkGuardNotifier {
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
             != PackageManager.PERMISSION_GRANTED
         ) {
-            Log.w(TAG, "POST_NOTIFICATIONS not granted; dropping LinkGuard alert for $url")
+            Log.w(TAG, "POST_NOTIFICATIONS not granted; dropping a LinkGuard alert")
             return
         }
         // Notifications may also be disabled for the app (or this channel) in system settings.
         if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) {
-            Log.w(TAG, "Notifications disabled for the app; dropping LinkGuard alert for $url")
+            Log.w(TAG, "Notifications disabled for the app; dropping a LinkGuard alert")
             return
         }
 
@@ -49,9 +51,9 @@ object LinkGuardNotifier {
         manager.createNotificationChannel(
             NotificationChannel(
                 CHANNEL_ID,
-                "LinkGuard Security Alerts",
+                T.s(R.string.nt_lg_channel),
                 NotificationManager.IMPORTANCE_HIGH
-            ).apply { description = "Warnings about scam or phishing links Tokito detected" }
+            ).apply { description = T.s(R.string.nt_lg_channel_d) }
         )
 
         val tapIntent = PendingIntent.getActivity(
@@ -63,15 +65,15 @@ object LinkGuardNotifier {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val topReason = verdict.reasons.firstOrNull() ?: "Suspicious link detected"
+        val topReason = verdict.reasons.firstOrNull() ?: T.s(R.string.nt_lg_default)
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(com.teamtokito.tokito.R.drawable.ic_stat_tokito)
             .setColor(0xFFF0B31C.toInt())
-            .setContentTitle("Unsafe link in your messages")
+            .setContentTitle(T.s(R.string.nt_lg_title))
             .setContentText(topReason)
             .setStyle(
                 NotificationCompat.BigTextStyle()
-                    .bigText("$topReason\n\n$url\n\nTap to see why.")
+                    .bigText(T.s(R.string.nt_lg_body, topReason, url))
             )
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_ALARM)

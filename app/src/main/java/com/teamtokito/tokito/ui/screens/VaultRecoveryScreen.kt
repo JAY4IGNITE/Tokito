@@ -1,5 +1,7 @@
 package com.teamtokito.tokito.ui.screens
 
+import com.teamtokito.tokito.R
+import com.teamtokito.tokito.ui.T
 import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -34,13 +36,13 @@ fun VaultRecoveryScreen(context: Context) {
                 verticalArrangement = Arrangement.Center,
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text("Tokito can't unlock its data", style = MaterialTheme.typography.headlineSmall)
+                Text(T.s(R.string.vr_title), style = MaterialTheme.typography.headlineSmall)
                 Text(
-                    "Your phone's security key for Tokito was reset, so the saved data on this phone can't be read any more. " +
-                        "Start fresh, then restore your encrypted backup from Settings if you made one.",
+                    T.s(R.string.vr_a) +
+                        T.s(R.string.vr_b),
                     modifier = Modifier.padding(vertical = 16.dp)
                 )
-                Button(onClick = { resetEverything(context); BackupManager.restartApp(context) }) { Text("Start fresh") }
+                Button(onClick = { resetEverything(context); BackupManager.restartApp(context) }) { Text(T.s(R.string.vr_fresh)) }
             }
         }
     }

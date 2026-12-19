@@ -81,7 +81,12 @@ fun DeviceSyncScreen(onBack: () -> Unit) {
     // While the screen is open and a laptop is paired, pick up its changes every few seconds.
     LaunchedEffect(paired) {
         while (paired != null && Rbac.can(context, Permission.ManageSync)) {
-            ThreatSync.sync(context).onSuccess { tick++ }
+            ThreatSync.sync(context)
+                .onSuccess {
+                    tick++
+                    if (message != null && message != synced) message = null
+                }
+                .onFailure { message = it.message }
             delay(POLL_MS)
         }
     }

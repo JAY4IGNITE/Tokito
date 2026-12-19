@@ -51,7 +51,7 @@ import com.teamtokito.tokito.ui.theme.metricNumber
  * Single ring metric displayed in [AppleActivityCard].
  */
 data class ActivityRingMetric(
-    val label: String,
+    @androidx.annotation.StringRes val labelRes: Int,
     val current: Int,
     val target: Int,
     val unit: String = "",
@@ -231,7 +231,7 @@ fun AppleActivityCard(
                             )
                             Spacer(Modifier.width(Space.s))
                             Text(
-                                text = metric.label,
+                                text = com.teamtokito.tokito.ui.T.s(metric.labelRes),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = colors.textMid,
                                 maxLines = 1,

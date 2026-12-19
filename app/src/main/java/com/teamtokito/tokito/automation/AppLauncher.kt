@@ -121,7 +121,6 @@ class AppLauncher(private val context: Context) {
             }
             val pkgAppsList = context.packageManager.queryIntentActivities(mainIntent, 0)
             
-            // Exact label match first
             for (resolveInfo in pkgAppsList) {
                 val label = resolveInfo.loadLabel(context.packageManager).toString()
                 if (label.equals(cleanQuery, ignoreCase = true)) {

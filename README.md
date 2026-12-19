@@ -141,7 +141,7 @@ docker compose up           # or in a container (copy agent/.env.example to agen
 cd agent && npm run pair    # prints the one-time pairing QR (needs TOKITO_USER / TOKITO_PASSWORD of a device owner)
 ```
 
-In the app, scan the QR with ScanGuard (Scan tab) or paste the code in Settings > Device sync, then compare the fingerprint on both screens.
+In the app, scan the QR with ScanGuard (Scan tab) or paste the code in Settings > Device sync, then compare the fingerprint on both screens. If the phone cannot connect, see "If the phone cannot reach the laptop" in [docs/PHASE2.md](docs/PHASE2.md); on Windows run `scripts\allow-firewall.ps1` once as administrator.
 
 **Environment variables** (`agent/.env`, copied from `agent/.env.example`; secrets never go in code; the agent will not start without the first two)
 

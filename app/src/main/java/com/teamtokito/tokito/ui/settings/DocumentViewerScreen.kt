@@ -1,5 +1,7 @@
 package com.teamtokito.tokito.ui.settings
 
+import com.teamtokito.tokito.R
+import com.teamtokito.tokito.ui.T
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
@@ -149,19 +151,19 @@ fun DocumentViewerScreen(documentId: Long, onDeleted: () -> Unit, onBack: (() ->
 
     val d = doc
     if (d == null) {
-        LargeTitleScaffold(title = "Opening document", onBack = onBack ?: onDeleted) {
+        LargeTitleScaffold(title = T.s(R.string.dv_opening), onBack = onBack ?: onDeleted) {
             item { androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth()) }
         }
         return
     }
     LargeTitleScaffold(
         title = d.title,
-        subtitle = { LargeTitleSubtitle("Encrypted on this phone") },
+        subtitle = { LargeTitleSubtitle(T.s(R.string.dv_enc)) },
         onBack = onBack ?: onDeleted,
-        actions = { BarIconButton(icon = AppleSymbols.Trash, contentDescription = "Delete document", tint = colors.danger, onClick = { confirmDelete = true }) }
+        actions = { BarIconButton(icon = AppleSymbols.Trash, contentDescription = T.s(R.string.dv_delete), tint = colors.danger, onClick = { confirmDelete = true }) }
     ) {
         if (pageCount == 0 && !failed) item { androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth()) }
-        if (fieldError) item { Text("Saved fields could not be read.", color = colors.danger) }
+        if (fieldError) item { Text(T.s(R.string.dv_fields_err), color = colors.danger) }
         items(count = pageCount, key = { "page-$it" }) { i ->
             val reader = pdf
             var attempt by remember { mutableStateOf(0) }
@@ -175,12 +177,12 @@ fun DocumentViewerScreen(documentId: Long, onDeleted: () -> Unit, onBack: (() ->
                 }
             }.value
             androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().heightIn(min = 320.dp)) {
-                Text("Page ${i + 1} of $pageCount", modifier = Modifier.padding(Space.s), color = colors.textMid)
-                if (pageFailed) LinkButton("Retry page", { attempt++ })
+                Text(T.s(R.string.dv_page, i + 1, pageCount), modifier = Modifier.padding(Space.s), color = colors.textMid)
+                if (pageFailed) LinkButton(T.s(R.string.dv_retry_page), { attempt++ })
                 else if (page == null) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
                 else Image(
                     bitmap = page,
-                    contentDescription = "Page ${i + 1} of ${d.title}",
+                    contentDescription = T.s(R.string.dv_page_of, i + 1, d.title),
                     contentScale = ContentScale.FillWidth,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -191,9 +193,9 @@ fun DocumentViewerScreen(documentId: Long, onDeleted: () -> Unit, onBack: (() ->
         }
         if (failed) {
             item(key = "failed") {
-                LinkButton("Retry", { retry++ })
+                LinkButton(T.s(R.string.ai_retry), { retry++ })
                 Text(
-                    failureReason ?: "This document couldn't be opened.",
+                    failureReason ?: T.s(R.string.dv_cant_open),
                     style = MaterialTheme.typography.bodyLarge,
                     color = colors.textMid,
                     modifier = Modifier.padding(Space.gutter)
@@ -201,10 +203,10 @@ fun DocumentViewerScreen(documentId: Long, onDeleted: () -> Unit, onBack: (() ->
             }
         }
         val rows = listOf(
-            "Name" to fields.name, "Date of birth" to fields.dateOfBirth, "Gender" to fields.gender,
-            "Father's name" to fields.fatherName, "Address" to fields.address,
-            "Aadhaar" to IdParser.maskAadhaar(fields.aadhaarNumber), "PAN" to IdParser.maskPan(fields.panNumber),
-            "Ration card" to fields.rationCardNumber
+            T.s(R.string.dv_f_name) to fields.name, T.s(R.string.dv_f_dob) to fields.dateOfBirth, T.s(R.string.dv_f_gender) to fields.gender,
+            T.s(R.string.dv_f_father) to fields.fatherName, T.s(R.string.dv_f_addr) to fields.address,
+            T.s(R.string.dv_f_aadhaar) to IdParser.maskAadhaar(fields.aadhaarNumber), T.s(R.string.dv_f_pan) to IdParser.maskPan(fields.panNumber),
+            T.s(R.string.dv_f_ration) to fields.rationCardNumber
         ).filter { it.second.isNotBlank() }
         if (rows.isNotEmpty()) {
             insetSection(key = "fields", header = "What Tokito read") {
@@ -220,10 +222,10 @@ fun DocumentViewerScreen(documentId: Long, onDeleted: () -> Unit, onBack: (() ->
             onDismissRequest = { confirmDelete = false },
             shape = MaterialTheme.shapes.extraLarge,
             containerColor = colors.surface,
-            title = { Text("Delete this document?", style = MaterialTheme.typography.titleLarge, color = colors.textHigh) },
-            text = { Text("The file is erased from this phone. Details already saved to your profile stay until you edit them.", style = MaterialTheme.typography.bodyMedium, color = colors.textMid) },
+            title = { Text(T.s(R.string.dv_del_q), style = MaterialTheme.typography.titleLarge, color = colors.textHigh) },
+            text = { Text(T.s(R.string.dv_del_msg), style = MaterialTheme.typography.bodyMedium, color = colors.textMid) },
             confirmButton = {
-                LinkButton(text = "Delete", color = colors.danger, style = MaterialTheme.typography.titleLarge, onClick = {
+                LinkButton(text = T.s(R.string.c_delete), color = colors.danger, style = MaterialTheme.typography.titleLarge, onClick = {
                     confirmDelete = false
                     scope.launch {
                         DocumentIntake.delete(context, d)
@@ -232,7 +234,7 @@ fun DocumentViewerScreen(documentId: Long, onDeleted: () -> Unit, onBack: (() ->
                     }
                 })
             },
-            dismissButton = { LinkButton(text = "Cancel", onClick = { confirmDelete = false }) }
+            dismissButton = { LinkButton(text = T.s(R.string.c_cancel), onClick = { confirmDelete = false }) }
         )
     }
 }

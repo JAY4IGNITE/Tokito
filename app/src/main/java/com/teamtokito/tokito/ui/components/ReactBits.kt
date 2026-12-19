@@ -147,8 +147,6 @@ private fun onColorFor(bg: Color): Color =
 // SpringCheck (ported from React Bits <SpringCheck />)
 // =============================================================================
 
-enum class SpringCheckStrike { Left, Center, Right, None }
-
 private fun springCheckZeta(bounce: Float): Float =
     if (bounce <= 0f) 1f
     else (-ln(bounce.toDouble()) / sqrt(PI * PI + ln(bounce.toDouble()) * ln(bounce.toDouble()))).toFloat()
@@ -237,7 +235,6 @@ fun SpringCheckBox(
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val rPx = boxRadius.toPx()
                 val ringPx = ringWidth.toPx()
-                // Subtle outer ring
                 drawRoundRect(
                     color = color.copy(alpha = 0.34f),
                     topLeft = Offset(ringPx / 2f, ringPx / 2f),
@@ -245,7 +242,6 @@ fun SpringCheckBox(
                     cornerRadius = CornerRadius(rPx, rPx),
                     style = Stroke(width = ringPx)
                 )
-                // Center-outward fill swell
                 if (fillScale > 0.001f) {
                     val w = size.width * fillScale
                     val h = size.height * fillScale
@@ -258,7 +254,6 @@ fun SpringCheckBox(
                         cornerRadius = CornerRadius(rPx * fillScale, rPx * fillScale)
                     )
                 }
-                // Progressive tick draw
                 if (held > 0.02f) {
                     tickPath.reset()
                     tickPath.moveTo(size.width * 0.25f, size.height * 0.53f)
@@ -364,7 +359,7 @@ fun SquishSwitch(
             .semantics {
                 role = Role.Switch
                 toggleableState = if (checked) ToggleableState.On else ToggleableState.Off
-                stateDescription = if (checked) "On" else "Off"
+                stateDescription = if (checked) com.teamtokito.tokito.ui.T.s(com.teamtokito.tokito.R.string.c_on) else com.teamtokito.tokito.ui.T.s(com.teamtokito.tokito.R.string.c_off)
                 if (enabled) {
                     onClick {
                         haptics.tick()

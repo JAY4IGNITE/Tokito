@@ -134,13 +134,13 @@ object LinkScanner {
                 "",
                 85,
                 RiskLevel.DANGER,
-                listOf("Dangerous '$scheme:' payload — could execute code or launch unauthorized app actions")
+                listOf(Reason.of("payload", scheme))
             )
         }
 
         // Unparseable or schemeless input — treat with caution rather than crash.
         if (uri == null || uri.host.isNullOrBlank()) {
-            return LinkVerdict(trimmed, "", 40, RiskLevel.CAUTION, listOf("The link is malformed or hides its real destination"))
+            return LinkVerdict(trimmed, "", 40, RiskLevel.CAUTION, listOf(Reason.of("malformed")))
         }
 
         val host = normalizeHost(uri.host)
@@ -152,26 +152,26 @@ object LinkScanner {
         // 1. userinfo trick: https://sbi.co.in@evil.xyz/ — browser goes to evil.xyz
         if (!uri.rawUserInfo.isNullOrBlank()) {
             score += 45
-            reasons += "Uses an '@' trick — the real destination is '$host', not what appears at the start"
+            reasons += Reason.of("at_trick", host)
         }
 
         // 0. A host on the phishing list that ships inside the app (checked offline).
         ThreatHostList.listedAs(host)?.let { listed ->
             score += 100
-            reasons += "Known phishing site: '$listed' is on the list of scam sites built into Tokito"
+            reasons += Reason.of("known_phish", listed)
         }
 
         // 2. Raw IP address instead of a domain
         if (isIpLiteral(host)) {
             score += 40
-            reasons += "Points to a raw IP address instead of a named website"
+            reasons += Reason.of("raw_ip")
         }
 
         // 3. Punycode / lookalike unicode domain (e.g. xn--pypal-4ve.com). Unicode hosts were
         //    already converted to their xn-- form above; the > 127 test is defence in depth.
         if (host.contains("xn--") || host.any { it.code > 127 }) {
             score += 60
-            reasons += "Domain uses lookalike characters to imitate a real website"
+            reasons += Reason.of("lookalike_chars")
         }
 
         // Trusted fast path — only if no hard red flag fired.
@@ -179,7 +179,7 @@ object LinkScanner {
         // A bank, payment or government site over plain http is never normal, so it is not waved through.
         val plainHttpMoneySite = scheme == "http" && registrable.substringBefore('.') in moneyBrands
         if (score == 0 && !userContent && !plainHttpMoneySite && (registrable in trustedDomains || host in trustedDomains)) {
-            return LinkVerdict(trimmed, host, 0, RiskLevel.SAFE, listOf("Well-known verified domain"))
+            return LinkVerdict(trimmed, host, 0, RiskLevel.SAFE, listOf(Reason.of("verified")))
         }
 
         // ---- BRAND IMPERSONATION ----
@@ -201,20 +201,20 @@ object LinkScanner {
             // padded with digits/hyphens (pay-tm, sbi123) is also treated as a near-miss.
             if (maybeTyposquat && coreLabel != brand && isNearMiss(coreLabel, brand)) {
                 score += 45
-                reasons += "Domain '$registrable' imitates '$brand' with a small spelling change"
+                reasons += Reason.of("typosquat", registrable, brand)
                 break
             }
             // Brand glued into a longer name: secure-paytm-login.com.
             if (coreLabel != brand && registrable !in trustedDomains && coreLabel.split('-').any { it == brand }) {
                 score += 40
-                reasons += "'$brand' is used inside the name of '$registrable', which is not the real site"
+                reasons += Reason.of("brand_inside", brand, registrable)
                 break
             }
             // Subdomain abuse: paytm.secure-verify.xyz — brand name buried under a stranger's domain.
             if (coreLabel != brand && subLabels.any { it == brand } && registrable !in trustedDomains) {
                 // Shared platforms (github.io, netlify.app) let anyone pick a subdomain, so that stays a caution.
                 score += if (registrable in freeHostingDomains) 40 else 60
-                reasons += "'$brand' appears in the address, but the site actually belongs to '$registrable'"
+                reasons += Reason.of("brand_in_addr", brand, registrable)
                 break
             }
         }
@@ -224,13 +224,13 @@ object LinkScanner {
         // Obfuscated IP forms (http://3232235777, http://0xC0A80001) that browsers still open.
         if (Regex("^(0x[0-9a-f]+|\\d{8,10})$", RegexOption.IGNORE_CASE).matches(host)) {
             score += 40
-            reasons += "The address is a disguised number, not a website name"
+            reasons += Reason.of("disguised_number")
         }
 
         // Names stuffed with hyphens and digits (sbi-kyc-update-2026.in) are how throw-away scam domains look.
         if (coreLabel.count { it == '-' } >= 3 || (coreLabel.count { it.isDigit() } >= 4 && coreLabel.any { it.isLetter() })) {
             score += 10
-            reasons += "The site name looks machine-made: many hyphens or digits"
+            reasons += Reason.of("machine_made")
         }
 
         // A brand named in the path of someone else's site (evil.xyz/paypal/login).
@@ -238,83 +238,83 @@ object LinkScanner {
         val brandInPath = protectedBrands.firstOrNull { it.length >= 5 && pathLower.contains("/$it") && coreLabel != it }
         if (brandInPath != null && registrable !in trustedDomains) {
             score += 15
-            reasons += "'$brandInPath' is in the page path of a site that is not $brandInPath"
+            reasons += Reason.of("brand_in_path", brandInPath)
         }
 
         // Free hosting that scammers use for fake sign-in pages.
         if (registrable in freeHostingDomains && (credWordPresent(fullUrlLower) || protectedBrands.any { it.length >= 5 && host.contains(it) })) {
             score += 20
-            reasons += "A free-hosted page asking for sign-in or imitating a brand"
+            reasons += Reason.of("free_hosted")
         }
 
         // Open redirect: the link bounces to another address given in the query.
         if (Regex("[?&](url|redirect|redirect_uri|next|target|dest|goto|return)=https?(%3a|:)", RegexOption.IGNORE_CASE).containsMatchIn(trimmed) && registrable !in trustedDomains) {
             score += 15
-            reasons += "The link forwards you to another address hidden in its query"
+            reasons += Reason.of("forwards")
         }
 
         if (scheme == "http") {
             score += 15
-            reasons += "Connection is not encrypted (http, not https)"
+            reasons += Reason.of("no_https")
             if (plainHttpMoneySite) {
                 score += 15
-                reasons += "The real '$coreLabel' site always uses https"
+                reasons += Reason.of("real_https", coreLabel)
             }
         }
 
         if (registrable in shortenerDomains) {
             score += 30
-            reasons += "Shortened link — the true destination is hidden"
+            reasons += Reason.of("shortened")
         }
 
         val tld = hostLabels.lastOrNull() ?: ""
         if (tld in suspiciousTlds) {
             score += 20
-            reasons += "Uses '.$tld', a domain ending heavily abused by scammers"
+            reasons += Reason.of("bad_tld", tld)
         }
 
         if (hostLabels.size >= 5) {
             score += 10
-            reasons += "Unusually deep chain of subdomains"
+            reasons += Reason.of("deep_subdomains")
         }
 
         if (uri.port != -1 && uri.port != 80 && uri.port != 443) {
             score += 20
-            reasons += "Connects on a non-standard network port (${uri.port})"
+            reasons += Reason.of("odd_port", uri.port.toString())
         }
 
         val matchedScamWord = scamKeywords.firstOrNull { fullUrlLower.contains(it) }
         if (matchedScamWord != null) {
             score += 20
-            reasons += "Contains bait wording often used in scams ('$matchedScamWord')"
+            reasons += Reason.of("bait_word", matchedScamWord)
         }
 
         val credWord = credentialWords.firstOrNull { fullUrlLower.contains(it) }
         if (credWord != null && (registrable !in trustedDomains || userContent)) {
             score += if (userContent) 30 else 10
-            reasons += if (userContent) "Anyone can publish a page on '$host' — this one asks for logins or verification"
-            else "Asks for logins/verification on an unrecognised site"
+            reasons += if (userContent) Reason.of("anyone_publish", host)
+            else Reason.of("login_unknown")
         }
 
         if (uri.path?.lowercase(Locale.ROOT)?.substringBefore('?')?.endsWith(".apk") == true ||
             fullUrlLower.endsWith(".apk") || fullUrlLower.contains(".apk?")
         ) {
             score += 60
-            reasons += "Links directly to an Android installer (.apk) — high risk of malware"
+            reasons += Reason.of("apk")
         }
 
         if (trimmed.length > 120) {
             score += 5
-            reasons += "Abnormally long web address"
+            reasons += Reason.of("long_url")
         }
 
         if (Regex("%[0-9a-fA-F]{2}").findAll(trimmed).count() > 6) {
             score += 10
-            reasons += "Heavy character encoding, often used to disguise a link"
+            reasons += Reason.of("encoding")
         }
 
         val level = toLevel(score)
-        if (reasons.isEmpty()) reasons += "No risk signals found"
+        if (reasons.isEmpty()) reasons += Reason.of("no_signals")
         return LinkVerdict(trimmed, host, score, level, reasons)
     }
 
@@ -338,10 +338,10 @@ object LinkScanner {
     private fun scanUpiLink(rawUrl: String): LinkVerdict {
         val reasons = mutableListOf<String>()
         var score = 30 // any payment link deserves a pause by default
-        reasons += "This is a payment link — confirm you trust the sender"
+        reasons += Reason.of("pay_link")
         if (rawUrl.startsWith("upi://collect", ignoreCase = true)) {
             score += 40
-            reasons += "A 'collect' request takes money from you; paying a shop never needs one"
+            reasons += Reason.of("collect")
         }
 
         val query = rawUrl.substringAfter('?', "")
@@ -353,14 +353,14 @@ object LinkScanner {
         val payee = params["pa"] ?: ""
         if (payee.isBlank()) {
             score += 20
-            reasons += "Payment link does not declare a payee UPI ID"
+            reasons += Reason.of("no_payee")
         } else if (!Regex("^[A-Za-z0-9._-]{2,}@[A-Za-z]{2,}$").matches(payee)) {
             score += 30
-            reasons += "Payee UPI ID '$payee' looks malformed"
+            reasons += Reason.of("bad_payee", payee)
         }
         if ((params["am"]?.toDoubleOrNull() ?: 0.0) > 5000.0) {
             score += 15
-            reasons += "Requests a large amount (₹${params["am"]})"
+            reasons += Reason.of("big_amount", "₹${params["am"]}")
         }
         return LinkVerdict(rawUrl, payee, score, toLevel(score), reasons)
     }

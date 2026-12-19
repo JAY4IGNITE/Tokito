@@ -164,7 +164,6 @@ fun ContextWindowSheet(
 
             var showAdvanced by remember { mutableStateOf(false) }
 
-            // Clean Memory Usage Meter
             TranslucentCard(
                 containerColor = colors.surfaceRaised,
                 borderColor = colors.cardBorder,
@@ -245,14 +244,12 @@ fun ContextWindowSheet(
                 }
             }
 
-            // Response Style
             PresetSelectorRow(
                 title = T.s(R.string.as_style),
                 options = ResponseStyle.entries.map { it.label to (settings.responseStyle == it) },
                 onSelect = { idx -> onUpdateSettings(settings.copy(responseStyle = ResponseStyle.entries[idx])) }
             )
 
-            // Personal Context Grounding
             TranslucentCard(
                 containerColor = colors.surfaceRaised,
                 borderColor = colors.cardBorder,
@@ -267,7 +264,6 @@ fun ContextWindowSheet(
                 )
             }
 
-            // Collapsible Advanced Controls
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -541,15 +537,6 @@ fun ThreadedChatHistorySheet(
             },
             dismissButton = { LinkButton(text = T.s(R.string.c_cancel), onClick = { confirmClearDialog = false }) }
         )
-    }
-}
-
-@Composable
-private fun TokenStatBadge(label: String, value: String) {
-    val colors = Tokito.colors
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(text = value, style = MaterialTheme.typography.labelLarge, color = colors.textHigh)
-        Text(text = label, style = MaterialTheme.typography.labelSmall, color = colors.textMid)
     }
 }
 

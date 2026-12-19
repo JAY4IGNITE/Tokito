@@ -50,3 +50,10 @@
 -keep class com.sun.jna.** { *; }
 -keep class com.goterl.lazysodium.** { *; }
 -dontwarn java.awt.**
+
+# Release builds keep no debug, verbose or info logging: nothing about a message, link or person is written to the device log.
+-assumenosideeffects class android.util.Log {
+    public static int v(...);
+    public static int d(...);
+    public static int i(...);
+}

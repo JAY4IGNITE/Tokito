@@ -1,6 +1,8 @@
 @file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 package com.teamtokito.tokito.ui.screens
 
+import com.teamtokito.tokito.R
+import com.teamtokito.tokito.ui.T
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -145,20 +147,20 @@ fun EmailHubScreen(onBack: (() -> Unit)? = null) {
             connecting = false
             res.onSuccess { addr ->
                 haptics.confirm()
-                statusBanner = "Connected $addr (${provider.label})" to false
+                statusBanner = T.s(R.string.em_connected, addr, provider.label) to false
             }.onFailure { err ->
                 haptics.reject()
-                statusBanner = (err.message ?: "Failed to connect ${provider.label}") to true
+                statusBanner = (err.message ?: T.s(R.string.em_conn_fail, provider.label)) to true
             }
         }
     }
 
     LargeTitleScaffold(
-        title = "Emails",
+        title = T.s(R.string.lb_emails),
         subtitle = {
             LargeTitleSubtitle(
-                if (accounts.isEmpty()) "Scam checks, on this phone"
-                else "${accounts.size} ${if (accounts.size == 1) "account" else "accounts"} · checked on this phone"
+                if (accounts.isEmpty()) T.s(R.string.em_sub0)
+                else T.s(R.string.em_sub_n, accounts.size)
             )
         },
         onBack = onBack,
@@ -166,7 +168,7 @@ fun EmailHubScreen(onBack: (() -> Unit)? = null) {
             if (accounts.isNotEmpty()) {
                 BarIconButton(
                     icon = AppleSymbols.ArrowCounterClockwise,
-                    contentDescription = "Sync emails",
+                    contentDescription = T.s(R.string.em_sync),
                     tint = colors.textHigh,
                     onClick = {
                         if (busy) return@BarIconButton
@@ -177,7 +179,7 @@ fun EmailHubScreen(onBack: (() -> Unit)? = null) {
                             busy = false
                             if (errors.isEmpty()) {
                                 haptics.confirm()
-                                statusBanner = "Synced $count ${activeFolder.label.lowercase()} messages" to false
+                                statusBanner = T.s(R.string.em_synced, count, activeFolder.label.lowercase()) to false
                             } else {
                                 haptics.reject()
                                 statusBanner = errors.first() to true
@@ -187,7 +189,7 @@ fun EmailHubScreen(onBack: (() -> Unit)? = null) {
                 )
                 BarIconButton(
                     icon = AppleSymbols.Plus,
-                    contentDescription = "Write an email",
+                    contentDescription = T.s(R.string.em_write),
                     tint = colors.accent,
                     onClick = {
                         composeInitialTo = ""
@@ -197,7 +199,7 @@ fun EmailHubScreen(onBack: (() -> Unit)? = null) {
                 )
                 BarIconButton(
                     icon = AppleSymbols.Gear,
-                    contentDescription = "Accounts and alerts",
+                    contentDescription = T.s(R.string.em_accounts_alerts),
                     tint = colors.textHigh,
                     onClick = { showAccounts = true }
                 )
@@ -216,8 +218,8 @@ fun EmailHubScreen(onBack: (() -> Unit)? = null) {
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text("Finish signing in in your browser.", style = MaterialTheme.typography.bodyMedium, color = colors.textMid)
-                    LinkButton(text = "Cancel", onClick = { EmailOAuthManager.cancelPending() })
+                    Text(T.s(R.string.em_finish), style = MaterialTheme.typography.bodyMedium, color = colors.textMid)
+                    LinkButton(text = T.s(R.string.c_cancel), onClick = { EmailOAuthManager.cancelPending() })
                 }
             }
         }
@@ -250,7 +252,7 @@ fun EmailHubScreen(onBack: (() -> Unit)? = null) {
                     verticalArrangement = Arrangement.spacedBy(Space.s)
                 ) {
                     ChipButton(
-                        label = "All",
+                        label = T.s(R.string.c_all),
                         tint = if (selectedAccountId == null) colors.accent else colors.textMid,
                         onClick = { selectedAccountId = null }
                     )
@@ -287,7 +289,7 @@ fun EmailHubScreen(onBack: (() -> Unit)? = null) {
                     SearchField(
                         value = searchQuery,
                         onValueChange = { searchQuery = it },
-                        placeholder = "Search ${activeFolder.label.lowercase()} by sender, subject, or text"
+                        placeholder = T.s(R.string.em_search, activeFolder.label.lowercase())
                     )
                 }
             }
@@ -309,25 +311,25 @@ fun EmailHubScreen(onBack: (() -> Unit)? = null) {
                     ) {
                         Icon(AppleSymbols.Envelope, contentDescription = null, tint = colors.accent, modifier = Modifier.size(32.dp))
                     }
-                    Text("Connect Gmail", style = MaterialTheme.typography.titleLarge, color = colors.textHigh)
+                    Text(T.s(R.string.em_connect), style = MaterialTheme.typography.titleLarge, color = colors.textHigh)
                     Text(
-                        "Tokito reads new mail on this phone and warns you about scams before you open them.",
+                        T.s(R.string.em_connect_d),
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.textMid,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center
                     )
                     Spacer(Modifier.height(Space.s))
                     if (gmailReady) {
-                        PrimaryButton(text = "Connect Gmail", enabled = !busy, onClick = { connectProvider(EmailProvider.GMAIL) })
+                        PrimaryButton(text = T.s(R.string.em_connect), enabled = !busy, onClick = { connectProvider(EmailProvider.GMAIL) })
                         Text(
-                            "You sign in with Google. Tokito never sees your password.",
+                            T.s(R.string.em_google_note),
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.textMid,
                             textAlign = androidx.compose.ui.text.style.TextAlign.Center
                         )
                     } else {
                         Text(
-                            "Email sign-in isn't available in this version of the app.",
+                            T.s(R.string.em_unavail),
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.textMid,
                             textAlign = androidx.compose.ui.text.style.TextAlign.Center
@@ -339,8 +341,8 @@ fun EmailHubScreen(onBack: (() -> Unit)? = null) {
             item(key = "email-empty-list") {
                 EmptyState(
                     icon = AppleSymbols.Envelope,
-                    title = "No messages in ${activeFolder.label}",
-                    message = "Pull in new mail with Sync, or ask Tokito to check your emails."
+                    title = T.s(R.string.em_none, activeFolder.label),
+                    message = T.s(R.string.em_none_d)
                 )
             }
         } else {
@@ -352,8 +354,8 @@ fun EmailHubScreen(onBack: (() -> Unit)? = null) {
                     InsetRow(
                         title = item.subject,
                         subtitle = when (item.threatLevel) {
-                            EmailThreatScanner.DANGER -> "Likely scam · ${item.fromAddress.ifBlank { item.toAddresses }}"
-                            EmailThreatScanner.SUSPICIOUS -> "Suspicious · ${item.fromAddress.ifBlank { item.toAddresses }}"
+                            EmailThreatScanner.DANGER -> T.s(R.string.em_likely, item.fromAddress.ifBlank { item.toAddresses })
+                            EmailThreatScanner.SUSPICIOUS -> T.s(R.string.em_susp, item.fromAddress.ifBlank { item.toAddresses })
                             else -> "${item.fromAddress.ifBlank { item.toAddresses }} · ${item.snippet}"
                         },
                         icon = when {
@@ -416,9 +418,9 @@ fun EmailHubScreen(onBack: (() -> Unit)? = null) {
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     StatusPill(text = mail.provider, tint = colors.accent)
-                    if (mail.isUnread) StatusPill(text = "Unread", tint = colors.warning)
-                    if (mail.threatLevel == EmailThreatScanner.DANGER) StatusPill(text = "Likely scam", tint = colors.danger, icon = AppleSymbols.ShieldAlert)
-                    else if (mail.threatLevel == EmailThreatScanner.SUSPICIOUS) StatusPill(text = "Suspicious", tint = colors.warning, icon = AppleSymbols.ShieldAlert)
+                    if (mail.isUnread) StatusPill(text = T.s(R.string.em_unread), tint = colors.warning)
+                    if (mail.threatLevel == EmailThreatScanner.DANGER) StatusPill(text = T.s(R.string.em_likely_s), tint = colors.danger, icon = AppleSymbols.ShieldAlert)
+                    else if (mail.threatLevel == EmailThreatScanner.SUSPICIOUS) StatusPill(text = T.s(R.string.em_susp_s), tint = colors.warning, icon = AppleSymbols.ShieldAlert)
                 }
                 if (mail.threatLevel > 0) {
                     val tint = if (mail.threatLevel == EmailThreatScanner.DANGER) colors.danger else colors.warning
@@ -432,21 +434,21 @@ fun EmailHubScreen(onBack: (() -> Unit)? = null) {
                         verticalArrangement = Arrangement.spacedBy(Space.xs)
                     ) {
                         Text(
-                            if (mail.threatLevel == EmailThreatScanner.DANGER) "Don't click links or reply" else "Be careful with this one",
+                            if (mail.threatLevel == EmailThreatScanner.DANGER) T.s(R.string.em_dont) else T.s(R.string.em_careful),
                             style = MaterialTheme.typography.titleSmall,
                             color = colors.textHigh
                         )
                         mail.threatReasons.lines().filter { it.isNotBlank() }.forEach { reason ->
-                            Text("• $reason", style = MaterialTheme.typography.bodySmall, color = colors.textMid)
+                            Text("• ${com.teamtokito.tokito.security.ReasonText.localize(reason)}", style = MaterialTheme.typography.bodySmall, color = colors.textMid)
                         }
                     }
                 }
                 Text(mail.subject, style = MaterialTheme.typography.headlineSmall, color = colors.textHigh)
                 if (mail.fromAddress.isNotBlank()) {
-                    Text("From: ${mail.fromAddress}", style = MaterialTheme.typography.bodySmall, color = colors.textMid)
+                    Text(T.s(R.string.em_from, mail.fromAddress), style = MaterialTheme.typography.bodySmall, color = colors.textMid)
                 }
                 if (mail.toAddresses.isNotBlank()) {
-                    Text("To: ${mail.toAddresses}", style = MaterialTheme.typography.bodySmall, color = colors.textMid)
+                    Text(T.s(R.string.em_to, mail.toAddresses), style = MaterialTheme.typography.bodySmall, color = colors.textMid)
                 }
                 Spacer(Modifier.height(Space.xs))
                 Text(
@@ -458,7 +460,7 @@ fun EmailHubScreen(onBack: (() -> Unit)? = null) {
                 Row(horizontalArrangement = Arrangement.spacedBy(Space.s), modifier = Modifier.fillMaxWidth()) {
                     Box(modifier = Modifier.weight(1f)) {
                         if (mail.threatLevel > 0) PrimaryButton(
-                            text = "Report spam",
+                            text = T.s(R.string.em_report),
                             onClick = {
                                 readingEmail = null
                                 busy = true
@@ -467,15 +469,15 @@ fun EmailHubScreen(onBack: (() -> Unit)? = null) {
                                     busy = false
                                     res.onSuccess {
                                         haptics.confirm()
-                                        statusBanner = "Moved to spam" to false
+                                        statusBanner = T.s(R.string.em_moved_spam) to false
                                     }.onFailure {
                                         haptics.reject()
-                                        statusBanner = (it.message ?: "Couldn't move it to spam") to true
+                                        statusBanner = (it.message ?: T.s(R.string.em_nomove_spam)) to true
                                     }
                                 }
                             }
                         ) else PrimaryButton(
-                            text = "Reply",
+                            text = T.s(R.string.cr_reply),
                             onClick = {
                                 val replyTarget = mail.fromAddress.substringAfter('<').substringBefore('>').trim()
                                 composeInitialTo = replyTarget
@@ -487,7 +489,7 @@ fun EmailHubScreen(onBack: (() -> Unit)? = null) {
                     }
                     Box(modifier = Modifier.weight(1f)) {
                         SecondaryButton(
-                            text = "Delete",
+                            text = T.s(R.string.c_delete),
                             onClick = {
                                 confirmDelete = mail
                             }
@@ -512,10 +514,10 @@ fun EmailHubScreen(onBack: (() -> Unit)? = null) {
                     busy = false
                     res.onSuccess {
                         haptics.confirm()
-                        statusBanner = "Draft saved in ${acc.emailAddress}" to false
+                        statusBanner = T.s(R.string.em_draft_ok, acc.emailAddress) to false
                     }.onFailure {
                         haptics.reject()
-                        statusBanner = (it.message ?: "Draft failed") to true
+                        statusBanner = (it.message ?: T.s(R.string.em_draft_fail)) to true
                     }
                 }
             },
@@ -527,10 +529,10 @@ fun EmailHubScreen(onBack: (() -> Unit)? = null) {
                     busy = false
                     res.onSuccess {
                         haptics.confirm()
-                        statusBanner = "Email sent from ${acc.emailAddress}" to false
+                        statusBanner = T.s(R.string.em_sent, acc.emailAddress) to false
                     }.onFailure {
                         haptics.reject()
-                        statusBanner = (it.message ?: "Send failed") to true
+                        statusBanner = (it.message ?: T.s(R.string.em_send_fail)) to true
                     }
                 }
             }
@@ -542,11 +544,11 @@ fun EmailHubScreen(onBack: (() -> Unit)? = null) {
             onDismissRequest = { confirmDelete = null },
             containerColor = colors.surface,
             shape = MaterialTheme.shapes.extraLarge,
-            title = { Text("Move to Trash?", color = colors.textHigh) },
-            text = { Text("Move \"${mail.subject}\" to Trash on ${mail.provider}?", color = colors.textMid) },
+            title = { Text(T.s(R.string.em_trash_q), color = colors.textHigh) },
+            text = { Text(T.s(R.string.em_trash_d, mail.subject, mail.provider), color = colors.textMid) },
             confirmButton = {
                 LinkButton(
-                    text = "Delete",
+                    text = T.s(R.string.c_delete),
                     color = colors.danger,
                     onClick = {
                         confirmDelete = null
@@ -557,16 +559,16 @@ fun EmailHubScreen(onBack: (() -> Unit)? = null) {
                             busy = false
                             res.onSuccess {
                                 haptics.confirm()
-                                statusBanner = "Moved \"${mail.subject}\" to Trash" to false
+                                statusBanner = T.s(R.string.em_trashed, mail.subject) to false
                             }.onFailure {
                                 haptics.reject()
-                                statusBanner = (it.message ?: "Delete failed") to true
+                                statusBanner = (it.message ?: T.s(R.string.em_del_fail)) to true
                             }
                         }
                     }
                 )
             },
-            dismissButton = { LinkButton(text = "Cancel", onClick = { confirmDelete = null }) }
+            dismissButton = { LinkButton(text = T.s(R.string.c_cancel), onClick = { confirmDelete = null }) }
         )
     }
 
@@ -575,11 +577,11 @@ fun EmailHubScreen(onBack: (() -> Unit)? = null) {
             onDismissRequest = { confirmDisconnect = null },
             containerColor = colors.surface,
             shape = MaterialTheme.shapes.extraLarge,
-            title = { Text("Disconnect this account?", color = colors.textHigh) },
-            text = { Text("Remove ${acc.emailAddress} (${acc.provider}), its encrypted Vault tokens, and cached messages?", color = colors.textMid) },
+            title = { Text(T.s(R.string.em_disc_q), color = colors.textHigh) },
+            text = { Text(T.s(R.string.em_disc_d, acc.emailAddress, acc.provider), color = colors.textMid) },
             confirmButton = {
                 LinkButton(
-                    text = "Disconnect",
+                    text = T.s(R.string.em_disc),
                     color = colors.danger,
                     onClick = {
                         confirmDisconnect = null
@@ -587,12 +589,12 @@ fun EmailHubScreen(onBack: (() -> Unit)? = null) {
                         scope.launch {
                             EmailRepository.disconnectAccount(context, acc.id)
                             haptics.confirm()
-                            statusBanner = "Disconnected ${acc.emailAddress}" to false
+                            statusBanner = T.s(R.string.em_disced, acc.emailAddress) to false
                         }
                     }
                 )
             },
-            dismissButton = { LinkButton(text = "Cancel", onClick = { confirmDisconnect = null }) }
+            dismissButton = { LinkButton(text = T.s(R.string.c_cancel), onClick = { confirmDisconnect = null }) }
         )
     }
 }
@@ -630,7 +632,7 @@ private fun ComposeEmailSheet(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(Space.s)
         ) {
-            Text("New message", style = MaterialTheme.typography.headlineSmall, color = colors.textHigh)
+            Text(T.s(R.string.em_new), style = MaterialTheme.typography.headlineSmall, color = colors.textHigh)
             if (accounts.size > 1) androidx.compose.foundation.layout.FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(Space.s),
@@ -645,20 +647,20 @@ private fun ComposeEmailSheet(
                 }
             }
             TokitoTextField(value = to, onValueChange = { to = it }, label = "To", placeholder = "recipient@example.com")
-            TokitoTextField(value = subject, onValueChange = { subject = it }, label = "Subject", placeholder = "Email subject")
-            TokitoTextField(value = body, onValueChange = { body = it }, label = "Message", placeholder = "Write your message…", singleLine = false)
+            TokitoTextField(value = subject, onValueChange = { subject = it }, label = T.s(R.string.em_subject), placeholder = T.s(R.string.em_subject_ph))
+            TokitoTextField(value = body, onValueChange = { body = it }, label = T.s(R.string.em_message), placeholder = T.s(R.string.em_write_ph), singleLine = false)
             Spacer(Modifier.height(Space.xs))
             Row(horizontalArrangement = Arrangement.spacedBy(Space.s), modifier = Modifier.fillMaxWidth()) {
                 Box(modifier = Modifier.weight(1f)) {
                     SecondaryButton(
-                        text = "Save Draft",
+                        text = T.s(R.string.em_save_draft),
                         enabled = to.isNotBlank(),
                         onClick = { onSaveDraft(selectedAccount, EmailComposeRequest(to.trim(), subject.trim(), body.trim())) }
                     )
                 }
                 Box(modifier = Modifier.weight(1f)) {
                     PrimaryButton(
-                        text = "Send",
+                        text = T.s(R.string.c_send),
                         enabled = to.isNotBlank() && (subject.isNotBlank() || body.isNotBlank()),
                         onClick = { confirmSend = true }
                     )
@@ -672,18 +674,18 @@ private fun ComposeEmailSheet(
             onDismissRequest = { confirmSend = false },
             containerColor = colors.surface,
             shape = MaterialTheme.shapes.extraLarge,
-            title = { Text("Send this email?", color = colors.textHigh) },
-            text = { Text("Send from ${selectedAccount.emailAddress} to ${to.trim()}?", color = colors.textMid) },
+            title = { Text(T.s(R.string.em_send_q), color = colors.textHigh) },
+            text = { Text(T.s(R.string.em_send_d, selectedAccount.emailAddress, to.trim()), color = colors.textMid) },
             confirmButton = {
                 LinkButton(
-                    text = "Send Now",
+                    text = T.s(R.string.em_send_now),
                     onClick = {
                         confirmSend = false
                         onSend(selectedAccount, EmailComposeRequest(to.trim(), subject.trim(), body.trim()))
                     }
                 )
             },
-            dismissButton = { LinkButton(text = "Cancel", onClick = { confirmSend = false }) }
+            dismissButton = { LinkButton(text = T.s(R.string.c_cancel), onClick = { confirmSend = false }) }
         )
     }
 }
@@ -714,7 +716,7 @@ private fun AccountsSheet(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(Space.l)
         ) {
-            Text("Accounts", style = MaterialTheme.typography.headlineSmall, color = colors.textHigh)
+            Text(T.s(R.string.em_accounts), style = MaterialTheme.typography.headlineSmall, color = colors.textHigh)
 
             Column(verticalArrangement = Arrangement.spacedBy(Space.xs)) {
                 accounts.forEach { acc ->
@@ -726,7 +728,7 @@ private fun AccountsSheet(
                             Text(acc.emailAddress, style = MaterialTheme.typography.bodyLarge, color = colors.textHigh, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(acc.provider, style = MaterialTheme.typography.bodySmall, color = colors.textMid)
                         }
-                        LinkButton(text = "Disconnect", color = colors.danger, style = MaterialTheme.typography.bodyMedium, onClick = { onDisconnect(acc) })
+                        LinkButton(text = T.s(R.string.em_disc), color = colors.danger, style = MaterialTheme.typography.bodyMedium, onClick = { onDisconnect(acc) })
                     }
                 }
             }
@@ -736,13 +738,13 @@ private fun AccountsSheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text("Scam alerts", style = MaterialTheme.typography.bodyLarge, color = colors.textHigh)
-                    Text("Notify me when a new email looks like a scam.", style = MaterialTheme.typography.bodySmall, color = colors.textMid)
+                    Text(T.s(R.string.em_alerts), style = MaterialTheme.typography.bodyLarge, color = colors.textHigh)
+                    Text(T.s(R.string.em_alerts_d), style = MaterialTheme.typography.bodySmall, color = colors.textMid)
                 }
                 androidx.compose.material3.Switch(checked = alertsOn, onCheckedChange = onAlerts)
             }
 
-            SecondaryButton(text = "Add a Gmail account", enabled = canAdd, onClick = onAdd)
+            SecondaryButton(text = T.s(R.string.em_add), enabled = canAdd, onClick = onAdd)
         }
     }
 }

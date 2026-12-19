@@ -374,8 +374,8 @@ private fun ThreatActions(v: LinkChecker.Verdict) {
     val haptics = rememberHaptics()
     var blockedNow by remember { mutableStateOf(com.teamtokito.tokito.sync.ThreatSync.isBlocked(context, v.host)) }
     var speaking by remember { mutableStateOf(false) }
-    val tts = remember { com.teamtokito.tokito.services.TtsEngine(context) }
-    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { tts.shutdown() } }
+    val speaker = remember { com.teamtokito.tokito.voice.AlertSpeaker(context) }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { speaker.release() } }
     Spacer(Modifier.height(Space.xs))
     if (!blockedNow && com.teamtokito.tokito.security.Rbac.can(context, com.teamtokito.tokito.security.Permission.ManageBlocklist)) {
         SecondaryButton(text = stringResource(R.string.lg_block_site), onClick = {
@@ -386,9 +386,9 @@ private fun ThreatActions(v: LinkChecker.Verdict) {
         Text(stringResource(R.string.lg_site_blocked), style = MaterialTheme.typography.bodyMedium, color = Tokito.colors.success)
     }
     LinkButton(text = stringResource(if (speaking) R.string.lg_stop else R.string.lg_listen), onClick = {
-        if (speaking) { tts.stop(); speaking = false } else {
+        if (speaking) { speaker.stop(); speaking = false } else {
             speaking = true
-            tts.speak(context.getString(R.string.lg_spoken, v.reasons.firstOrNull() ?: context.getString(R.string.lg_unsafe)), onDone = { speaking = false })
+            scope.launch { speaker.speak(context.getString(R.string.lg_spoken, v.reasons.firstOrNull() ?: context.getString(R.string.lg_unsafe))); speaking = false }
         }
     })
 }

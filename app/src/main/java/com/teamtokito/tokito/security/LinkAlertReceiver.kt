@@ -5,7 +5,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import com.teamtokito.tokito.R
-import com.teamtokito.tokito.services.TtsEngine
 import com.teamtokito.tokito.sync.ThreatSync
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -31,9 +30,11 @@ class LinkAlertReceiver : BroadcastReceiver() {
             }
             LISTEN -> {
                 val reason = intent.getStringExtra(EXTRA_REASON).orEmpty().ifBlank { context.getString(R.string.lg_unsafe) }
-                lateinit var tts: TtsEngine
-                tts = TtsEngine(context.applicationContext)
-                tts.speak(context.getString(R.string.lg_spoken, reason), onDone = { tts.shutdown() })
+                val pending = goAsync()
+                CoroutineScope(Dispatchers.Default).launch {
+                    val speaker = com.teamtokito.tokito.voice.AlertSpeaker(context.applicationContext)
+                    try { speaker.speak(com.teamtokito.tokito.ui.T.s(R.string.lg_spoken, reason)) } finally { speaker.release(); pending.finish() }
+                }
             }
         }
     }

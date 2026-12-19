@@ -231,7 +231,6 @@ class ExtractionEngine(
     fun isLlmLoaded(): Boolean = llmInference != null
 
     // ------------------------------------------------------------------------------------
-    // Prompt safety helpers
     // ------------------------------------------------------------------------------------
 
     private fun clamp(text: String?, maxChars: Int): String {
@@ -358,7 +357,6 @@ class ExtractionEngine(
     }
 
     // ------------------------------------------------------------------------------------
-    // Extraction
     // ------------------------------------------------------------------------------------
 
     /**
@@ -483,7 +481,6 @@ class ExtractionEngine(
             }
         }
 
-        // Fallback smart reply
         val task = event.extractedWhat?.takeIf { it.isNotBlank() } ?: "task"
         val time = if (!event.extractedWhen.isNullOrBlank()) " by ${event.extractedWhen}" else ""
         return "Got it! I will take care of \"$task\"$time."
@@ -765,7 +762,6 @@ class ExtractionEngine(
             }
         }
 
-        // Fallback offline keyword matching RAG
         val queryLower = safeQuery.lowercase()
         val matching = if (queryLower.isBlank()) emptyList() else contextEvents.filter {
             it.extractedWhat?.lowercase()?.contains(queryLower) == true ||

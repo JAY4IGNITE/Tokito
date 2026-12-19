@@ -1,36 +1,45 @@
 {
   "trained": "2026-12-19",
   "url": {
-    "accuracy": 0.965,
-    "precision": 0.9610808130887457,
-    "recall": 0.96925,
-    "f1": 0.9651481204879263,
-    "false_positive_rate": 0.03925,
+    "accuracy_by_source": {
+      "phishing-db": 0.9746560463432296,
+      "tranco": 0.9559939301972686
+    },
+    "accuracy": 0.9655427936272694,
+    "precision": 0.9586894586894587,
+    "recall": 0.9746560463432296,
+    "f1": 0.9666068222621185,
+    "false_positive_rate": 0.04400606980273141,
     "threshold": 0.5,
-    "test_size": 8000,
-    "train_size": 64000,
+    "test_size": 8097,
+    "train_size": 63816,
     "positives": 40000,
     "negatives": 40000,
     "model_kb": 517.8,
     "desktop_ms_median": 0.003
   },
   "message": {
-    "accuracy": 0.9746031746031746,
-    "precision": 0.9826086956521739,
-    "recall": 0.889763779527559,
-    "f1": 0.9338842975206612,
-    "false_positive_rate": 0.003976143141153081,
-    "threshold": 0.8500000000000003,
-    "test_size": 630,
-    "train_size": 5033,
-    "positives": 1269,
-    "negatives": 5023,
+    "accuracy_by_source": {
+      "indian": 1.0,
+      "uci": 0.982078853046595
+    },
+    "accuracy": 0.9867197875166003,
+    "precision": 0.9911894273127754,
+    "recall": 0.9656652360515021,
+    "f1": 0.9782608695652174,
+    "false_positive_rate": 0.0038461538461538464,
+    "threshold": 0.55,
+    "test_size": 753,
+    "train_size": 5452,
+    "positives": 1713,
+    "negatives": 5147,
     "model_kb": 1029.9,
-    "desktop_ms_median": 0.002
+    "desktop_ms_median": 0.004
   },
   "sources": {
-    "url_positive": "Phishing.Database ACTIVE links (aggregates PhishTank and other feeds)",
+    "url_positive": "Phishing.Database ACTIVE links (a public aggregate that includes PhishTank reports)",
     "url_negative": "Tranco top sites, with generic paths added",
-    "message": "UCI SMS Spam Collection + 1,000+ generated Indian scam and normal messages (English, Hinglish, Hindi, Telugu)"
+    "message": "UCI SMS Spam Collection + generated Indian scam and normal messages (English, Hinglish, Hindi, Telugu)",
+    "split": "Held out by group: whole hosts for URLs, whole message templates for the Indian messages."
   }
 }

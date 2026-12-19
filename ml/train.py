@@ -6,7 +6,7 @@ Run through Docker (see ml/README.md). Writes ml/out/*.tflite, metrics.json and 
 import csv, io, json, os, random, time, zipfile
 import numpy as np
 import tensorflow as tf
-from sklearn.model_selection import train_test_split
+from sklearn.model_selection import GroupShuffleSplit
 from sklearn.metrics import accuracy_score, precision_score, recall_score, f1_score, confusion_matrix
 import features as F
 import indian_samples
@@ -26,6 +26,7 @@ def fake_path():
     return p.replace("{n}", str(rng.randint(1, 99999))).replace("{w}", rng.choice(WORDS))
 
 def load_urls(n_each=40000):
+    from urllib.parse import urlparse
     phish = []
     with open("data/phishing-links-ACTIVE.txt", encoding="utf-8", errors="ignore") as f:
         for line in f:
@@ -41,7 +42,7 @@ def load_urls(n_each=40000):
     for d in domains[:n_each]:
         host = d if rng.random() < 0.5 else "www." + d
         legit.append(("https://" if rng.random() < 0.9 else "http://") + host + fake_path())
-    return phish, legit
+    return phish, legit, [urlparse(u).hostname or u for u in phish], [urlparse(u).hostname or u for u in legit]
 
 # ---------------------------------------------------------------- messages
 def load_sms():
@@ -69,13 +70,17 @@ def build(buckets, length):
     out = tf.keras.layers.Dense(1, activation="sigmoid")(h)
     return tf.keras.Model(ids, out)
 
-def train_and_eval(name, pos, neg, tokenize, buckets, length, target_precision=0.99):
-    X = np.array([tokenize(t) for t in pos + neg], dtype=np.int32)
-    y = np.array([1] * len(pos) + [0] * len(neg), dtype=np.float32)
-    texts = pos + neg
+def group_split(y, groups, seed):
+    """80/10/10 by group, so one host (URLs) or one template (messages) is never on both sides of a split."""
     idx = np.arange(len(y))
-    tr, rest = train_test_split(idx, test_size=0.2, stratify=y, random_state=SEED)
-    va, te = train_test_split(rest, test_size=0.5, stratify=y[rest], random_state=SEED)
+    tr, rest = next(GroupShuffleSplit(1, test_size=0.2, random_state=seed).split(idx, y, groups))
+    va_i, te_i = next(GroupShuffleSplit(1, test_size=0.5, random_state=seed).split(rest, y[rest], np.array(groups)[rest]))
+    return tr, rest[va_i], rest[te_i]
+
+def train_and_eval(name, texts, y, groups, sources, tokenize, buckets, length, target_precision=0.99):
+    X = np.array([tokenize(t) for t in texts], dtype=np.int32)
+    y = np.array(y, dtype=np.float32)
+    tr, va, te = group_split(y, groups, SEED)
     model = build(buckets, length)
     model.compile(optimizer=tf.keras.optimizers.Adam(0.003), loss="binary_crossentropy")
     model.fit(X[tr], y[tr], validation_data=(X[va], y[va]), epochs=10, batch_size=128, verbose=2)
@@ -89,10 +94,11 @@ def train_and_eval(name, pos, neg, tokenize, buckets, length, target_precision=0
     pt = model.predict(X[te], verbose=0).ravel()
     pred = pt >= thr
     tn, fp, fn, tp = confusion_matrix(y[te], pred).ravel()
-    m = dict(accuracy=float(accuracy_score(y[te], pred)), precision=float(precision_score(y[te], pred)),
+    by_source = {src: float(accuracy_score(y[te][np.array(sources)[te] == src], pred[np.array(sources)[te] == src])) for src in sorted(set(sources)) if (np.array(sources)[te] == src).any()}
+    m = dict(accuracy_by_source=by_source, accuracy=float(accuracy_score(y[te], pred)), precision=float(precision_score(y[te], pred)),
              recall=float(recall_score(y[te], pred)), f1=float(f1_score(y[te], pred)),
              false_positive_rate=float(fp / (fp + tn)), threshold=thr, test_size=int(len(te)),
-             train_size=int(len(tr)), positives=len(pos), negatives=len(neg))
+             train_size=int(len(tr)), positives=int(y.sum()), negatives=int(len(y) - y.sum()))
     conv = tf.lite.TFLiteConverter.from_keras_model(model)
     tfl = conv.convert()
     path = f"{OUT}/{name}.tflite"
@@ -113,21 +119,26 @@ def train_and_eval(name, pos, neg, tokenize, buckets, length, target_precision=0
     return m, gold
 
 if __name__ == "__main__":
-    phish, legit = load_urls()
-    print("urls:", len(phish), "phishing,", len(legit), "normal")
-    url_m, url_g = train_and_eval("url", phish, legit, F.url_ids, F.URL_BUCKETS, F.URL_LEN)
+    phish, legit, ph_hosts, lg_hosts = load_urls()
+    print("urls:", len(phish), "phishing,", len(legit), "normal,", len(set(ph_hosts)), "distinct phishing hosts")
+    url_m, url_g = train_and_eval("url", phish + legit, [1] * len(phish) + [0] * len(legit), ph_hosts + lg_hosts,
+                                  ["phishing-db"] * len(phish) + ["tranco"] * len(legit), F.url_ids, F.URL_BUCKETS, F.URL_LEN)
     print("URL", url_m)
 
     spam, ham = load_sms()
-    in_scam, in_ham = indian_samples.generate()
-    print("sms: uci", len(spam), "spam", len(ham), "ham; indian", len(in_scam), "scam", len(in_ham), "ham")
-    msg_m, msg_g = train_and_eval("msg", spam + in_scam, ham + in_ham, F.msg_ids, F.MSG_BUCKETS, F.MSG_LEN, target_precision=0.98)
+    indian = indian_samples.generate()
+    texts = spam + ham + [t for t, _, _ in indian]
+    labels = [1] * len(spam) + [0] * len(ham) + [l for _, l, _ in indian]
+    groups = list(range(len(spam) + len(ham))) + [g for _, _, g in indian]   # each UCI message is its own group
+    sources = ["uci"] * (len(spam) + len(ham)) + ["indian"] * len(indian)
+    print("messages: uci", len(spam) + len(ham), "indian", len(indian), "from", len({g for _, _, g in indian}), "templates")
+    msg_m, msg_g = train_and_eval("msg", texts, labels, groups, sources, F.msg_ids, F.MSG_BUCKETS, F.MSG_LEN, target_precision=0.98)
     print("MSG", msg_m)
 
-    # The Indian samples are template-generated, so also report the UCI-only held-out number on its own.
     metrics = dict(trained=time.strftime("%Y-%m-%d"), url=url_m, message=msg_m, sources=dict(
-        url_positive="Phishing.Database ACTIVE links (aggregates PhishTank and other feeds)",
+        url_positive="Phishing.Database ACTIVE links (a public aggregate that includes PhishTank reports)",
         url_negative="Tranco top sites, with generic paths added",
-        message="UCI SMS Spam Collection + 1,000+ generated Indian scam and normal messages (English, Hinglish, Hindi, Telugu)"))
+        message="UCI SMS Spam Collection + generated Indian scam and normal messages (English, Hinglish, Hindi, Telugu)",
+        split="Held out by group: whole hosts for URLs, whole message templates for the Indian messages."))
     json.dump(metrics, open(f"{OUT}/metrics.json", "w"), indent=2)
     json.dump(dict(url=url_g, message=msg_g), open(f"{OUT}/golden.json", "w"), ensure_ascii=False)
