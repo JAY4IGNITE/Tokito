@@ -129,6 +129,7 @@ fun EmailHubScreen(onBack: (() -> Unit)? = null) {
     var confirmDelete by remember { mutableStateOf<CachedEmailEntity?>(null) }
     var confirmDisconnect by remember { mutableStateOf<EmailAccountEntity?>(null) }
     var connecting by remember { mutableStateOf(false) }
+    var showAccounts by remember { mutableStateOf(false) }
     var alertsOn by remember { mutableStateOf(EmailThreatNotifier.isEnabled(context)) }
     val gmailReady = remember { EmailOAuthManager.isConfigured(EmailProvider.GMAIL) }
 
@@ -155,8 +156,8 @@ fun EmailHubScreen(onBack: (() -> Unit)? = null) {
         title = "Emails",
         subtitle = {
             LargeTitleSubtitle(
-                if (accounts.isEmpty()) "Direct Gmail · On-device"
-                else "${accounts.size} connected · No cloud AI"
+                if (accounts.isEmpty()) "Scam checks, on this phone"
+                else "${accounts.size} ${if (accounts.size == 1) "account" else "accounts"} · checked on this phone"
             )
         },
         onBack = onBack,
@@ -185,7 +186,7 @@ fun EmailHubScreen(onBack: (() -> Unit)? = null) {
                 )
                 BarIconButton(
                     icon = AppleSymbols.Plus,
-                    contentDescription = "Compose email",
+                    contentDescription = "Write an email",
                     tint = colors.accent,
                     onClick = {
                         composeInitialTo = ""
@@ -193,12 +194,18 @@ fun EmailHubScreen(onBack: (() -> Unit)? = null) {
                         showCompose = true
                     }
                 )
+                BarIconButton(
+                    icon = AppleSymbols.Gear,
+                    contentDescription = "Accounts and alerts",
+                    tint = colors.textHigh,
+                    onClick = { showAccounts = true }
+                )
             }
         }
     ) {
         if (busy) {
             item(key = "email-busy") {
-                LinearProgressIndicator(Modifier.fillMaxWidth())
+                LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = Space.gutter))
             }
         }
         if (connecting) {
@@ -208,7 +215,7 @@ fun EmailHubScreen(onBack: (() -> Unit)? = null) {
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text("Finish signing in in your browser…", style = MaterialTheme.typography.bodySmall, color = colors.textMid)
+                    Text("Finish signing in in your browser.", style = MaterialTheme.typography.bodyMedium, color = colors.textMid)
                     LinkButton(text = "Cancel", onClick = { EmailOAuthManager.cancelPending() })
                 }
             }
@@ -216,73 +223,42 @@ fun EmailHubScreen(onBack: (() -> Unit)? = null) {
 
         statusBanner?.let { (msg, isErr) ->
             item(key = "email-status") {
+                val tint = if (isErr) colors.danger else colors.accentText
                 Text(
                     text = msg,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (isErr) colors.danger else colors.accentText,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = tint,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = Space.gutter, vertical = Space.xs)
+                        .clip(RoundedCornerShape(Space.fieldRadius))
+                        .background(tint.copy(alpha = 0.10f))
+                        .padding(horizontal = Space.l, vertical = Space.m)
                         .semantics { liveRegion = LiveRegionMode.Polite }
                 )
             }
         }
 
-        item(key = "email-accounts-bar") {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = Space.gutter, vertical = Space.xs),
-                verticalArrangement = Arrangement.spacedBy(Space.xs)
-            ) {
+        if (accounts.size > 1) {
+            item(key = "email-account-filter") {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(Space.xs),
-                    verticalAlignment = Alignment.CenterVertically
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = Space.gutter, vertical = Space.xs),
+                    horizontalArrangement = Arrangement.spacedBy(Space.s)
                 ) {
-                    if (accounts.isNotEmpty()) {
+                    ChipButton(
+                        label = "All",
+                        tint = if (selectedAccountId == null) colors.accent else colors.textMid,
+                        onClick = { selectedAccountId = null }
+                    )
+                    accounts.forEach { acc ->
                         ChipButton(
-                            label = if (selectedAccountId == null) "All (${accounts.size}) ✓" else "All (${accounts.size})",
-                            onClick = { selectedAccountId = null }
+                            label = acc.emailAddress,
+                            tint = if (selectedAccountId == acc.id) colors.accent else colors.textMid,
+                            onClick = { selectedAccountId = if (selectedAccountId == acc.id) null else acc.id }
                         )
-                        accounts.forEach { acc ->
-                            val isSel = selectedAccountId == acc.id
-                            ChipButton(
-                                label = "${acc.emailAddress}${if (isSel) " ✓" else ""}",
-                                onClick = { selectedAccountId = if (isSel) null else acc.id }
-                            )
-                        }
-                    }
-                    if (gmailReady) ChipButton(label = "+ Gmail", onClick = { connectProvider(EmailProvider.GMAIL) })
-                }
-
-                if (accounts.isNotEmpty()) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(Space.xs)
-                    ) {
-                        ChipButton(
-                            label = if (alertsOn) "Scam alerts on" else "Scam alerts off",
-                            icon = AppleSymbols.ShieldCheck,
-                            tint = if (alertsOn) colors.accent else colors.textMid,
-                            onClick = {
-                                alertsOn = !alertsOn
-                                EmailThreatNotifier.setEnabled(context, alertsOn)
-                                haptics.tick()
-                            }
-                        )
-                        accounts.forEach { acc ->
-                            ChipButton(
-                                label = "Disconnect ${acc.emailAddress}",
-                                tint = colors.danger,
-                                onClick = {
-                                    haptics.tick()
-                                    confirmDisconnect = acc
-                                }
-                            )
-                        }
                     }
                 }
             }
@@ -316,33 +292,45 @@ fun EmailHubScreen(onBack: (() -> Unit)? = null) {
             }
         }
 
+
         if (accounts.isEmpty()) {
             item(key = "email-empty-accounts") {
-                TranslucentCard(
-                    modifier = Modifier.padding(horizontal = Space.gutter, vertical = Space.m),
-                    padding = PaddingValues(Space.l)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = Space.xxxl, vertical = Space.xxxl),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(Space.m)
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(Space.m)) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
-                            Icon(AppleSymbols.Envelope, contentDescription = null, tint = colors.accent, modifier = Modifier.size(28.dp))
-                            Column {
-                                Text("Connect your email", style = MaterialTheme.typography.titleMedium, color = colors.textHigh)
-                                Text("You sign in with Google. Tokito never sees your password.", style = MaterialTheme.typography.bodySmall, color = colors.textMid)
-                            }
-                        }
+                    Box(
+                        modifier = Modifier.size(72.dp).clip(CircleShape).background(colors.accent.copy(alpha = 0.12f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(AppleSymbols.Envelope, contentDescription = null, tint = colors.accent, modifier = Modifier.size(32.dp))
+                    }
+                    Text("Connect Gmail", style = MaterialTheme.typography.titleLarge, color = colors.textHigh)
+                    Text(
+                        "Tokito reads new mail on this phone and warns you about scams before you open them.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.textMid,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                    )
+                    Spacer(Modifier.height(Space.s))
+                    if (gmailReady) {
+                        PrimaryButton(text = "Connect Gmail", enabled = !busy, onClick = { connectProvider(EmailProvider.GMAIL) })
                         Text(
-                            "Tokito checks new mail on this phone and warns you about scams and phishing before you open them.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colors.textMid
+                            "You sign in with Google. Tokito never sees your password.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.textMid,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
                         )
-                        if (!gmailReady) {
-                            Text("Email sign-in isn't available in this version of the app.", style = MaterialTheme.typography.bodySmall, color = colors.textMid)
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(Space.s), modifier = Modifier.fillMaxWidth()) {
-                            if (gmailReady) Box(modifier = Modifier.weight(1f)) {
-                                PrimaryButton(text = "Connect Gmail", onClick = { connectProvider(EmailProvider.GMAIL) })
-                            }
-                        }
+                    } else {
+                        Text(
+                            "Email sign-in isn't available in this version of the app.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.textMid,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                        )
                     }
                 }
             }
@@ -351,7 +339,7 @@ fun EmailHubScreen(onBack: (() -> Unit)? = null) {
                 EmptyState(
                     icon = AppleSymbols.Envelope,
                     title = "No messages in ${activeFolder.label}",
-                    message = "Tap Sync above or ask Tokito \"check my emails\"."
+                    message = "Pull in new mail with Sync, or ask Tokito to check your emails."
                 )
             }
         } else {
@@ -385,6 +373,29 @@ fun EmailHubScreen(onBack: (() -> Unit)? = null) {
                 }
             }
         }
+    }
+
+    if (showAccounts) {
+        AccountsSheet(
+            accounts = accounts,
+            alertsOn = alertsOn,
+            canAdd = gmailReady && !busy,
+            onAlerts = { on ->
+                alertsOn = on
+                EmailThreatNotifier.setEnabled(context, on)
+                haptics.tick()
+            },
+            onAdd = {
+                showAccounts = false
+                connectProvider(EmailProvider.GMAIL)
+            },
+            onDisconnect = { acc ->
+                showAccounts = false
+                haptics.tick()
+                confirmDisconnect = acc
+            },
+            onDismiss = { showAccounts = false }
+        )
     }
 
     readingEmail?.let { mail ->
@@ -530,7 +541,7 @@ fun EmailHubScreen(onBack: (() -> Unit)? = null) {
             onDismissRequest = { confirmDelete = null },
             containerColor = colors.surface,
             shape = MaterialTheme.shapes.extraLarge,
-            title = { Text("Delete Email?", color = colors.textHigh) },
+            title = { Text("Move to Trash?", color = colors.textHigh) },
             text = { Text("Move \"${mail.subject}\" to Trash on ${mail.provider}?", color = colors.textMid) },
             confirmButton = {
                 LinkButton(
@@ -563,7 +574,7 @@ fun EmailHubScreen(onBack: (() -> Unit)? = null) {
             onDismissRequest = { confirmDisconnect = null },
             containerColor = colors.surface,
             shape = MaterialTheme.shapes.extraLarge,
-            title = { Text("Disconnect Account?", color = colors.textHigh) },
+            title = { Text("Disconnect this account?", color = colors.textHigh) },
             text = { Text("Remove ${acc.emailAddress} (${acc.provider}), its encrypted Vault tokens, and cached messages?", color = colors.textMid) },
             confirmButton = {
                 LinkButton(
@@ -618,14 +629,15 @@ private fun ComposeEmailSheet(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(Space.s)
         ) {
-            Text("Compose Email", style = MaterialTheme.typography.headlineSmall, color = colors.textHigh)
-            Row(
+            Text("New message", style = MaterialTheme.typography.headlineSmall, color = colors.textHigh)
+            if (accounts.size > 1) Row(
                 modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(Space.xs)
+                horizontalArrangement = Arrangement.spacedBy(Space.s)
             ) {
                 accounts.forEachIndexed { idx, acc ->
                     ChipButton(
-                        label = "${acc.emailAddress}${if (idx == accountIndex) " ✓" else ""}",
+                        label = acc.emailAddress,
+                        tint = if (idx == accountIndex) Tokito.colors.accent else Tokito.colors.textMid,
                         onClick = { accountIndex = idx }
                     )
                 }
@@ -658,7 +670,7 @@ private fun ComposeEmailSheet(
             onDismissRequest = { confirmSend = false },
             containerColor = colors.surface,
             shape = MaterialTheme.shapes.extraLarge,
-            title = { Text("Send Email?", color = colors.textHigh) },
+            title = { Text("Send this email?", color = colors.textHigh) },
             text = { Text("Send from ${selectedAccount.emailAddress} to ${to.trim()}?", color = colors.textMid) },
             confirmButton = {
                 LinkButton(
@@ -671,5 +683,64 @@ private fun ComposeEmailSheet(
             },
             dismissButton = { LinkButton(text = "Cancel", onClick = { confirmSend = false }) }
         )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AccountsSheet(
+    accounts: List<EmailAccountEntity>,
+    alertsOn: Boolean,
+    canAdd: Boolean,
+    onAlerts: (Boolean) -> Unit,
+    onAdd: () -> Unit,
+    onDisconnect: (EmailAccountEntity) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val colors = Tokito.colors
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = colors.surface
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = Space.gutter)
+                .padding(bottom = Space.l)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(Space.l)
+        ) {
+            Text("Accounts", style = MaterialTheme.typography.headlineSmall, color = colors.textHigh)
+
+            Column(verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+                accounts.forEach { acc ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth().heightIn(min = Space.touch),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(acc.emailAddress, style = MaterialTheme.typography.bodyLarge, color = colors.textHigh, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(acc.provider, style = MaterialTheme.typography.bodySmall, color = colors.textMid)
+                        }
+                        LinkButton(text = "Disconnect", color = colors.danger, style = MaterialTheme.typography.bodyMedium, onClick = { onDisconnect(acc) })
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth().heightIn(min = Space.touch),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Scam alerts", style = MaterialTheme.typography.bodyLarge, color = colors.textHigh)
+                    Text("Notify me when a new email looks like a scam.", style = MaterialTheme.typography.bodySmall, color = colors.textMid)
+                }
+                androidx.compose.material3.Switch(checked = alertsOn, onCheckedChange = onAlerts)
+            }
+
+            SecondaryButton(text = "Add a Gmail account", enabled = canAdd, onClick = onAdd)
+        }
     }
 }

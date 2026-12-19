@@ -167,7 +167,7 @@ class AppLockAndDataIntegrityTest {
                     }
                     val out = s.getOutputStream()
                     when (method) {
-                        "PUT" -> {
+                        "POST" -> {
                             val chars = CharArray(contentLength)
                             var read = 0
                             while (read < contentLength) {
@@ -175,10 +175,8 @@ class AppLockAndDataIntegrityTest {
                                 if (r < 0) break
                                 read += r
                             }
-                            storedPayload = String(chars, 0, read).toByteArray()
-                            storedSha = headers["x-backup-sha256"] ?: ""
-                            val body = """{"size":${storedPayload!!.size},"sha256":"$storedSha","createdAt":"2026-12-13T10:00:00Z","formatVersion":1,"kdf":"pbkdf2","kdfIterations":600000,"kdfSalt":"c2FsdA==","device":"Pixel 8"}"""
-                            out.write("HTTP/1.1 200 OK\r\nContent-Length: ${body.length}\r\nConnection: close\r\n\r\n$body".toByteArray())
+                            if (requestLine.contains("/b.bin")) storedPayload = String(chars, 0, read).toByteArray()
+                            out.write("HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray())
                         }
                         "GET" -> {
                             val payload = storedPayload
@@ -201,6 +199,7 @@ class AppLockAndDataIntegrityTest {
         thread.start()
         Backend.baseUrlOverride = "http://127.0.0.1:$port"
         Backend.idTokenProvider = { "verified-token" }
+        Backend.uidProvider = { "user-1" }
         val tmp = java.io.File(context.cacheDir, "test-upload-${System.nanoTime()}.chtb")
         val dl = java.io.File(context.cacheDir, "test-download-${System.nanoTime()}.chtb")
         try {

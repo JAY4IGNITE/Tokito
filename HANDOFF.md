@@ -8,7 +8,7 @@ The user approved implementation of a production-readiness and UI redesign plan,
 - Run `git status --short`, `git diff --stat`, and inspect the untracked files. The diff includes **28 pre-existing changed/deleted paths**. There is no clean pre-implementation snapshot. Do not reset, clean, restore or stage the whole tree. Preserve existing changes, especially automation, database, auth, manifest and backend edits.
 - Pre-existing deletions include DeviceAutomator.kt, TokitoAccessibilityService.kt, accessibility_service_config.xml, SavedFactTest.kt and TimeQuestionTest.kt. Do not restore them automatically.
 - Untracked additions to keep include this file, SessionManager.kt, AskViewModel.kt, ContrastTest.kt, app/src/androidTest/ and benchmark/measure.ps1. A patch created only with git diff will miss these.
-- Native Android 1.1.0, Kotlin 2.4.20, Jetpack Compose, Material 3, Room, Navigation Compose. Min API 26, target 36, compile 37. JDK 17. Backend is Node/Express, MongoDB and Firebase Admin. Kotlin paths below are relative to `app/src/main/java/com/teamtokito/tokito/`.
+- Native Android 1.1.0, Kotlin 2.4.20, Jetpack Compose, Material 3, Room, Navigation Compose. Min API 26, target 36, compile 37. JDK 17. Accounts and encrypted backups use Supabase (Auth and Storage); there is no separate server. Kotlin paths below are relative to `app/src/main/java/com/teamtokito/tokito/`.
 
 ## Verified state
 
@@ -16,10 +16,9 @@ The user approved implementation of a production-readiness and UI redesign plan,
 |---|---|
 | Android debug, instrumentation APK, release build and release vital lint | Passed on the latest code. Release artifact is unsigned. |
 | Android JVM suite | 91 tests across 22 suites, passed |
-| Backend | 33 tests passed, including unverified backup rejection |
 | Pixel 8 instrumented tests | 3 passed for guest entry, onboarding skip and optional permissions |
 | Git whitespace check | Passed |
-| Cloud, Google and actual model integration | Unverified. No configured test Firebase project or deployed backend supplied. |
+| Cloud, Google and actual model integration | Unverified. No configured test Supabase project supplied. |
 | Performance | Target missed. See measurements below. |
 
 Latest APKs are `app/build/outputs/apk/debug/app-debug.apk`, `app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk` and `app/build/outputs/apk/release/app-release-unsigned.apk`. The Pixel 8 currently has the **optimized release build signed with the local debug key for QA**. The temporary copy is `$env:TEMP\tokito-qa-release.apk`. Never distribute it. Reinstall the debug APK before running instrumentation. No production signing or publishing was performed.
@@ -31,9 +30,6 @@ The user's Pixel_8 was emulator-5554, API 37, x86_64, 16 KB pages, 1080×2400, d
 ```powershell
 git status --short
 .\gradlew.bat --offline --max-workers=3 testDebugUnitTest assembleDebug assembleDebugAndroidTest assembleRelease
-Push-Location backend
-npm.cmd test
-Pop-Location
 adb devices
 $serial = "emulator-5554"
 adb -s $serial emu avd name
@@ -66,7 +62,7 @@ For release measurements, sign a **copy** with the local debug keystore, install
 
 ### P0 — Release integrity
 
-1. **Validate cloud accounts end to end.** Read docs/SETUP.md. Android needs FIREBASE_APP_ID, FIREBASE_API_KEY, FIREBASE_PROJECT_ID, GOOGLE_WEB_CLIENT_ID and HTTPS BACKEND_URL in ignored local.properties. The server needs matching project configuration and MongoDB. Do not commit credentials. When configuration is absent, preserve working guest access and the explicit unavailable-backup state. Exercise sign-up, verification, Google cancellation, recovery, token expiry/revocation, sign-out, account changes, upload, restore, delete and wrong-password errors. Backend tests use test identities and in-memory MongoDB.
+1. **Validate cloud accounts end to end.** Read docs/SETUP.md. Android needs SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY and GOOGLE_WEB_CLIENT_ID in ignored local.properties, and website/supabase/storage.sql must be applied. Do not commit credentials. When configuration is absent, preserve working guest access and the explicit unavailable-backup state. Exercise sign-up, verification, Google cancellation, recovery, token expiry/revocation, sign-out, account changes, upload, restore, delete and wrong-password errors. Backend tests use test identities and in-memory MongoDB.
 2. **Review account boundaries.** BackupManager.kt uses one local vault key slot and local profile. Verify switching accounts, old unbound keys, concurrent worker/sign-out and failed restore do not leak or overwrite another account's data. Unbound keys require password setup again. Verify app lock, profile and document reauthentication on resume and after the sensitive window expires. Auth form submission and backup state still live mostly in composables. Move long operations to lifecycle-safe owners, handle 401/403 explicitly and prevent duplicate operations.
 3. **Model lifecycle.** Exercise a supported model on capable hardware, check install integrity, failed initialization, retries after cancellation, concurrent starts and active-model deletion. ModelDownloadManager still has shared job/cancellation fields. Keep unsupported engines hidden. Review old catalog descriptions, dormant wrappers and tests before further cleanup. Do not advertise readiness from a file size check.
 4. **Data integrity.** AskViewModel currently retains messages while Room provides initial/history data. Consolidate authoritative state, clear-history ordering, failed saves, cancellation and response metadata. Check new chat, older history, configuration recreation and process death. Review password-protected PDF import separately. The viewer can render all available PDF pages, but DocumentIntake still limits pages during import and rasterizes protected PDFs.

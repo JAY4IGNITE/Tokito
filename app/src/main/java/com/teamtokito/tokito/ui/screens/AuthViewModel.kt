@@ -1,23 +1,28 @@
 package com.teamtokito.tokito.ui.screens
 
 import android.content.Context
+import android.net.Uri
 import android.util.Patterns
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.NoCredentialException
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.teamtokito.tokito.account.AuthErrorCode
 import com.teamtokito.tokito.account.AuthException
+import com.teamtokito.tokito.account.AuthLink
 import com.teamtokito.tokito.account.SessionManager
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 enum class AuthMode(val title: String) {
     Login("Sign in"),
     Register("Create account"),
-    Reset("Reset password")
+    Reset("Reset password"),
+    NewPassword("New password")
 }
 
 class AuthViewModel : ViewModel() {
@@ -33,22 +38,79 @@ class AuthViewModel : ViewModel() {
     var failed by mutableStateOf(false)
         private set
 
+    /** The reset link went out; the screen shows a confirmation instead of the form. */
+    var resetSent by mutableStateOf(false)
+        private set
+
+    /** Seconds left before another sign-in attempt is allowed (after repeated failures). */
+    var lockSeconds by mutableStateOf(0)
+        private set
+
+    private var failedAttempts = 0
+
+    val passwordProblem: String?
+        get() = when {
+            password.length < SessionManager.MIN_PASSWORD -> "Use at least ${SessionManager.MIN_PASSWORD} characters."
+            password.all { it.isDigit() } -> "Add a letter or symbol."
+            else -> null
+        }
+
     fun switchMode(next: AuthMode) {
         if (busy) return
+        if (mode == AuthMode.NewPassword) SessionManager.cancelRecovery()
         mode = next
         password = ""
         passwordVisible = false
         notice = ""
         failed = false
+        resetSent = false
     }
 
     fun reset() {
+        switchMode(AuthMode.Login)
+    }
+
+    /** An emailed link opened the app. [done] runs once it has been dealt with. */
+    fun handleLink(uri: Uri, onAuthenticated: (Boolean) -> Unit, done: () -> Unit) {
         if (busy) return
-        mode = AuthMode.Login
-        password = ""
-        passwordVisible = false
-        notice = ""
-        failed = false
+        busy = true
+        viewModelScope.launch {
+            try {
+                when (val link = SessionManager.handleAuthLink(uri)) {
+                    is AuthLink.Recovery -> {
+                        mode = AuthMode.NewPassword
+                        email = link.email.orEmpty()
+                        password = ""
+                        notice = ""
+                        failed = false
+                        done()
+                    }
+                    is AuthLink.SignedIn -> {
+                        done()
+                        if (link.user.isEmailVerified) onAuthenticated(false)
+                    }
+                    is AuthLink.Failed -> {
+                        mode = AuthMode.Login
+                        failed = true
+                        notice = link.message
+                        done()
+                    }
+                }
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    private fun startLock() {
+        failedAttempts = 0
+        lockSeconds = LOCK_SECONDS
+        viewModelScope.launch {
+            while (lockSeconds > 0) {
+                delay(1000)
+                lockSeconds -= 1
+            }
+        }
     }
 
     fun submit(
@@ -56,15 +118,22 @@ class AuthViewModel : ViewModel() {
         google: Boolean = false,
         onAuthenticated: (Boolean) -> Unit
     ) {
-        if (!SessionManager.isConfigured) return
-        if (busy) return
+        if (!SessionManager.isConfigured || busy) return
+        if (lockSeconds > 0 && !google) return
         val address = email.trim()
-        if (!google && !Patterns.EMAIL_ADDRESS.matcher(address).matches()) {
+        val activeMode = mode
+        if (!google && activeMode != AuthMode.NewPassword && !Patterns.EMAIL_ADDRESS.matcher(address).matches()) {
             failed = true
             notice = "Enter a valid email address."
             return
         }
-        val activeMode = mode
+        if (!google && (activeMode == AuthMode.Register || activeMode == AuthMode.NewPassword)) {
+            passwordProblem?.let {
+                failed = true
+                notice = it
+                return
+            }
+        }
         busy = true
         failed = false
         notice = ""
@@ -72,11 +141,14 @@ class AuthViewModel : ViewModel() {
             try {
                 if (!google && activeMode == AuthMode.Reset) {
                     SessionManager.sendPasswordResetEmail(address)
-                    mode = AuthMode.Login
+                    resetSent = true
+                    return@launch
+                }
+
+                if (!google && activeMode == AuthMode.NewPassword) {
+                    SessionManager.completeRecovery(password)
                     password = ""
-                    passwordVisible = false
-                    failed = false
-                    notice = "If an account exists, check your email for the reset link."
+                    onAuthenticated(false)
                     return@launch
                 }
 
@@ -87,7 +159,7 @@ class AuthViewModel : ViewModel() {
                 }
 
                 if (user.isEmailVerified) {
-                    SessionManager.getAccessToken(forceRefresh = true)
+                    failedAttempts = 0
                     password = ""
                     onAuthenticated(activeMode == AuthMode.Register)
                 } else {
@@ -95,59 +167,61 @@ class AuthViewModel : ViewModel() {
                         runCatching { SessionManager.resendVerificationEmail(address) }
                     }
                     SessionManager.signOut()
-                    mode = AuthMode.Login
-                    password = ""
-                    passwordVisible = false
-                    failed = false
-                    notice = "Open the verification link in your email, then sign in. Sign in again to resend it."
+                    verificationNotice()
                 }
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (_: GetCredentialCancellationException) {
                 failed = false
-                notice = "Sign-in cancelled."
+                notice = ""
+            } catch (_: NoCredentialException) {
+                failed = true
+                notice = "No Google account found on this phone. Add one in Settings, then try again."
             } catch (e: AuthException) {
                 when (e.code) {
                     AuthErrorCode.EmailNotConfirmed -> {
                         runCatching { SessionManager.resendVerificationEmail(address) }
                         SessionManager.signOut()
-                        mode = AuthMode.Login
-                        password = ""
-                        passwordVisible = false
-                        failed = false
-                        notice = "Open the verification link in your email, then sign in. Sign in again to resend it."
+                        verificationNotice()
                     }
-                    AuthErrorCode.WeakPassword -> {
-                        failed = true
-                        notice = "Choose a stronger password (at least 6 characters)."
+                    AuthErrorCode.WeakPassword -> fail("Choose a stronger password.")
+                    AuthErrorCode.UserCollision -> fail("An account with this email already exists. Sign in instead.")
+                    AuthErrorCode.InvalidUser, AuthErrorCode.InvalidCredentials -> {
+                        // One message for both, so the screen never confirms which emails have accounts.
+                        if (activeMode == AuthMode.NewPassword) {
+                            fail(e.message ?: "This reset link has expired. Request a new one.")
+                        } else {
+                            fail("Email or password is incorrect.")
+                            if (++failedAttempts >= MAX_ATTEMPTS) startLock()
+                        }
                     }
-                    AuthErrorCode.UserCollision -> {
-                        failed = true
-                        notice = "An account already exists with this email. Sign in instead."
-                    }
-                    AuthErrorCode.InvalidUser -> {
-                        failed = true
-                        notice = "No account found with this email, or it has been disabled."
-                    }
-                    AuthErrorCode.InvalidCredentials -> {
-                        failed = true
-                        notice = "Invalid email or password. Check your details and try again."
-                    }
-                    AuthErrorCode.Network -> {
-                        failed = true
-                        notice = "Could not connect. Check your internet connection and try again."
-                    }
-                    AuthErrorCode.Other -> {
-                        failed = true
-                        notice = e.message ?: "Could not complete this request. Check your details and connection, then try again."
-                    }
+                    AuthErrorCode.RateLimited -> fail("Too many attempts. Wait a few minutes and try again.")
+                    AuthErrorCode.Network -> fail("Can't connect. Check your internet connection and try again.")
+                    AuthErrorCode.Other -> fail(e.message ?: "Something went wrong. Try again.")
                 }
             } catch (_: Exception) {
-                failed = true
-                notice = "Could not complete this request. Check your details and connection, then try again."
+                fail("Something went wrong. Try again.")
             } finally {
                 busy = false
             }
         }
+    }
+
+    private fun verificationNotice() {
+        mode = AuthMode.Login
+        password = ""
+        passwordVisible = false
+        failed = false
+        notice = "Confirm your email first. We sent a link to ${email.trim()}."
+    }
+
+    private fun fail(message: String) {
+        failed = true
+        notice = message
+    }
+
+    private companion object {
+        const val MAX_ATTEMPTS = 5
+        const val LOCK_SECONDS = 30
     }
 }

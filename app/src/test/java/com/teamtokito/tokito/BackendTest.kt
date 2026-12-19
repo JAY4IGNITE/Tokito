@@ -26,6 +26,7 @@ class BackendTest {
         server.start()
         Backend.baseUrlOverride = "http://127.0.0.1:${server.address.port}"
         Backend.idTokenProvider = { "test-verified-token" }
+        Backend.uidProvider = { "user-1" }
     }
 
     @After
@@ -47,16 +48,14 @@ class BackendTest {
     @Test
     fun http401And403And404And429AreHandledExplicitly() = runBlocking {
         var nextStatus = 401
-        server.createContext("/v1/backup/meta") { exchange ->
-            val code = nextStatus
+        server.createContext("/storage/v1/object/backups/user-1/m.json") { exchange ->
             val body = """{"error":"err"}""".toByteArray()
-            exchange.sendResponseHeaders(code, body.size.toLong())
+            exchange.sendResponseHeaders(nextStatus, body.size.toLong())
             exchange.responseBody.use { it.write(body) }
         }
 
         nextStatus = 401
-        val ex401 = runCatching { Backend.backupMeta() }.exceptionOrNull() as? BackendException
-        assertEquals(401, ex401?.code)
+        assertEquals(401, (runCatching { Backend.backupMeta() }.exceptionOrNull() as? BackendException)?.code)
 
         nextStatus = 403
         val ex403 = runCatching { Backend.backupMeta() }.exceptionOrNull() as? BackendException
@@ -64,35 +63,50 @@ class BackendTest {
         assertTrue(ex403?.message?.contains("Verify", ignoreCase = true) == true)
 
         nextStatus = 429
-        val ex429 = runCatching { Backend.backupMeta() }.exceptionOrNull() as? BackendException
-        assertEquals(429, ex429?.code)
+        assertEquals(429, (runCatching { Backend.backupMeta() }.exceptionOrNull() as? BackendException)?.code)
 
         nextStatus = 404
         assertNull(Backend.backupMeta())
     }
 
     @Test
-    fun downloadAndDeleteRoundTrip() = runBlocking {
-        var storedPayload: ByteArray? = "encrypted-payload".toByteArray()
-        server.createContext("/v1/backup") { exchange ->
+    fun uploadSendsCiphertextWithUserTokenThenDownloadAndDeleteRoundTrip() = runBlocking {
+        val stored = mutableMapOf<String, ByteArray>()
+        val auth = mutableListOf<String?>()
+        server.createContext("/storage/v1/object/backups/user-1/") { exchange ->
+            val name = exchange.requestURI.path.substringAfterLast('/')
+            auth += exchange.requestHeaders.getFirst("Authorization")
             when (exchange.requestMethod) {
+                "POST" -> {
+                    stored[name] = exchange.requestBody.readBytes()
+                    exchange.sendResponseHeaders(200, -1)
+                }
                 "GET" -> {
-                    val bytes = storedPayload!!
+                    val bytes = stored[name]!!
                     exchange.sendResponseHeaders(200, bytes.size.toLong())
                     exchange.responseBody.use { it.write(bytes) }
                 }
                 "DELETE" -> {
-                    storedPayload = null
-                    exchange.sendResponseHeaders(204, -1)
+                    stored.remove(name)
+                    exchange.sendResponseHeaders(200, -1)
                 }
             }
+            exchange.close()
         }
+
+        val src = File(tempDir, "up.chtb").apply { writeText("encrypted-payload") }
+        val meta = Backend.uploadBackup(src, "abc123", 600_000, "c2FsdA==", "Pixel") {}
+        assertEquals("", meta.device) // device name never leaves the phone
+        assertEquals("encrypted-payload", String(stored["b.bin"]!!))
+        assertTrue(!String(stored["m.json"]!!).contains("Pixel"))
+        assertTrue(String(stored["m.json"]!!).contains("\"sha256\":\"abc123\""))
 
         val dst = File(tempDir, "download.chtb")
         Backend.downloadBackup(dst) {}
         assertEquals("encrypted-payload", dst.readText())
 
         Backend.deleteBackup()
-        assertNull(storedPayload)
+        assertTrue(stored.isEmpty())
+        assertTrue(auth.all { it == "Bearer test-verified-token" })
     }
 }

@@ -32,51 +32,62 @@ data class BackupMeta(
 class BackendException(message: String, val code: Int = 0) : Exception(message)
 
 /**
- * The Tokito backend (Render + MongoDB). Every call carries the user's Firebase ID token; the server
- * verifies it and scopes everything to that user. Backups go up and come down as ciphertext only.
+ * Backup storage on Supabase Storage (private bucket `backups`, one folder per user, enforced by
+ * row-level security; see website/supabase/storage.sql). Every call carries the user's Supabase
+ * access token.
  *
- * The free Render instance sleeps when idle and can take up to a minute to wake, so timeouts are
- * generous and [wake] exists to start it early (e.g. while the user types the backup password).
+ * Only ciphertext leaves the phone: [com.teamtokito.tokito.backup.BackupCrypto] seals the backup
+ * with AES-256-GCM under a key derived from the user's backup password, and the same code opens it
+ * after download. The object names are fixed (`<uid>/b.bin`, `<uid>/m.json`) and the metadata holds
+ * no device name or file contents.
  */
 object Backend {
 
     private const val TAG = "TokitoBackend"
     private const val CONNECT_MS = 20_000
     private const val READ_MS = 75_000
+    private const val BUCKET = "backups"
+    private const val DATA = "b.bin"
+    private const val META = "m.json"
 
     @Volatile
     internal var baseUrlOverride: String? = null
 
-    private fun baseUrl(): String = baseUrlOverride ?: BuildConfig.BACKEND_URL
+    @Volatile
+    internal var uidProvider: () -> String? = { SessionManager.currentUser?.uid }
+
+    private fun baseUrl(): String = baseUrlOverride ?: BuildConfig.SUPABASE_URL.trim()
 
     val isConfigured: Boolean get() = baseUrl().isNotBlank()
 
     @Volatile
     var idTokenProvider: (suspend () -> String?)? = null
 
-    private fun url(path: String) = URL(baseUrl().trimEnd('/') + path)
+    private fun objectUrl(name: String): URL {
+        val uid = uidProvider()?.takeIf { it.isNotBlank() }
+            ?: throw BackendException("Sign in required before syncing backups.", 401)
+        return URL(baseUrl().trimEnd('/') + "/storage/v1/object/$BUCKET/$uid/$name")
+    }
 
-    private suspend fun open(path: String, method: String, requireAuth: Boolean = true): HttpURLConnection {
-        if (!isConfigured) throw BackendException("Backup server isn't set up in this build.")
-        val token = if (requireAuth) idTokenProvider?.invoke()?.trim()?.takeIf { it.isNotEmpty() } else null
-        if (requireAuth && token == null) {
-            throw BackendException("Sign in required before syncing backups.", 401)
-        }
-        return (url(path).openConnection() as HttpURLConnection).apply {
+    private suspend fun open(url: URL, method: String): HttpURLConnection {
+        if (!isConfigured) throw BackendException("Backup storage isn't set up in this build.")
+        val token = idTokenProvider?.invoke()?.trim()?.takeIf { it.isNotEmpty() }
+            ?: throw BackendException("Sign in required before syncing backups.", 401)
+        return (url.openConnection() as HttpURLConnection).apply {
             requestMethod = method
             connectTimeout = CONNECT_MS
             readTimeout = READ_MS
-            if (token != null) setRequestProperty("Authorization", "Bearer $token")
+            BuildConfig.SUPABASE_PUBLISHABLE_KEY.trim().takeIf { it.isNotEmpty() }?.let { setRequestProperty("apikey", it) }
+            setRequestProperty("Authorization", "Bearer $token")
         }
     }
 
     private suspend fun <T> withConnection(
-        path: String,
+        name: String,
         method: String,
-        requireAuth: Boolean = true,
         block: suspend (HttpURLConnection) -> T
     ): T = call {
-        val conn = open(path, method, requireAuth = requireAuth)
+        val conn = open(objectUrl(name), method)
         try {
             block(conn)
         } finally {
@@ -87,20 +98,25 @@ object Backend {
     private fun HttpURLConnection.errorText(): String =
         runCatching { errorStream?.bufferedReader()?.use { it.readText() } }.getOrNull().orEmpty()
 
-    private fun fail(conn: HttpURLConnection): Nothing {
+    /** Storage reports a missing object as 404, or as 400 with a "not_found" body on older versions. */
+    private fun isMissing(code: Int, body: String) =
+        code == 404 || (code == 400 && (body.contains("not_found") || body.contains("Object not found")))
+
+    private fun fail(conn: HttpURLConnection, body: String = conn.errorText()): Nothing {
         val code = conn.responseCode
-        val body = conn.errorText()
         Log.w(TAG, "HTTP $code ${conn.url.path}: ${body.take(200)}")
-        val message = when (code) {
-            401 -> "Your session expired. Sign in again."
-            403 -> "Verify your email before using backup."
-            404 -> "Nothing found."
-            413 -> "The backup is too large to upload."
-            429 -> "Too many attempts. Wait a few minutes and try again."
-            in 500..599 -> "The backup server had a problem. Try again shortly."
+        // Storage answers a row-level-security refusal with 400/403 and this wording.
+        val denied = code == 403 || (code == 400 && body.contains("row-level security", ignoreCase = true))
+        val message = when {
+            code == 401 -> "Your session expired. Sign in again."
+            denied -> "Verify your email before using backup."
+            code == 404 -> "Nothing found."
+            code == 413 -> "The backup is too large to upload."
+            code == 429 -> "Too many attempts. Wait a few minutes and try again."
+            code in 500..599 -> "The backup server had a problem. Try again shortly."
             else -> "Something went wrong ($code)."
         }
-        throw BackendException(message, code)
+        throw BackendException(message, if (denied) 403 else code)
     }
 
     private suspend fun <T> call(block: suspend () -> T): T = withContext(Dispatchers.IO) {
@@ -114,17 +130,17 @@ object Backend {
         }
     }
 
-    /** Starts a sleeping free-tier instance. Errors are ignored. */
-    suspend fun wake() {
-        if (!isConfigured) return
-        runCatching { withConnection("/health", "GET", requireAuth = false) { it.responseCode } }
-    }
+    /** Nothing to wake any more: Supabase doesn't sleep. Kept so callers need no change. */
+    suspend fun wake() = Unit
 
-    suspend fun backupMeta(): BackupMeta? = withConnection("/v1/backup/meta", "GET") { conn ->
-        when (conn.responseCode) {
-            200 -> BackupMeta.fromJson(JSONObject(conn.inputStream.bufferedReader().use { it.readText() }))
-            404 -> null
-            else -> fail(conn)
+    suspend fun backupMeta(): BackupMeta? = withConnection(META, "GET") { conn ->
+        val code = conn.responseCode
+        when {
+            code == 200 -> BackupMeta.fromJson(JSONObject(conn.inputStream.bufferedReader().use { it.readText() }))
+            else -> {
+                val body = conn.errorText()
+                if (isMissing(code, body)) null else fail(conn, body)
+            }
         }
     }
 
@@ -135,36 +151,53 @@ object Backend {
         saltBase64: String,
         device: String,
         onProgress: (Float) -> Unit
-    ): BackupMeta = withConnection("/v1/backup", "PUT") { conn ->
+    ): BackupMeta {
         if (!file.exists() || file.length() <= 0L) throw BackendException("Backup file is missing or empty.")
-        conn.doOutput = true
-        conn.setFixedLengthStreamingMode(file.length())
-        conn.setRequestProperty("Content-Type", "application/octet-stream")
-        conn.setRequestProperty("X-Backup-Format-Version", com.teamtokito.tokito.backup.BackupCrypto.FORMAT_VERSION.toString())
-        conn.setRequestProperty("X-Backup-Kdf", com.teamtokito.tokito.backup.BackupCrypto.KDF_NAME)
-        conn.setRequestProperty("X-Backup-Kdf-Iterations", iterations.toString())
-        conn.setRequestProperty("X-Backup-Kdf-Salt", saltBase64)
-        conn.setRequestProperty("X-Backup-Sha256", sha256)
-        conn.setRequestProperty("X-Backup-Device", device.take(100))
-        val total = file.length().coerceAtLeast(1)
-        conn.outputStream.use { out ->
-            file.inputStream().use { input ->
-                val buf = ByteArray(64 * 1024)
-                var sent = 0L
-                while (true) {
-                    val n = input.read(buf)
-                    if (n < 0) break
-                    out.write(buf, 0, n)
-                    sent += n
-                    onProgress((sent.toFloat() / total).coerceIn(0f, 1f))
+        withConnection(DATA, "POST") { conn ->
+            conn.doOutput = true
+            conn.setFixedLengthStreamingMode(file.length())
+            conn.setRequestProperty("Content-Type", "application/octet-stream")
+            conn.setRequestProperty("x-upsert", "true")
+            val total = file.length().coerceAtLeast(1)
+            conn.outputStream.use { out ->
+                file.inputStream().use { input ->
+                    val buf = ByteArray(64 * 1024)
+                    var sent = 0L
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        out.write(buf, 0, n)
+                        sent += n
+                        onProgress((sent.toFloat() / total).coerceIn(0f, 1f))
+                    }
                 }
             }
+            if (conn.responseCode !in 200..299) fail(conn)
         }
-        if (conn.responseCode !in 200..299) fail(conn)
-        BackupMeta.fromJson(JSONObject(conn.inputStream.bufferedReader().use { it.readText() }))
+        // The device name is not sent: the server learns nothing about the phone.
+        val meta = BackupMeta(
+            size = file.length(), sha256 = sha256, createdAt = java.time.Instant.now().toString(),
+            formatVersion = com.teamtokito.tokito.backup.BackupCrypto.FORMAT_VERSION,
+            kdf = com.teamtokito.tokito.backup.BackupCrypto.KDF_NAME,
+            kdfIterations = iterations, kdfSalt = saltBase64, device = ""
+        )
+        // All values are numbers, hex, base64 or an ISO date, so no escaping is needed.
+        val json = """{"size":${meta.size},"sha256":"${meta.sha256}","createdAt":"${meta.createdAt}",""" +
+            """"formatVersion":${meta.formatVersion},"kdf":"${meta.kdf}",""" +
+            """"kdfIterations":${meta.kdfIterations},"kdfSalt":"${meta.kdfSalt}"}"""
+        val jsonBytes = json.toByteArray(Charsets.UTF_8)
+        withConnection(META, "POST") { conn ->
+            conn.doOutput = true
+            conn.setFixedLengthStreamingMode(jsonBytes.size.toLong())
+            conn.setRequestProperty("Content-Type", "application/json")
+            conn.setRequestProperty("x-upsert", "true")
+            conn.outputStream.use { it.write(jsonBytes) }
+            if (conn.responseCode !in 200..299) fail(conn)
+        }
+        return meta
     }
 
-    suspend fun downloadBackup(target: File, onProgress: (Float) -> Unit) = withConnection("/v1/backup", "GET") { conn ->
+    suspend fun downloadBackup(target: File, onProgress: (Float) -> Unit) = withConnection(DATA, "GET") { conn ->
         if (conn.responseCode != 200) fail(conn)
         val total = conn.contentLengthLong
         conn.inputStream.use { input ->
@@ -182,7 +215,15 @@ object Backend {
         }
     }
 
-    suspend fun deleteBackup() = withConnection("/v1/backup", "DELETE") { conn ->
-        if (conn.responseCode !in 200..299 && conn.responseCode != 404) fail(conn)
+    suspend fun deleteBackup() {
+        for (name in listOf(DATA, META)) {
+            withConnection(name, "DELETE") { conn ->
+                val code = conn.responseCode
+                if (code !in 200..299) {
+                    val body = conn.errorText()
+                    if (!isMissing(code, body)) fail(conn, body)
+                }
+            }
+        }
     }
 }

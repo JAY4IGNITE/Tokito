@@ -87,11 +87,9 @@ skills-lock.json
 node_modules/
 package.json
 package-lock.json
-# The website and backend are built from their own package files, so these must be committed.
+# The website is built from its own package files, so these must be committed.
 !website/package.json
 !website/package-lock.json
-!backend/package.json
-!backend/package-lock.json
 
 # MCP files
 .mcp.json
@@ -101,20 +99,12 @@ brag-output*/
 /screenshots/
 /screenshots.zip
 
-# Backend (Node) - secrets and deps
-backend/node_modules/
 .env
 .env.*
 !.env.example
 !.github/.env.release.example
-backend/.env
-backend/*.json.key
 **/service-account*.json
 google-services.json
-# The root rules above ignore package.json/package-lock.json; Render's `npm ci` needs the backend's,
-# and the Vite landing site needs website's.
-!backend/package.json
-!backend/package-lock.json
 !website/package.json
 !website/package-lock.json
 /demo-video/

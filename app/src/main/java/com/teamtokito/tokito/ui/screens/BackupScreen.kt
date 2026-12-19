@@ -133,7 +133,7 @@ fun BackupScreen(
                         m == null -> "None"
                         else -> runCatching { SimpleDateFormat("d MMM, HH:mm", Locale.getDefault()).format(Date.from(Instant.parse(m.createdAt))) }.getOrDefault("Saved")
                     },
-                    subtitle = m?.let { "${Formatter.formatShortFileSize(context, it.size)} · ${it.device}" }
+                    subtitle = m?.let { Formatter.formatShortFileSize(context, it.size) }
                 )
             }
             row("now") {

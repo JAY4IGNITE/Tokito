@@ -76,7 +76,6 @@ For full threat boundaries and cryptographic details, see [docs/SECURITY.md](doc
 ```text
 Tokito/
 ├── app/         Android application (Kotlin, Jetpack Compose, Room, SQLCipher, LiteRT-LM, TFLite, Tink)
-├── backend/     Optional Node.js 22 / Express 5 + MongoDB GridFS encrypted backup server
 ├── website/     Landing page (React 19, Vite, TypeScript, Supabase)
 ├── branding/    App icons and vector logo assets (SVG & PNG)
 ├── docs/        Architecture, security model, setup guide, and release instructions
@@ -99,16 +98,8 @@ Prerequisites: **JDK 17** and **Android SDK** (`compileSdk 37`).
 ./gradlew :app:assembleDebug
 ```
 
-Optional configuration keys (`SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_WEB_CLIENT_ID`, `BACKEND_URL`, and release signing properties) go in the git-ignored `local.properties` file. Leaving optional keys blank builds cleanly with those features disabled. See [docs/SETUP.md](docs/SETUP.md) for details.
+Optional configuration keys (`SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_WEB_CLIENT_ID`, and release signing properties) go in the git-ignored `local.properties` file. Leaving optional keys blank builds cleanly with those features disabled. See [docs/SETUP.md](docs/SETUP.md) for details.
 
-### Backup Backend (Optional)
-
-```bash
-cd backend
-npm install
-npm test
-npm start
-```
 
 ### Website
 

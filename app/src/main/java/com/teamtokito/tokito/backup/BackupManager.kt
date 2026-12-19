@@ -258,7 +258,7 @@ object BackupManager {
 
     /** Files that belong to this phone only and must never be backed up or overwritten by a restore. */
     private fun isLocalOnly(name: String) =
-        name == KEY_FILE || name == com.teamtokito.tokito.db.DbEncryption.KEY_FILE || name.startsWith("email_tok_")
+        name == KEY_FILE || name == com.teamtokito.tokito.db.DbEncryption.KEY_FILE || name.startsWith("email_tok_") || name.startsWith("session_")
 
     /** Streams the allowed zip entries into [dir], one file each, and returns entry name -> file. */
     private fun readZip(file: File, dir: File): Map<String, File> {

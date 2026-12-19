@@ -73,7 +73,6 @@ jobs:
 
       - name: Write local.properties for the build
         env:
-          BACKEND_URL: ${{ secrets.BACKEND_URL }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
           GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
@@ -84,7 +83,7 @@ jobs:
         run: |
           # .properties files treat a backslash as an escape; a double quote would break BuildConfig.
           esc() { printf '%s' "$1" | sed 's/\\/\\\\/g'; }
-          for name in BACKEND_URL SUPABASE_URL SUPABASE_PUBLISHABLE_KEY GOOGLE_WEB_CLIENT_ID GOOGLE_OAUTH_CLIENT_ID; do
+          for name in SUPABASE_URL SUPABASE_PUBLISHABLE_KEY GOOGLE_WEB_CLIENT_ID GOOGLE_OAUTH_CLIENT_ID; do
             case "${!name}" in *\"*) echo "::error::$name must not contain a double quote"; exit 1;; esac
           done
           {
@@ -92,14 +91,13 @@ jobs:
             echo "RELEASE_STORE_PASSWORD=$(esc "$RELEASE_STORE_PASSWORD")"
             echo "RELEASE_KEY_ALIAS=$(esc "$RELEASE_KEY_ALIAS")"
             echo "RELEASE_KEY_PASSWORD=$(esc "$RELEASE_KEY_PASSWORD")"
-            echo "BACKEND_URL=$(esc "$BACKEND_URL")"
             echo "SUPABASE_URL=$(esc "$SUPABASE_URL")"
             echo "SUPABASE_PUBLISHABLE_KEY=$(esc "$SUPABASE_PUBLISHABLE_KEY")"
             echo "GOOGLE_WEB_CLIENT_ID=$(esc "$GOOGLE_WEB_CLIENT_ID")"
             echo "GOOGLE_OAUTH_CLIENT_ID=$(esc "$GOOGLE_OAUTH_CLIENT_ID")"
           } > local.properties
-          # A blank sign-in or backend value builds fine but ships a feature that cannot work.
-          for name in BACKEND_URL SUPABASE_URL SUPABASE_PUBLISHABLE_KEY; do
+          # A blank Supabase value builds fine but ships a feature that cannot work.
+          for name in SUPABASE_URL SUPABASE_PUBLISHABLE_KEY; do
             [ -n "${!name}" ] || echo "::warning::$name is empty, so that feature is disabled in this APK"
           done
 

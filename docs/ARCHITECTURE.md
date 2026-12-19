@@ -12,7 +12,7 @@ Tokito/
 │       └── java/com/teamtokito/tokito/
 │           ├── MainActivity.kt  Compose host, TokitoNavHost, VoiceUiHolder, AppMenuActions
 │           ├── TokitoApp.kt     Async database, ModelCatalog, embedder, and LLM warmup
-│           ├── account/         HTTP client for the backup service (Backend.kt)
+│           ├── account/         Supabase session (SessionManager.kt) and backup storage client (Backend.kt)
 │           ├── automation/      Action registry/executor, app launcher, intent dispatcher, reminders
 │           ├── backup/          Client-side STREAM AES-GCM crypto and backup orchestration
 │           ├── db/              Room AppDatabase (v6), entities, and DAOs
@@ -26,7 +26,6 @@ Tokito/
 │           │   ├── settings/    ProfileScreen, DocumentViewerScreen
 │           │   └── theme/       TokitoColors (Terracotta Teal / Warm Cream / Obsidian), TokitoThemeConfig, Type, Theme
 │           └── vision/          VisualContextExtractor for camera OCR queries
-├── backend/                     Node.js / Express 5 encrypted backup server (MongoDB GridFS)
 ├── branding/                    Tokito SVG and PNG icon assets
 └── docs/                        Project architecture, security, and setup documentation
 ```
@@ -69,4 +68,4 @@ Tokito/
 ## Zero-Knowledge Backup
 
 - `BackupManager` checkpoints the Room database (`AppDatabase.checkpointWal`), bundles it with decrypted `Vault` entries into a ZIP, and encrypts it with `BackupCrypto` (`PBKDF2-HMAC-SHA256` + `STREAM AES-GCM` in 1 MiB chunks).
-- `Backend` uploads the `.chtb` ciphertext to `backend/` (`/v1/backup`), which stores only encrypted bytes and public KDF metadata in MongoDB GridFS.
+- `Backend` uploads the `.chtb` ciphertext to the private Supabase Storage bucket `backups` (`<uid>/b.bin`) with public KDF metadata beside it (`<uid>/m.json`).

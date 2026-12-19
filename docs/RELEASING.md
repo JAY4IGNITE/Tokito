@@ -57,7 +57,6 @@ readable code (kept 90 days; save it elsewhere if you need it longer).
 | `RELEASE_STORE_PASSWORD` | The keystore password |
 | `RELEASE_KEY_ALIAS` | The key's alias inside the keystore (`tokito` in the command above) |
 | `RELEASE_KEY_PASSWORD` | The key's password |
-| `BACKEND_URL` | Base URL of the backup server |
 | `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` | Sign-in (the publishable key is public by design) |
 | `GOOGLE_WEB_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_ID` | Google sign-in and Gmail |
 

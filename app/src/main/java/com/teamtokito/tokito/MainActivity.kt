@@ -160,6 +160,12 @@ object Routes {
 class MainActivity : FragmentActivity() {
     private var ttsEngine: TtsEngine? = null
     private var widgetActionState by mutableStateOf<String?>(null)
+    /** An emailed reset or verification link waiting for the sign-in screen. */
+    private var authLinkState by mutableStateOf<android.net.Uri?>(null)
+
+    private fun readAuthLink(intent: Intent?) {
+        intent?.data?.takeIf { it.scheme == "com.teamtokito.tokito" && it.host == "auth" }?.let { authLinkState = it }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // The system starting window (brand-dark, no icon) hands over to TokitoSplash.
@@ -170,6 +176,7 @@ class MainActivity : FragmentActivity() {
         // After setContent has run (this is posted), so the overlay is added on top of the screen.
         window.decorView.post { com.teamtokito.tokito.ui.components.installMessageHost(this) }
         widgetActionState = intent?.getStringExtra(TokitoWidgetProvider.EXTRA_WIDGET_ACTION)
+        readAuthLink(intent)
 
 
         // A lost Keystore key makes the vault, and so the database passphrase, unreadable. Offer a
@@ -330,8 +337,10 @@ class MainActivity : FragmentActivity() {
                     Box(modifier = Modifier.fillMaxSize().background(Tokito.colors.background)) {
                         if (!contentReady) {
                             // Nothing yet: the splash covers the screen.
-                        } else if (!entryComplete) {
+                        } else if (!entryComplete || authLinkState != null) {
                             AuthScreen(
+                                link = authLinkState,
+                                onLinkConsumed = { authLinkState = null },
                                 onAuthenticated = { isSignup ->
                                     prefs.edit().putBoolean("guest_allowed", true).apply()
                                     entryComplete = true
@@ -610,6 +619,7 @@ class MainActivity : FragmentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         widgetActionState = intent.getStringExtra(TokitoWidgetProvider.EXTRA_WIDGET_ACTION)
+        readAuthLink(intent)
     }
 
     override fun onDestroy() {

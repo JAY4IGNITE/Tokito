@@ -26,11 +26,11 @@ Tokito is designed around local-first processing: notifications, documents, and 
 
 - **Key Derivation**: `PBKDF2-HMAC-SHA256` with `600,000` iterations and a 16-byte random salt.
 - **Stream Encryption**: `AES-GCM` in 1 MiB chunks (`STREAM` construction) with a random 7-byte nonce prefix, per-chunk counter, and final-chunk flag to prevent chunk reordering, dropping, or truncation.
-- **Server Blindness**: The backup password and derived key never leave the device. `backend/` stores only ciphertext in GridFS and public KDF parameters (`formatVersion`, `kdf`, `kdfIterations`, `kdfSalt`, `sha256`, `device`).
+- **Server Blindness**: The backup password and derived key never leave the device. Supabase Storage holds only ciphertext and public KDF parameters (`formatVersion`, `kdf`, `kdfIterations`, `kdfSalt`, `sha256`). The device name is not uploaded.
 
 ## Known Boundaries
 
-- **Backend Auth Mode**: `Backend.kt` attaches the signed-in user's Firebase ID token, and the server requires a verified email on `/v1/backup`. `server.js` refuses to start without `FIREBASE_PROJECT_ID`.
+- **Backup access**: `Backend.kt` sends the signed-in user's Supabase access token. Storage policies (`website/supabase/storage.sql`) allow each user only their own folder. The session itself is sealed in the Vault and excluded from backups.
 - **Android Keystore Scope**: `BackupManager` excludes `backup-key.bin` from backup archives so a restored device keeps its own backup key, while `Vault` files are re-encrypted under the backup master password during transit.
 - **Database encryption**: the whole Room database (cached mail, captured notifications, chat, tasks) is encrypted with SQLCipher (AES-256). The passphrase is random and sealed in the Vault, so the file is unreadable off this phone. An existing plain database is converted on first start after the update, checked table by table, and the plain copy is overwritten and deleted. If conversion fails the app keeps the plain database and retries next start. Backups carry a plain copy protected by the backup password; the database key is never backed up.
 - **Language model**: Qwen 3.5 0.8B ships inside the APK (checked against its SHA-256 when the app is built), so Tokito never downloads a model at runtime.

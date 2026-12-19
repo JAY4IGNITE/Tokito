@@ -45,17 +45,13 @@ android {
         versionCode = tokitoVersionCode
         versionName = tokitoVersionName
 
-        // Backend (encrypted backups). Read from
+        // Supabase and Google sign-in keys. Read from
         // local.properties so no project config is committed; blank means "not set up".
         fun local(key: String, default: String = "") =
             "\"${localProperties.getProperty(key, default)}\""
-        buildConfigField("String", "BACKEND_URL", local("BACKEND_URL"))
         for (key in listOf(
             "SUPABASE_URL",
             "SUPABASE_PUBLISHABLE_KEY",
-            "FIREBASE_APP_ID",
-            "FIREBASE_PROJECT_ID",
-            "FIREBASE_API_KEY",
             "GOOGLE_WEB_CLIENT_ID",
             "GOOGLE_OAUTH_CLIENT_ID"
         )) {

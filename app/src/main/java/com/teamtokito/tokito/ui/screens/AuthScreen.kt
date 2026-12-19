@@ -1,5 +1,6 @@
 package com.teamtokito.tokito.ui.screens
 
+import android.net.Uri
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -14,24 +15,24 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -42,18 +43,19 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.teamtokito.tokito.account.SessionManager
 import com.teamtokito.tokito.ui.components.AppleSymbols
 import com.teamtokito.tokito.ui.components.GoogleLogo
 import com.teamtokito.tokito.ui.components.LargeTitleScaffold
+import com.teamtokito.tokito.ui.components.LargeTitleSubtitle
 import com.teamtokito.tokito.ui.components.LinkButton
 import com.teamtokito.tokito.ui.components.Motion
 import com.teamtokito.tokito.ui.components.PrimaryButton
 import com.teamtokito.tokito.ui.components.Space
 import com.teamtokito.tokito.ui.components.TokitoLogo
 import com.teamtokito.tokito.ui.components.TokitoTextField
-import com.teamtokito.tokito.ui.components.TranslucentCard
 import com.teamtokito.tokito.ui.components.pressScale
 import com.teamtokito.tokito.ui.theme.Tokito
 
@@ -62,6 +64,8 @@ fun AuthScreen(
     onAuthenticated: (Boolean) -> Unit,
     onSkip: () -> Unit,
     bannerMessage: String? = null,
+    link: Uri? = null,
+    onLinkConsumed: () -> Unit = {},
     vm: AuthViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
 ) {
     val context = LocalContext.current
@@ -72,179 +76,152 @@ fun AuthScreen(
     val notice = vm.notice.ifEmpty { bannerMessage.orEmpty() }
     val failed = vm.failed || (vm.notice.isEmpty() && !bannerMessage.isNullOrBlank())
 
+    LaunchedEffect(link) {
+        if (link != null) vm.handleLink(link, onAuthenticated, onLinkConsumed)
+    }
+
+    val submit = { vm.submit(context, false, onAuthenticated) }
+    val guest = {
+        SessionManager.signOut()
+        vm.reset()
+        onSkip()
+    }
+
     LargeTitleScaffold(
-        title = if (!configured) "Welcome to Tokito" else mode.title,
+        title = if (!configured) "Welcome" else mode.title,
         modifier = Modifier.imePadding(),
-        onBack = if (!busy && mode != AuthMode.Login) ({ vm.switchMode(AuthMode.Login) }) else null
+        subtitle = {
+            LargeTitleSubtitle(
+                when {
+                    !configured -> "Your assistant runs on this phone."
+                    mode == AuthMode.Login -> "Sign in to back up your data, encrypted."
+                    mode == AuthMode.Register -> "Your backups are encrypted on this phone first."
+                    mode == AuthMode.Reset -> "We'll email you a link to choose a new password."
+                    else -> "Choose a password you don't use anywhere else."
+                }
+            )
+        },
+        onBack = if (!busy && configured && mode != AuthMode.Login) ({ vm.switchMode(AuthMode.Login) }) else null
     ) {
         item(key = "auth-logo") {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = Space.s, bottom = Space.m),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                TokitoLogo(
-                    colors = colors,
-                    modifier = Modifier.size(64.dp)
-                )
+            Box(Modifier.fillMaxWidth().padding(top = Space.s, bottom = Space.xs), contentAlignment = Alignment.Center) {
+                TokitoLogo(colors = colors, modifier = Modifier.size(72.dp))
             }
         }
 
-        item(key = "auth-card") {
-            Box(
-                modifier = Modifier.fillMaxWidth(),
-                contentAlignment = Alignment.Center
-            ) {
+        item(key = "auth-form") {
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
                 AnimatedContent(
-                    targetState = if (!configured) null else mode,
+                    targetState = if (!configured) null else mode to vm.resetSent,
                     transitionSpec = { fadeIn(Motion.fade(200)) togetherWith fadeOut(Motion.fade(140)) },
                     label = "authMode"
-                ) { currentMode ->
-                    TranslucentCard(
+                ) { state ->
+                    Column(
                         modifier = Modifier
-                            .widthIn(max = 460.dp)
-                            .padding(horizontal = Space.gutter),
-                        shape = RoundedCornerShape(24.dp)
+                            .widthIn(max = 420.dp)
+                            .fillMaxWidth()
+                            .padding(horizontal = Space.gutter, vertical = Space.l),
+                        verticalArrangement = Arrangement.spacedBy(Space.xxl)
                     ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(Space.m)) {
-                            Text(
-                                text = if (!configured) {
-                                    "Your assistant runs on this phone. Cloud accounts are unavailable in this build."
-                                } else {
-                                    "Use a verified account for encrypted backups. Local data stays on this phone when you sign out."
-                                },
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = colors.textMid
+                        when {
+                            state == null -> PrimaryButton(text = "Continue on this phone", onClick = guest)
+
+                            state.first == AuthMode.Reset && state.second -> ResetSent(
+                                email = vm.email.trim(),
+                                busy = busy,
+                                onResend = submit,
+                                onBack = { vm.switchMode(AuthMode.Login) }
                             )
 
-                            if (currentMode != null) {
-                                TokitoTextField(
-                                    value = vm.email,
-                                    onValueChange = { vm.email = it },
-                                    placeholder = "you@example.com",
-                                    label = "Email",
-                                    leadingIcon = AppleSymbols.Envelope,
-                                    keyboardType = KeyboardType.Email,
-                                    imeAction = if (currentMode == AuthMode.Reset) ImeAction.Done else ImeAction.Next,
-                                    onImeAction = if (currentMode == AuthMode.Reset && !busy && vm.email.isNotBlank()) {
-                                        { vm.submit(context, false, onAuthenticated) }
-                                    } else {
-                                        {}
+                            else -> {
+                                val current = state.first
+                                Column(verticalArrangement = Arrangement.spacedBy(Space.m)) {
+                                    if (current != AuthMode.NewPassword) {
+                                        TokitoTextField(
+                                            value = vm.email,
+                                            onValueChange = { vm.email = it },
+                                            placeholder = "you@example.com",
+                                            label = "Email",
+                                            leadingIcon = AppleSymbols.Envelope,
+                                            keyboardType = KeyboardType.Email,
+                                            imeAction = if (current == AuthMode.Reset) ImeAction.Done else ImeAction.Next,
+                                            onImeAction = {
+                                                if (current == AuthMode.Reset && !busy && vm.email.isNotBlank()) submit()
+                                            }
+                                        )
                                     }
-                                )
-
-                                if (currentMode != AuthMode.Reset) {
-                                    TokitoTextField(
-                                        value = vm.password,
-                                        onValueChange = { vm.password = it },
-                                        placeholder = if (currentMode == AuthMode.Register) "At least 6 characters" else "Password",
-                                        label = "Password",
-                                        leadingIcon = AppleSymbols.Lock,
-                                        keyboardType = KeyboardType.Password,
-                                        imeAction = ImeAction.Done,
-                                        onImeAction = {
-                                            if (!busy && vm.email.isNotBlank() && vm.password.isNotEmpty()) {
-                                                vm.submit(context, false, onAuthenticated)
-                                            }
-                                        },
-                                        visualTransformation = if (vm.passwordVisible) {
-                                            VisualTransformation.None
-                                        } else {
-                                            PasswordVisualTransformation()
-                                        },
-                                        trailing = {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(Space.touch)
-                                                    .clip(CircleShape)
-                                                    .clickable(role = Role.Button) { vm.passwordVisible = !vm.passwordVisible },
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                Icon(
-                                                    imageVector = if (vm.passwordVisible) AppleSymbols.EyeSlash else AppleSymbols.Eye,
-                                                    contentDescription = if (vm.passwordVisible) "Hide password" else "Show password",
-                                                    tint = colors.textMid,
-                                                    modifier = Modifier.size(19.dp)
-                                                )
-                                            }
+                                    if (current != AuthMode.Reset) {
+                                        PasswordField(vm, label = if (current == AuthMode.NewPassword) "New password" else "Password") {
+                                            if (!busy && vm.password.isNotEmpty() && (current == AuthMode.NewPassword || vm.email.isNotBlank())) submit()
                                         }
-                                    )
-                                }
-
-                                if (notice.isNotEmpty()) {
-                                    Text(
-                                        text = notice,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = if (failed) colors.danger else colors.textHigh,
-                                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
-                                    )
-                                }
-
-                                if (busy) {
-                                    LinearProgressIndicator(Modifier.fillMaxWidth())
-                                }
-
-                                PrimaryButton(
-                                    text = if (currentMode == AuthMode.Reset) "Send reset link" else currentMode.title,
-                                    enabled = !busy && vm.email.isNotBlank() && (currentMode == AuthMode.Reset || vm.password.isNotEmpty()),
-                                    onClick = { vm.submit(context, false, onAuthenticated) }
-                                )
-
-                                if (currentMode == AuthMode.Login) {
-                                    if (SessionManager.googleEnabled) {
-                                        AuthDivider()
-                                        GoogleContinueButton(
-                                            enabled = !busy,
-                                            onClick = { vm.submit(context, true, onAuthenticated) }
+                                    }
+                                    if (current == AuthMode.Login) {
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                            LinkButton(
+                                                text = "Forgot password?",
+                                                enabled = !busy,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                onClick = { vm.switchMode(AuthMode.Reset) }
+                                            )
+                                        }
+                                    }
+                                    if (current == AuthMode.Register || current == AuthMode.NewPassword) {
+                                        Text(
+                                            text = "At least ${SessionManager.MIN_PASSWORD} characters, not only numbers.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = colors.textMid
                                         )
                                     }
-                                    Row(
+                                    if (notice.isNotEmpty()) {
+                                        Text(
+                                            text = notice,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = if (failed) colors.danger else colors.textMid,
+                                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                                        )
+                                    }
+                                }
+
+                                Column(verticalArrangement = Arrangement.spacedBy(Space.m)) {
+                                    if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                                    PrimaryButton(
+                                        text = when {
+                                            vm.lockSeconds > 0 && current == AuthMode.Login -> "Try again in ${vm.lockSeconds}s"
+                                            current == AuthMode.Reset -> "Send reset link"
+                                            current == AuthMode.NewPassword -> "Save password"
+                                            else -> current.title
+                                        },
+                                        enabled = !busy && vm.lockSeconds == 0 &&
+                                            (current == AuthMode.NewPassword || vm.email.isNotBlank()) &&
+                                            (current == AuthMode.Reset || vm.password.isNotEmpty()),
+                                        onClick = submit
+                                    )
+                                    if (current == AuthMode.Login || current == AuthMode.Register) {
+                                        if (SessionManager.googleEnabled) {
+                                            AuthDivider()
+                                            GoogleContinueButton(enabled = !busy, onClick = { vm.submit(context, true, onAuthenticated) })
+                                        }
+                                    }
+                                }
+
+                                if (current == AuthMode.Login || current == AuthMode.Register) {
+                                    Column(
                                         modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween
+                                        horizontalAlignment = Alignment.CenterHorizontally
                                     ) {
                                         LinkButton(
-                                            text = "Forgot password?",
+                                            text = if (current == AuthMode.Login) "New to Tokito? Create an account" else "Have an account? Sign in",
                                             enabled = !busy,
-                                            onClick = { vm.switchMode(AuthMode.Reset) }
+                                            onClick = { vm.switchMode(if (current == AuthMode.Login) AuthMode.Register else AuthMode.Login) }
                                         )
                                         LinkButton(
-                                            text = "Create account",
+                                            text = "Continue without an account",
                                             enabled = !busy,
-                                            onClick = { vm.switchMode(AuthMode.Register) }
+                                            color = colors.textMid,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            onClick = guest
                                         )
                                     }
-                                } else {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.Center
-                                    ) {
-                                        LinkButton(
-                                            text = "Back to sign in",
-                                            enabled = !busy,
-                                            onClick = { vm.switchMode(AuthMode.Login) }
-                                        )
-                                    }
-                                }
-                            }
-
-                            val guest = {
-                                SessionManager.signOut()
-                                vm.reset()
-                                onSkip()
-                            }
-                            if (!SessionManager.isConfigured) {
-                                PrimaryButton(text = "Continue on this phone", onClick = guest)
-                            } else {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.Center
-                                ) {
-                                    LinkButton(
-                                        text = "Continue as guest",
-                                        enabled = !busy,
-                                        onClick = guest
-                                    )
                                 }
                             }
                         }
@@ -252,6 +229,61 @@ fun AuthScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun PasswordField(vm: AuthViewModel, label: String, onDone: () -> Unit) {
+    val colors = Tokito.colors
+    TokitoTextField(
+        value = vm.password,
+        onValueChange = { vm.password = it },
+        placeholder = "Password",
+        label = label,
+        leadingIcon = AppleSymbols.Lock,
+        keyboardType = KeyboardType.Password,
+        imeAction = ImeAction.Done,
+        onImeAction = onDone,
+        visualTransformation = if (vm.passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+        trailing = {
+            Box(
+                modifier = Modifier
+                    .size(Space.touch)
+                    .clip(CircleShape)
+                    .clickable(role = Role.Button) { vm.passwordVisible = !vm.passwordVisible },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = if (vm.passwordVisible) AppleSymbols.EyeSlash else AppleSymbols.Eye,
+                    contentDescription = if (vm.passwordVisible) "Hide password" else "Show password",
+                    tint = colors.textMid,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
+    )
+}
+
+@Composable
+private fun ResetSent(email: String, busy: Boolean, onResend: () -> Unit, onBack: () -> Unit) {
+    val colors = Tokito.colors
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(Space.m)
+    ) {
+        Icon(AppleSymbols.Envelope, contentDescription = null, tint = colors.accent, modifier = Modifier.size(40.dp))
+        Text("Check your email", style = MaterialTheme.typography.titleLarge, color = colors.textHigh)
+        Text(
+            text = "If $email has an account, a reset link is on its way. Open it on this phone to choose a new password.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = colors.textMid,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+        )
+        Spacer(Modifier.size(Space.xs))
+        PrimaryButton(text = "Back to sign in", onClick = onBack)
+        LinkButton(text = "Send it again", enabled = !busy, onClick = onResend)
     }
 }
 
@@ -269,23 +301,25 @@ private fun AuthDivider() {
     }
 }
 
+/**
+ * Google's button: Google logo, "Continue with Google", neutral surface. Same capsule shape and
+ * height as the primary button so the two read as a pair; the logo is never recoloured.
+ */
 @Composable
-private fun GoogleContinueButton(
-    enabled: Boolean = true,
-    onClick: () -> Unit
-) {
+private fun GoogleContinueButton(enabled: Boolean = true, onClick: () -> Unit) {
     val colors = Tokito.colors
     val interaction = remember { MutableInteractionSource() }
-    val shape = RoundedCornerShape(16.dp)
+    val container = if (colors.isDark) Color(0xFF131314) else Color.White
+    val outline = if (colors.isDark) Color(0xFF8E918F) else Color(0xFF747775)
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 52.dp)
             .pressScale(interaction, 0.97f)
-            .clip(shape)
-            .background(colors.surfaceRaised)
-            .border(0.75.dp, colors.cardBorder, shape)
+            .clip(CircleShape)
+            .background(container)
+            .border(0.75.dp, outline.copy(alpha = 0.6f), CircleShape)
             .clickable(
                 interactionSource = interaction,
                 indication = null,
@@ -298,11 +332,11 @@ private fun GoogleContinueButton(
         horizontalArrangement = Arrangement.Center
     ) {
         GoogleLogo(modifier = Modifier.size(20.dp))
-        Spacer(Modifier.size(Space.s))
+        Spacer(Modifier.size(Space.m))
         Text(
             text = "Continue with Google",
-            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-            color = colors.textHigh,
+            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
+            color = if (colors.isDark) Color(0xFFE3E3E3) else Color(0xFF1F1F1F),
             maxLines = 1
         )
     }

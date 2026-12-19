@@ -18,8 +18,8 @@ import javax.crypto.spec.SecretKeySpec
 /**
  * End-to-end encryption for backups, in the spirit of WhatsApp's encrypted backups: the key is
  * derived on the phone from a password only the user knows, and the server only ever receives
- * ciphertext. Without the password nobody can read a backup: not Tokito, not the server, not
- * Google or MongoDB.
+ * ciphertext. Without the password nobody can read a backup: not Tokito, not the storage provider, not
+ * Google or Supabase.
  *
  * Key: PBKDF2-HMAC-SHA256, 600,000 iterations (OWASP 2023), 16-byte random salt -> AES-256.
  *
