@@ -511,7 +511,7 @@ private fun PersonalDetailsContent(
         }
 
         if (documentsOrNull == null) skeletonSection("docs-loading", rows = 2)
-        else insetSection(key = "docs", header = "Documents") {
+        else insetSection(key = "docs", header = T.s(R.string.pf_docs_h)) {
             if (documents.isEmpty()) {
                 row("none") {
                     InsetRow(
@@ -531,11 +531,11 @@ private fun PersonalDetailsContent(
             row("first") { FieldRow(T.s(R.string.pf_first), firstName, { firstName = it }, T.s(R.string.dv_name_first), capitalize = true) }
             row("last") { FieldRow(T.s(R.string.pf_last), lastName, { lastName = it }, T.s(R.string.pf_last_name), capitalize = true) }
         }
-        insetSection(key = "contact", header = "Contact") {
+        insetSection(key = "contact", header = T.s(R.string.pf_contact_h)) {
             row("email") { FieldRow(T.s(R.string.auth_email), email, { email = it }, T.s(R.string.auth_email_ph), KeyboardType.Email) }
-            row("phone") { FieldRow(T.s(R.string.pf_phone), phone, { phone = it }, "Number", KeyboardType.Phone) }
+            row("phone") { FieldRow(T.s(R.string.pf_phone), phone, { phone = it }, T.s(R.string.pf_phone_ph), KeyboardType.Phone) }
         }
-        insetSection(key = "more", header = "More") {
+        insetSection(key = "more", header = T.s(R.string.pf_more_h)) {
             row("dob") {
                 DateFieldRow(
                     label = T.s(R.string.pf_birthday),

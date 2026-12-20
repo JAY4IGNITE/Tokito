@@ -341,7 +341,7 @@ class AssistantIntentDispatcher(
         }
 
         // Unhandled open-ended question when no LLM is downloaded or generation failed
-        Log.w(tag, "No model answer available for: $lower")
+        Log.w(tag, "No model answer available")
         val activeModelName = ModelCatalog.getModelById(activeModelId)?.name ?: "Instant Mode"
         val fallback = if (!hasInstalledLlm) {
             """

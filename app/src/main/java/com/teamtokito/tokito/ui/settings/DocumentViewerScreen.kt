@@ -209,7 +209,7 @@ fun DocumentViewerScreen(documentId: Long, onDeleted: () -> Unit, onBack: (() ->
             T.s(R.string.dv_f_ration) to fields.rationCardNumber
         ).filter { it.second.isNotBlank() }
         if (rows.isNotEmpty()) {
-            insetSection(key = "fields", header = "What Tokito read") {
+            insetSection(key = "fields", header = T.s(R.string.dv_read_h)) {
                 rows.forEach { (label, value) ->
                     row(label) { InsetRow(title = label, subtitle = value, subtitleLines = 4) }
                 }

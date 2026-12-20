@@ -157,7 +157,7 @@ class TtsEngine(private val context: Context) : TextToSpeech.OnInitListener {
                 Log.e(tag, "TTS speak() failed with $result")
                 finished()
             } else {
-                Log.d(tag, "Speaking: $cleanText")
+                Log.d(tag, "Speaking ${cleanText.length} chars")
             }
         } else {
             Log.e(tag, "TTS not ready yet")

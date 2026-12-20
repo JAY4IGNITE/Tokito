@@ -35,7 +35,6 @@ import com.teamtokito.tokito.db.CapturedEvent
 import com.teamtokito.tokito.db.entities.AutomationHistory
 import com.teamtokito.tokito.ui.components.ActivityRingMetric
 import com.teamtokito.tokito.ui.components.AppMenuButton
-import com.teamtokito.tokito.ui.components.AppleActivityCard
 import com.teamtokito.tokito.ui.components.AppleSymbols
 import com.teamtokito.tokito.ui.components.BarIconButton
 import com.teamtokito.tokito.ui.components.CommitmentRow
@@ -45,8 +44,6 @@ import com.teamtokito.tokito.ui.components.HeaderStyle
 import com.teamtokito.tokito.ui.components.Inset
 import com.teamtokito.tokito.ui.components.InsetRow
 import com.teamtokito.tokito.ui.components.LargeTitleScaffold
-import com.teamtokito.tokito.ui.components.NotificationStack
-import com.teamtokito.tokito.ui.components.NotificationStackItem
 import com.teamtokito.tokito.ui.components.SegmentedTabs
 import com.teamtokito.tokito.ui.components.ShortcutPillTile
 import com.teamtokito.tokito.ui.components.Space

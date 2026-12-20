@@ -87,6 +87,8 @@ class TokitoApp : Application() {
         // A killed backup or restore can leave decrypted copies behind; remove them on every start.
         // Done before any worker can start, so it can never delete a live backup's files.
         listOf("backup", "restore", "backup-plain.db").forEach { java.io.File(cacheDir, it).deleteRecursively() }
+        // Same for the temporary copy of a PDF that was being read or viewed.
+        cacheDir.listFiles { f -> f.name.endsWith(".pdf") }?.forEach { it.delete() }
         appScope.launch {
             // Raw notification text (bank messages, OTPs) is kept 30 days, not forever.
             runCatching { database.notificationDao().deleteOlderThan(System.currentTimeMillis() - 30L * 24 * 3_600_000) }

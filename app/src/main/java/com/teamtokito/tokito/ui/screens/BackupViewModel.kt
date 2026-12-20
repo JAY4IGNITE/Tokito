@@ -169,6 +169,9 @@ class BackupViewModel(application: Application) : AndroidViewModel(application) 
             try {
                 Backend.deleteBackup()
                 serverMeta = null
+                // Otherwise the next automatic backup would put back what was just deleted.
+                BackupManager.setSchedule(appContext, BackupManager.Frequency.Off, status.wifiOnly)
+                status = BackupManager.status(appContext)
                 onSuccess()
             } catch (cancel: CancellationException) {
                 throw cancel
@@ -192,7 +195,7 @@ class BackupViewModel(application: Application) : AndroidViewModel(application) 
 
     fun signOut() {
         if (working != null) return
-        BackupManager.signOut(appContext)
+        SessionManager.signOut()
         signedIn = false
         serverMeta = null
         serverChecked = false
@@ -204,8 +207,11 @@ class BackupViewModel(application: Application) : AndroidViewModel(application) 
 
     private suspend fun handleAuthFailure(e: BackendException) {
         when (e.code) {
-            401 -> {
-                BackupManager.signOut(appContext)
+            // Still signed in but no token: the refresh couldn't reach the server, so keep the session.
+            401 -> if (SessionManager.getAccessToken() == null && SessionManager.verified) {
+                error = "Couldn't reach the backup server. Check your connection."
+            } else {
+                SessionManager.signOut()
                 signedIn = false
                 serverMeta = null
                 serverChecked = false
@@ -214,7 +220,7 @@ class BackupViewModel(application: Application) : AndroidViewModel(application) 
             403 -> {
                 runCatching { SessionManager.reloadUser() }
                 if (!SessionManager.verified) {
-                    BackupManager.signOut(appContext)
+                    SessionManager.signOut()
                     signedIn = false
                 }
                 error = "Verify your email address before syncing backups."

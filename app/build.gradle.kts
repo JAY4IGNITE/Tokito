@@ -15,6 +15,12 @@ val localProperties = Properties().apply {
     if (file.exists()) file.inputStream().use { load(it) }
 }
 
+// Supabase and Google keys may also sit in the git-ignored .env; local.properties wins.
+val dotEnv = Properties().apply {
+    val file = rootProject.file(".env")
+    if (file.exists()) file.inputStream().use { load(it) }
+}
+
 // The one place the version lives: tokito.versionName in gradle.properties, as MAJOR.MINOR.PATCH.
 // versionCode is derived from it so every release is strictly greater than the last, and the
 // release workflow refuses a tag that doesn't match it.
@@ -46,9 +52,12 @@ android {
         versionName = tokitoVersionName
 
         // Supabase and Google sign-in keys. Read from
-        // local.properties so no project config is committed; blank means "not set up".
-        fun local(key: String, default: String = "") =
-            "\"${localProperties.getProperty(key, default)}\""
+        // local.properties or .env so no project config is committed; blank means "not set up".
+        fun local(key: String): String {
+            val value = listOf(localProperties, dotEnv).map { it.getProperty(key).orEmpty().trim().trim('"', '\'') }
+                .firstOrNull { it.isNotEmpty() }.orEmpty()
+            return "\"$value\""
+        }
         for (key in listOf(
             "SUPABASE_URL",
             "SUPABASE_PUBLISHABLE_KEY",

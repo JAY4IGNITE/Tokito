@@ -797,4 +797,27 @@
     <string name="rs_mail_ai">AI సహాయకుడికి ఆదేశాలు ఇవ్వడానికి రాసిన టెక్స్ట్ ఉంది</string>
     <string name="c_off">ఆఫ్</string>
     <string name="td_pending">పెండింగ్</string>
+    <string name="st_capture">క్యాప్చర్</string>
+    <string name="st_about">గురించి</string>
+    <string name="st_version">వెర్షన్ %1$s</string>
+    <string name="st_applock_unavail">ఆన్ చేయడానికి పరికర సెట్టింగ్‌లలో స్క్రీన్ లాక్ సెట్ చేయండి</string>
+    <string name="st_speech_android">Android</string>
+    <string name="st_voice_system_d">Android స్పీచ్ ద్వారా Ask సమాధానాలను చదివి వినిపించడానికి</string>
+    <string name="st_stop_preview">ప్రివ్యూ ఆపండి</string>
+    <string name="bk_auto_h">ఆటోమేటిక్ బ్యాకప్‌లు</string>
+    <string name="bk_sign_out">సైన్ అవుట్</string>
+    <string name="pr_trained">మూల్యాంకనం: %1$s</string>
+    <string name="pr_source_breakdown">UCI SMS: %1$s · రూపొందించిన భారతీయ టెంప్లేట్‌లు: %2$s</string>
+    <string name="pr_model_caveat">టెంప్లేట్ సందేశాలు నిజమైన సందేశాల కంటే క్రమబద్ధంగా ఉంటాయి; వాస్తవిక అంచనాకు UCI SMS స్కోర్‌ను చూడండి.</string>
+    <string name="ds_status_ok">కనెక్ట్ అయింది</string>
+    <string name="pf_docs_h">పత్రాలు</string>
+    <string name="pf_contact_h">సంప్రదింపు</string>
+    <string name="pf_more_h">మరిన్ని</string>
+    <string name="pf_phone_ph">నంబర్</string>
+    <string name="dv_read_h">Tokito చదివినవి</string>
+    <string name="em_to_label">వరకు</string>
+    <string name="em_to_ph">recipient@example.com</string>
+    <string name="auth_or">లేదా</string>
+    <string name="rl_rate_limited">చాలా ఎక్కువ ప్రయత్నాలు. %1$d సెకన్లు వేచి ఉండండి.</string>
+    <string name="rl_need_unlock">%1$sకి మారడానికి మీ ఫింగర్‌ప్రింట్ లేదా PINతో అన్‌లాక్ చేయండి.</string>
 </resources>

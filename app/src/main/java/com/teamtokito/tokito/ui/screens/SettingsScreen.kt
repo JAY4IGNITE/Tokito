@@ -46,6 +46,11 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.animation.animateContentSize
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
+import androidx.compose.foundation.shape.CircleShape
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -156,13 +161,30 @@ fun SettingsScreen(
     val upiApps = remember(refresh) { com.teamtokito.tokito.security.UpiRouter.installedUpiApps(context) }
     var defaultUpiPkg by remember(refresh) { mutableStateOf(com.teamtokito.tokito.security.UpiRouter.preferredUpiPackage(context)) }
     var pickingUpi by remember { mutableStateOf(false) }
-    val activeModelName = remember(refresh) {
-        val activeId = com.teamtokito.tokito.models.ModelCatalog.getActiveModelId(context)
-        com.teamtokito.tokito.models.ModelCatalog.getModelById(activeId)?.name ?: "Rule-Based Regex"
-    }
     var pickingBrowser by remember { mutableStateOf(false) }
     var showStoredDetails by remember { mutableStateOf(false) }
     val roleLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { refresh++ }
+    val voiceScope = androidx.compose.runtime.rememberCoroutineScope()
+    val canChangeSettings = remember(refresh) {
+        com.teamtokito.tokito.security.Rbac.can(context, com.teamtokito.tokito.security.Permission.ChangeSettings)
+    }
+    var dnsOn by remember(refresh) { mutableStateOf(com.teamtokito.tokito.net.DnsGuardService.isOn(context)) }
+    val dnsBlockedCount = remember(refresh, dnsOn) { com.teamtokito.tokito.net.DnsGuardService.blockedCount(context) }
+    fun verifyDnsStarted() {
+        voiceScope.launch {
+            repeat(6) {
+                delay(200)
+                val active = com.teamtokito.tokito.net.DnsGuardService.isOn(context)
+                if (active) {
+                    dnsOn = true
+                    refresh++
+                    return@launch
+                }
+            }
+            dnsOn = com.teamtokito.tokito.net.DnsGuardService.isOn(context)
+            refresh++
+        }
+    }
 
     fun openAppInfo() {
         try {
@@ -190,48 +212,66 @@ fun SettingsScreen(
     }
 
     var showLanguageDialog by remember { mutableStateOf(false) }
-    var dnsOn by remember { mutableStateOf(com.teamtokito.tokito.net.DnsGuardService.isOn(context)) }
     val dnsConsent = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { r ->
-        if (r.resultCode == android.app.Activity.RESULT_OK) { com.teamtokito.tokito.net.DnsGuardService.start(context); dnsOn = true }
+        if (r.resultCode == android.app.Activity.RESULT_OK) {
+            com.teamtokito.tokito.net.DnsGuardService.start(context)
+            verifyDnsStarted()
+        } else {
+            dnsOn = com.teamtokito.tokito.net.DnsGuardService.isOn(context)
+        }
     }
     val voicePreview = remember { com.teamtokito.tokito.voice.NeuralTts(context) }
+    var previewingNeuralDir by remember { mutableStateOf<String?>(null) }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { voicePreview.release() } }
-    val voiceScope = androidx.compose.runtime.rememberCoroutineScope()
     var voiceGender by remember { mutableStateOf(com.teamtokito.tokito.voice.VoiceCatalog.gender(context)) }
     if (showLanguageDialog) {
         val selected = com.teamtokito.tokito.ui.AppLanguage.current(context)
         AlertDialog(
             onDismissRequest = { showLanguageDialog = false },
+            shape = MaterialTheme.shapes.extraLarge,
             containerColor = colors.surface,
-            title = { Text(androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.language_title), color = colors.textHigh) },
+            title = { Text(androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.language_title), style = MaterialTheme.typography.titleLarge, color = colors.textHigh) },
             text = {
                 Column {
                     com.teamtokito.tokito.ui.AppLanguage.options.forEach { option ->
+                        val isSelected = option.code == selected
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
                                 .clickable {
+                                    haptics.tick()
                                     showLanguageDialog = false
-                                    if (option.code != selected) {
+                                    if (!isSelected) {
                                         generateSequence(context) { (it as? android.content.ContextWrapper)?.baseContext }
                                             .filterIsInstance<android.app.Activity>().firstOrNull()
                                             ?.let { com.teamtokito.tokito.ui.AppLanguage.set(it, option.code) }
                                     }
                                 }
-                                .padding(vertical = Space.m),
+                                .padding(horizontal = Space.xs, vertical = Space.s),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            androidx.compose.material3.RadioButton(selected = option.code == selected, onClick = null)
+                            RadioButton(
+                                selected = isSelected,
+                                onClick = null,
+                                colors = RadioButtonDefaults.colors(
+                                    selectedColor = colors.accent,
+                                    unselectedColor = colors.textMid
+                                )
+                            )
                             Spacer(Modifier.width(Space.m))
                             Text(
                                 option.nativeName.ifEmpty { androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.language_system) },
-                                style = MaterialTheme.typography.bodyLarge, color = colors.textHigh
+                                style = MaterialTheme.typography.bodyLarge.copy(
+                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
+                                ),
+                                color = colors.textHigh
                             )
                         }
                     }
                 }
             },
-            confirmButton = {}
+            confirmButton = { LinkButton(text = T.s(R.string.c_done), onClick = { showLanguageDialog = false }) }
         )
     }
 
@@ -248,7 +288,23 @@ fun SettingsScreen(
             )
         }
 
-        if (matches("profile", "personal", "details", "id", "autofill", "backup", "appearance", "theme", "glass", "liquid", "font")) {
+        val showProfile = matches("profile", "personal", "details", "id", "autofill", "backup", "appearance", "theme", "glass", "liquid", "font", "language", "hindi", "telugu", "english", "भाषा", "భాష")
+        val showSyncRow = matches("sync", "laptop", "block", "devices")
+        val showProtectionRow = matches("protection", "scam", "model", "accuracy", "speed", "trusted")
+        val showRolesRow = matches("roles", "users", "family", "admin", "audit", "privacy")
+        val showReplayRow = matches("onboarding", "tour", "replay", "welcome")
+        val showProtectionSection = showSyncRow || showProtectionRow || showRolesRow || showReplayRow
+        val showWebProtection = matches("web protection", "dns", "vpn", "phishing", "all apps", "block")
+        val showVoiceMode = matches("voice", "voices", "male", "female", "speak", "आवाज़", "స్వరం")
+        val showSecurity = matches("security", "app lock", "lock", "fingerprint", "biometric", "timer")
+        val showAccess = matches("access", "capture", "deadlines", "notifications", "microphone", "calendar", "permissions")
+        val showLinks = matches("links", "linkguard", "scanguard", "qr", "upi", "payment", "browser", "safe browsing", "google")
+        val showModels = matches("on this phone", "language model", "llm", "listening", "voice", "tts", "stt", "speech", "email", "gmail", "mail")
+        val showStored = matches("stored", "clear", "commitments", "tasks", "found", "knows", "did", "conversation", "storage", "data")
+        val showErase = matches("erase", "delete", "reset", "wipe")
+        val showAbout = matches("about", "tokito", "version")
+
+        if (showProfile) {
             insetSection(key = "profile") {
                 if (matches("profile", "local account", profileName.orEmpty())) {
                     row("profile", separatorInset = Inset.iconInset) {
@@ -324,30 +380,30 @@ fun SettingsScreen(
             }
         }
 
-        if (matches("sync", "laptop", "block", "devices", "roles", "family", "admin", "audit", "onboarding", "tour", "privacy")) {
+        if (showProtectionSection) {
             insetSection(key = "protection") {
-                row("sync", separatorInset = Inset.iconInset) {
+                if (showSyncRow) row("sync", separatorInset = Inset.iconInset) {
                     InsetRow(
                         title = androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.st_sync_title),
                         subtitle = androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.st_sync_sub),
                         icon = AppleSymbols.ShieldAlert, iconTint = colors.accent, chevron = true, onClick = onOpenSync
                     )
                 }
-                row("protection", separatorInset = Inset.iconInset) {
+                if (showProtectionRow) row("protection", separatorInset = Inset.iconInset) {
                     InsetRow(
                         title = androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.pr_title),
                         subtitle = androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.st_protection_sub),
                         icon = AppleSymbols.Shield, iconTint = colors.accent, chevron = true, onClick = onOpenProtection
                     )
                 }
-                row("roles", separatorInset = Inset.iconInset) {
+                if (showRolesRow) row("roles", separatorInset = Inset.iconInset) {
                     InsetRow(
                         title = androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.rl_title),
                         subtitle = androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.st_roles_sub),
                         icon = AppleSymbols.Person, iconTint = colors.accent, chevron = true, onClick = onOpenRoles
                     )
                 }
-                row("replay", separatorInset = Inset.iconInset) {
+                if (showReplayRow) row("replay", separatorInset = Inset.iconInset) {
                     InsetRow(
                         title = androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.st_replay),
                         icon = AppleSymbols.ArrowCounterClockwise, iconTint = colors.accent, onClick = onReplayOnboarding
@@ -356,23 +412,29 @@ fun SettingsScreen(
             }
         }
 
-        if (matches("web protection", "dns", "vpn", "phishing", "all apps", "block")) {
+        if (showWebProtection) {
             insetSection(key = "webprotection", footer = com.teamtokito.tokito.ui.T.s(com.teamtokito.tokito.R.string.dns_footer)) {
                 row("dns", separatorInset = Inset.iconInset) {
                     InsetRow(
                         title = com.teamtokito.tokito.ui.T.s(com.teamtokito.tokito.R.string.dns_title),
-                        subtitle = if (dnsOn) com.teamtokito.tokito.ui.T.s(com.teamtokito.tokito.R.string.dns_on_sub, com.teamtokito.tokito.net.DnsGuardService.blockedCount(context))
+                        subtitle = if (dnsOn) com.teamtokito.tokito.ui.T.s(com.teamtokito.tokito.R.string.dns_on_sub, dnsBlockedCount)
                                    else com.teamtokito.tokito.ui.T.s(com.teamtokito.tokito.R.string.dns_off_sub),
-                        icon = AppleSymbols.Shield, iconTint = colors.accent,
+                        icon = AppleSymbols.Shield, iconTint = if (dnsOn) colors.accent else colors.textMid,
                         trailing = {
                             SquishSwitch(checked = dnsOn, onCheckedChange = { want ->
-                                if (!want) { com.teamtokito.tokito.net.DnsGuardService.stop(context); dnsOn = false }
-                                else if (!com.teamtokito.tokito.security.Rbac.require(context, com.teamtokito.tokito.security.Permission.ChangeSettings)) {
+                                if (!com.teamtokito.tokito.security.Rbac.require(context, com.teamtokito.tokito.security.Permission.ChangeSettings)) {
                                     com.teamtokito.tokito.ui.components.Messages.show(com.teamtokito.tokito.ui.T.s(com.teamtokito.tokito.R.string.rl_forbidden))
+                                } else if (!want) {
+                                    com.teamtokito.tokito.net.DnsGuardService.stop(context)
+                                    dnsOn = false
                                 } else {
                                     val consent = com.teamtokito.tokito.net.DnsGuardService.consentIntent(context)
-                                    if (consent == null) { com.teamtokito.tokito.net.DnsGuardService.start(context); dnsOn = true }
-                                    else dnsConsent.launch(consent)
+                                    if (consent == null) {
+                                        com.teamtokito.tokito.net.DnsGuardService.start(context)
+                                        verifyDnsStarted()
+                                    } else {
+                                        dnsConsent.launch(consent)
+                                    }
                                 }
                             })
                         }
@@ -381,28 +443,79 @@ fun SettingsScreen(
             }
         }
 
-        if (matches("voice", "voices", "male", "female", "speak", "आवाज़", "స్వరం")) {
+        if (showVoiceMode) {
             insetSection(key = "voicemode", header = com.teamtokito.tokito.ui.T.s(com.teamtokito.tokito.R.string.vm_voices_h), footer = com.teamtokito.tokito.ui.T.s(com.teamtokito.tokito.R.string.vm_voices_f)) {
-                com.teamtokito.tokito.voice.VoiceCatalog.all.forEach { v ->
+                row("voice-gender") {
+                    Column(modifier = Modifier.padding(Space.m)) {
+                        com.teamtokito.tokito.ui.components.SegmentedTabs(
+                            options = listOf(
+                                T.s(R.string.vm_female),
+                                T.s(R.string.vm_male)
+                            ),
+                            selectedIndex = if (voiceGender == com.teamtokito.tokito.voice.VoiceGender.Female) 0 else 1,
+                            onSelect = { idx ->
+                                if (!com.teamtokito.tokito.security.Rbac.require(context, com.teamtokito.tokito.security.Permission.ChangeSettings)) {
+                                    com.teamtokito.tokito.ui.components.Messages.show(T.s(R.string.rl_forbidden))
+                                } else {
+                                    val next = if (idx == 0) com.teamtokito.tokito.voice.VoiceGender.Female else com.teamtokito.tokito.voice.VoiceGender.Male
+                                    voiceGender = next
+                                    com.teamtokito.tokito.voice.VoiceCatalog.setGender(context, next)
+                                    haptics.tick()
+                                }
+                            }
+                        )
+                    }
+                }
+                com.teamtokito.tokito.voice.VoiceCatalog.all.filter { it.gender == voiceGender }.forEach { v ->
                     row("voice-${v.dir}", separatorInset = Inset.iconInset) {
                         val langName = com.teamtokito.tokito.ui.T.s(when (v.lang) {
                             com.teamtokito.tokito.voice.VoiceLang.EN -> com.teamtokito.tokito.R.string.vm_lang_en
                             com.teamtokito.tokito.voice.VoiceLang.HI -> com.teamtokito.tokito.R.string.vm_lang_hi
                             com.teamtokito.tokito.voice.VoiceLang.TE -> com.teamtokito.tokito.R.string.vm_lang_te
                         })
-                        val genderName = com.teamtokito.tokito.ui.T.s(if (v.gender == com.teamtokito.tokito.voice.VoiceGender.Female) com.teamtokito.tokito.R.string.vm_female else com.teamtokito.tokito.R.string.vm_male)
+                        val isPlaying = previewingNeuralDir == v.dir
                         InsetRow(
-                            title = "${v.name}",
-                            subtitle = "$langName · $genderName",
-                            icon = AppleSymbols.Speaker, iconTint = colors.accent,
-                            value = if (voiceGender == v.gender) com.teamtokito.tokito.ui.T.s(com.teamtokito.tokito.R.string.c_selected) else null,
+                            title = v.name,
+                            subtitle = langName,
+                            icon = AppleSymbols.Speaker,
+                            iconTint = if (isPlaying) colors.accent else colors.textMid,
+                            trailing = {
+                                IconButton(onClick = {
+                                    if (isPlaying) {
+                                        voicePreview.stop()
+                                        previewingNeuralDir = null
+                                    } else {
+                                        haptics.tick()
+                                        previewingNeuralDir = v.dir
+                                        voiceScope.launch {
+                                            voicePreview.stop()
+                                            if (voicePreview.available(v)) {
+                                                voicePreview.speak(com.teamtokito.tokito.voice.VoiceCatalog.sample(v.lang), v)
+                                            } else {
+                                                com.teamtokito.tokito.ui.components.Messages.show(com.teamtokito.tokito.ui.T.s(com.teamtokito.tokito.R.string.vm_no_voice))
+                                            }
+                                            if (previewingNeuralDir == v.dir) previewingNeuralDir = null
+                                        }
+                                    }
+                                }) {
+                                    Icon(
+                                        imageVector = if (isPlaying) AppleSymbols.Speaker else AppleSymbols.PlayFill,
+                                        contentDescription = if (isPlaying) T.s(R.string.st_stop_preview) else T.s(R.string.st_preview, v.name),
+                                        tint = colors.accent
+                                    )
+                                }
+                            },
                             onClick = {
-                                voiceGender = v.gender
-                                com.teamtokito.tokito.voice.VoiceCatalog.setGender(context, v.gender)
+                                haptics.tick()
+                                previewingNeuralDir = v.dir
                                 voiceScope.launch {
                                     voicePreview.stop()
-                                    if (voicePreview.available(v)) voicePreview.speak(com.teamtokito.tokito.voice.VoiceCatalog.sample(v.lang), v)
-                                    else com.teamtokito.tokito.ui.components.Messages.show(com.teamtokito.tokito.ui.T.s(com.teamtokito.tokito.R.string.vm_no_voice))
+                                    if (voicePreview.available(v)) {
+                                        voicePreview.speak(com.teamtokito.tokito.voice.VoiceCatalog.sample(v.lang), v)
+                                    } else {
+                                        com.teamtokito.tokito.ui.components.Messages.show(com.teamtokito.tokito.ui.T.s(com.teamtokito.tokito.R.string.vm_no_voice))
+                                    }
+                                    if (previewingNeuralDir == v.dir) previewingNeuralDir = null
                                 }
                             }
                         )
@@ -411,16 +524,7 @@ fun SettingsScreen(
             }
         }
 
-        val showSecurity = matches("security", "app lock", "lock", "fingerprint", "biometric", "timer")
-        val showAccess = matches("access", "notifications", "microphone", "calendar", "permissions")
-        val showLinks = matches("links", "linkguard", "scanguard", "qr", "upi", "payment", "browser", "safe browsing", "google")
-        val showModels = matches("on this phone", "language model", "llm", "listening", "voice", "tts", "stt", activeModelName, "email", "gmail", "mail")
-        val showStored = matches("stored", "clear", "commitments", "tasks", "found", "knows", "did", "conversation")
-        val showErase = matches("erase", "delete", "reset", "wipe")
-        val showAbout = matches("about", "tokito", "version", "sentinel")
-        val showProfile = matches("profile", "personal", "details", "id", "autofill", "backup", "appearance", "theme", "glass", "liquid", "font")
-
-        if (q.isNotEmpty() && !showProfile && !showSecurity && !showAccess && !showLinks && !showModels && !showStored && !showErase && !showAbout) {
+        if (q.isNotEmpty() && !showProfile && !showProtectionSection && !showWebProtection && !showVoiceMode && !showSecurity && !showAccess && !showLinks && !showModels && !showStored && !showErase && !showAbout) {
             item(key = "settings-empty") {
                 EmptyState(
                     icon = AppleSymbols.Search,
@@ -438,16 +542,21 @@ fun SettingsScreen(
                 row("applock", Inset.iconInset) {
                     InsetRow(
                         title = T.s(R.string.st_applock),
+                        subtitle = if (!lockAvailable) T.s(R.string.st_applock_unavail) else null,
                         icon = AppleSymbols.Lock,
-                        iconTint = colors.accent,
-                        enabled = lockAvailable,
+                        iconTint = if (lockAvailable) colors.accent else colors.textMid,
+                        enabled = lockAvailable && canChangeSettings,
                         trailing = {
                             SquishSwitch(
                                 checked = appLock,
                                 enabled = lockAvailable,
                                 onCheckedChange = { on ->
-                                    AppLock.setEnabled(context, on)
-                                    appLock = on
+                                    if (!com.teamtokito.tokito.security.Rbac.require(context, com.teamtokito.tokito.security.Permission.ChangeSettings)) {
+                                        com.teamtokito.tokito.ui.components.Messages.show(T.s(R.string.rl_forbidden))
+                                    } else {
+                                        AppLock.setEnabled(context, on)
+                                        appLock = on
+                                    }
                                 }
                             )
                         }
@@ -485,7 +594,7 @@ fun SettingsScreen(
                                             .widthIn(min = 216.dp)
                                             .border(0.75.dp, colors.cardBorder, RoundedCornerShape(16.dp))
                                     ) {
-                                        LockTimingOptions.forEachIndexed { index, (ms, label) ->
+                                        lockTimingOptions().forEachIndexed { index, (ms, label) ->
                                             val selected = lockAfter == ms
                                             Row(
                                                 modifier = Modifier
@@ -521,7 +630,7 @@ fun SettingsScreen(
                                                     color = if (selected) colors.textHigh else colors.textHigh.copy(alpha = 0.9f)
                                                 )
                                             }
-                                            if (index < LockTimingOptions.lastIndex) {
+                                            if (index < lockTimingOptions().lastIndex) {
                                                 HorizontalDivider(color = colors.separator, thickness = 0.5.dp)
                                             }
                                         }
@@ -535,7 +644,7 @@ fun SettingsScreen(
         }
 
         if (showAccess) {
-            insetSection(key = "capture", header = "Capture") {
+            insetSection(key = "capture", header = T.s(R.string.st_capture)) {
                 row("deadlines", Inset.iconInset) { CapturePreference(T.s(R.string.st_find), "watch_deadlines") }
             }
             insetSection(
@@ -567,7 +676,7 @@ fun SettingsScreen(
                         title = T.s(R.string.pm_links),
                         icon = AppleSymbols.Shield,
                         iconTint = if (linkOpener) colors.accent else colors.textMid,
-                        value = if (linkOpener) "On" else null,
+                        value = if (linkOpener) T.s(R.string.c_on) else null,
                         onClick = {
                             roleLauncher.launch(
                                 if (linkOpener) BrowserRouter.defaultAppsSettingsIntent() else BrowserRouter.becomeLinkOpenerIntent(context)
@@ -635,7 +744,7 @@ fun SettingsScreen(
                         subtitle = T.s(R.string.st_speech_d),
                         icon = AppleSymbols.Waveform,
                         iconTint = colors.info,
-                        value = if (android.speech.SpeechRecognizer.isRecognitionAvailable(context)) "Android" else T.s(R.string.st_unavailable)
+                        value = if (android.speech.SpeechRecognizer.isRecognitionAvailable(context)) T.s(R.string.st_speech_android) else T.s(R.string.st_unavailable)
                     )
                 }
                 row("tts", Inset.iconInset) {
@@ -679,13 +788,19 @@ fun SettingsScreen(
         if (showErase) {
             insetSection(key = "erase") {
                 row("erase") {
-                    InsetRow(title = T.s(R.string.st_erase), destructive = true, onClick = { confirm = T.s(R.string.st_erase_q) to clear.everything })
+                    InsetRow(title = T.s(R.string.st_erase), destructive = true, onClick = {
+                        if (!com.teamtokito.tokito.security.Rbac.require(context, com.teamtokito.tokito.security.Permission.ChangeSettings)) {
+                            com.teamtokito.tokito.ui.components.Messages.show(T.s(R.string.rl_forbidden))
+                        } else {
+                            confirm = T.s(R.string.st_erase_q) to clear.everything
+                        }
+                    })
                 }
             }
         }
 
         if (showAbout) {
-            insetSection(key = "about", header = "About") {
+            insetSection(key = "about", header = T.s(R.string.st_about)) {
                 row("version") {
                     InsetRow(
                         title = "Tokito",
@@ -696,7 +811,7 @@ fun SettingsScreen(
                                 modifier = Modifier.size(44.dp)
                             )
                         },
-                        value = "Version ${com.teamtokito.tokito.BuildConfig.VERSION_NAME}"
+                        value = T.s(R.string.st_version, com.teamtokito.tokito.BuildConfig.VERSION_NAME)
                     )
                 }
             }
@@ -826,7 +941,7 @@ private fun PermissionRow(
         subtitle = reason,
         icon = icon,
         iconTint = if (granted) colors.accent else colors.textMid,
-        value = if (granted) "On" else null,
+        value = if (granted) T.s(R.string.c_on) else null,
         onClick = if (granted) null else onAllow,
         trailing = if (granted) null else { { LinkButton(text = T.s(R.string.c_allow), onClick = onAllow) } }
     )
@@ -842,7 +957,7 @@ private fun StoredRow(title: String, count: Int, onClear: () -> Unit) {
     )
 }
 
-private val LockTimingOptions = listOf(
+private fun lockTimingOptions(): List<Pair<Long, String>> = listOf(
     0L to T.s(R.string.st_immediately),
     60_000L to T.s(R.string.st_after1),
     300_000L to T.s(R.string.st_after5),
@@ -850,7 +965,7 @@ private val LockTimingOptions = listOf(
 )
 
 private fun lockAfterLabel(ms: Long): String =
-    LockTimingOptions.firstOrNull { it.first == ms }?.second
+    lockTimingOptions().firstOrNull { it.first == ms }?.second
         ?: if (ms <= 0L) T.s(R.string.st_immediately) else T.s(R.string.st_afterN, ms / 60_000L)
 
 @Composable
@@ -918,7 +1033,7 @@ private fun VoiceSelectionSheet(
             )
             Spacer(Modifier.height(Space.xs))
             Text(
-                T.s(R.string.st_voice_d),
+                T.s(R.string.st_voice_system_d),
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.textMid
             )
@@ -928,6 +1043,7 @@ private fun VoiceSelectionSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f, fill = false)
+                    .animateContentSize()
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -938,16 +1054,17 @@ private fun VoiceSelectionSheet(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(if (isSelected) colors.accentWash else colors.surfaceRaised)
+                            .clip(RoundedCornerShape(Space.fieldRadius))
+                            .background(if (isSelected) colors.accentWash else colors.cardTranslucent)
                             .border(
-                                width = if (isSelected) 1.dp else 0.5.dp,
-                                color = if (isSelected) colors.accent else colors.separator,
-                                shape = RoundedCornerShape(12.dp)
+                                width = if (isSelected) 1.dp else 0.75.dp,
+                                color = if (isSelected) colors.accent else colors.cardBorder,
+                                shape = RoundedCornerShape(Space.fieldRadius)
                             )
                             .clickable {
                                 haptics.confirm()
                                 onSelectVoice(voice)
+                                previewingVoiceId = voice.id
                                 ttsEngine?.previewVoice(voice) {
                                     previewingVoiceId = null
                                 }
@@ -969,9 +1086,9 @@ private fun VoiceSelectionSheet(
                                 )
                                 Box(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .background(if (isSelected) colors.accent else colors.fill)
-                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                        .clip(CircleShape)
+                                        .background(if (isSelected) colors.accentFill else colors.fill)
+                                        .padding(horizontal = 8.dp, vertical = 2.dp)
                                 ) {
                                     Text(
                                         voice.persona,
@@ -982,14 +1099,14 @@ private fun VoiceSelectionSheet(
                                 if (voice.isRecommended) {
                                     Box(
                                         modifier = Modifier
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .background(colors.accent.copy(alpha = 0.15f))
-                                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                                            .clip(CircleShape)
+                                            .background(colors.accentTint)
+                                            .padding(horizontal = 8.dp, vertical = 2.dp)
                                     ) {
                                         Text(
                                             T.s(R.string.c_default),
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = colors.accent
+                                            color = colors.accentText
                                         )
                                     }
                                 }
@@ -1042,14 +1159,19 @@ private fun VoiceSelectionSheet(
 
 @Composable
 private fun CapturePreference(title: String, key: String) {
-    val prefs = LocalContext.current.getSharedPreferences("tokito_prefs", 0)
+    val context = LocalContext.current
+    val prefs = context.getSharedPreferences("tokito_prefs", 0)
     var enabled by remember(key) { mutableStateOf(prefs.getBoolean(key, true)) }
     InsetRow(title = title, trailing = {
         SquishSwitch(
             checked = enabled,
             onCheckedChange = {
-                prefs.edit().putBoolean(key, it).apply()
-                enabled = it
+                if (!com.teamtokito.tokito.security.Rbac.require(context, com.teamtokito.tokito.security.Permission.ChangeSettings)) {
+                    com.teamtokito.tokito.ui.components.Messages.show(T.s(R.string.rl_forbidden))
+                } else {
+                    prefs.edit().putBoolean(key, it).apply()
+                    enabled = it
+                }
             },
             modifier = Modifier.semantics { contentDescription = title }
         )

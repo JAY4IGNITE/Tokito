@@ -646,7 +646,7 @@ private fun ComposeEmailSheet(
                     )
                 }
             }
-            TokitoTextField(value = to, onValueChange = { to = it }, label = "To", placeholder = "recipient@example.com")
+            TokitoTextField(value = to, onValueChange = { to = it }, label = T.s(R.string.em_to_label), placeholder = T.s(R.string.em_to_ph))
             TokitoTextField(value = subject, onValueChange = { subject = it }, label = T.s(R.string.em_subject), placeholder = T.s(R.string.em_subject_ph))
             TokitoTextField(value = body, onValueChange = { body = it }, label = T.s(R.string.em_message), placeholder = T.s(R.string.em_write_ph), singleLine = false)
             Spacer(Modifier.height(Space.xs))

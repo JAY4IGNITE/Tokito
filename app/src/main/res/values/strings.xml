@@ -800,4 +800,27 @@ Don\'t click links or reply. Open Tokito to see why.</string>
     <string name="rs_mail_ai">Contains text written to give orders to an AI assistant</string>
     <string name="c_off">Off</string>
     <string name="td_pending">Pending</string>
+    <string name="st_capture">Capture</string>
+    <string name="st_about">About</string>
+    <string name="st_version">Version %1$s</string>
+    <string name="st_applock_unavail">Set a screen lock in device Settings to enable</string>
+    <string name="st_speech_android">Android</string>
+    <string name="st_voice_system_d">Used when reading Ask replies aloud via Android speech</string>
+    <string name="st_stop_preview">Stop preview</string>
+    <string name="bk_auto_h">Automatic backups</string>
+    <string name="bk_sign_out">Sign out</string>
+    <string name="pr_trained">Evaluated %1$s</string>
+    <string name="pr_source_breakdown">UCI SMS: %1$s · Generated Indian templates: %2$s</string>
+    <string name="pr_model_caveat">Template messages are more regular than real texts; rely on the UCI SMS score as the conservative estimate.</string>
+    <string name="ds_status_ok">Connected</string>
+    <string name="pf_docs_h">Documents</string>
+    <string name="pf_contact_h">Contact</string>
+    <string name="pf_more_h">More</string>
+    <string name="pf_phone_ph">Number</string>
+    <string name="dv_read_h">What Tokito read</string>
+    <string name="em_to_label">To</string>
+    <string name="em_to_ph">recipient@example.com</string>
+    <string name="auth_or">or</string>
+    <string name="rl_rate_limited">Too many tries. Wait %1$d seconds.</string>
+    <string name="rl_need_unlock">Unlock with your fingerprint or PIN to switch to %1$s.</string>
 </resources>
