@@ -13,10 +13,9 @@ import java.io.File
 class ExtractionEngineDynamicTest {
 
     @Test
-    fun testCatalogShipsExactlyOneLanguageModel() {
+    fun testCatalogHasBundledModelAndOptionalPlus() {
         val llms = ModelCatalog.models.filter { ModelCatalog.isLlmModel(it) }
-        assertEquals(1, llms.size)
-        assertEquals(ModelCatalog.ID_QWEN, llms.single().id)
+        assertEquals(listOf(ModelCatalog.ID_QWEN, ModelCatalog.ID_GEMMA), llms.map { it.id })
         assertNotNull(ModelCatalog.getModelById(ModelCatalog.ID_RULE_BASED))
     }
 
