@@ -64,6 +64,7 @@ object ThreatSync {
     private const val DISCOVERY_TIMEOUT_MS = 2_500L
     private const val MAX_HISTORY = 200
     private const val MAX_DEVICE_NAME = 40
+    private const val MAX_RESPONSE_BYTES = 1024 * 1024
     private val limiter = RateLimiter(SYNCS_PER_WINDOW, SYNC_WINDOW_MS)
 
     @Volatile private var loaded = false
@@ -76,6 +77,8 @@ object ThreatSync {
     private var cursor = 0L
     private var seq = 0L
     private var peerSeq = 0L
+    private var lastSyncAt = 0L
+    private var lastHost: String? = null
     @Volatile private var blocked: Set<String> = emptySet()
 
     private fun b64(b: ByteArray) = Base64.getEncoder().encodeToString(b)
@@ -94,6 +97,7 @@ object ThreatSync {
             SyncEvent(o.getString("id"), o.getLong("ts"), o.getString("dir"), o.getString("peer"), o.getString("kind"), o.getString("value"), o.getString("action"), o.getString("status"), o.getLong("ms"), o.getString("reason"))
         } } } ?: emptyList()
         lamport = root.optLong("lamport"); cursor = root.optLong("cursor"); seq = root.optLong("seq"); peerSeq = root.optLong("peerSeq")
+        lastSyncAt = root.optLong("lastSyncAt"); lastHost = root.optString("lastHost").takeIf { it.isNotBlank() }
         recompute()
     }
 
@@ -102,14 +106,19 @@ object ThreatSync {
     @Synchronized
     private fun persist(context: Context) {
         val root = JSONObject().put("lamport", lamport).put("cursor", cursor).put("seq", seq).put("peerSeq", peerSeq)
+            .put("lastSyncAt", lastSyncAt)
             .put("items", JSONArray(items.values.map { it.toJson() })).put("outbox", JSONArray(outbox.map { it.toJson() }))
             .put("history", JSONArray(history.takeLast(MAX_HISTORY).map { JSONObject().put("id", it.id).put("ts", it.ts).put("dir", it.direction).put("peer", it.peerName).put("kind", it.kind).put("value", it.value).put("action", it.action).put("status", it.status).put("ms", it.latencyMs).put("reason", it.reason) }))
+        lastHost?.let { root.put("lastHost", it) }
         me?.let { root.put("me", JSONObject().put("id", it.deviceId).put("edPk", b64(it.edPk)).put("edSk", b64(it.edSk)).put("xPk", b64(it.xPk)).put("xSk", b64(it.xSk))) }
         peer?.let { root.put("peer", it.toJson()) }
         Vault.write(context, FILE, root.toString().toByteArray())
     }
 
     fun pairedWith(context: Context): String? { ensureLoaded(context); return peer?.name }
+    fun lastSyncTime(context: Context): Long { ensureLoaded(context); return lastSyncAt }
+    fun lastConnectedHost(context: Context): String? { ensureLoaded(context); return lastHost ?: peer?.hosts?.firstOrNull() }
+    fun peerPort(context: Context): Int? { ensureLoaded(context); return peer?.port }
     fun blockedDomains(context: Context): List<String> { ensureLoaded(context); return blocked.sorted() }
     fun history(context: Context): List<SyncEvent> { ensureLoaded(context); return history.asReversed() }
     /** This phone's fingerprint and the laptop's, to compare with the laptop's screen. Null until paired. */
@@ -138,6 +147,8 @@ object ThreatSync {
         persist(context)
     }
 
+    private class AgentRejected(message: String) : IllegalStateException(message)
+
     /** Pairs with the laptop whose QR [code] was scanned: proves we hold its one-time secret, checks it holds it too. Returns the laptop's fingerprint. */
     suspend fun pair(context: Context, code: String): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
@@ -148,25 +159,58 @@ object ThreatSync {
                 .put("ed25519_pubkey", b64(id.edPk)).put("x25519_pubkey", b64(id.xPk))
                 .put("proof", SyncCrypto.proof(q.secret, "pair", id.deviceId, b64(id.edPk), b64(id.xPk), q.deviceId)).toString()
             var last: Exception? = null
-            for (host in (q.hosts + discover(context, q.deviceId)).distinct()) {
+            // Try advertised Wi-Fi addresses first; fall back to mDNS only if none respond.
+            val attempt: suspend (String) -> String? = { host ->
                 try {
                     val (status, text) = post(host, q.port, "/pair", body)
-                    if (status != 201) error("The laptop refused to pair. Start pairing again on the laptop and scan within two minutes.")
-                    if (JSONObject(text).optString("ack") != SyncCrypto.proof(q.secret, "ack", q.deviceId, id.deviceId)) error("The laptop could not prove it is the one that showed the code.")
-                    synchronized(this@ThreatSync) { peer = Peer.from(q); peerSeq = 0; cursor = 0; persist(context) }
+                    when (status) {
+                        429 -> throw AgentRejected("Too many pairing attempts. Wait a minute and try again.")
+                        403 -> throw AgentRejected("Pairing code expired or already used. Generate a new code on the laptop and try again within 2 minutes.")
+                        !in 200..299 -> throw AgentRejected("The laptop refused to pair (HTTP $status). Start pairing again on the laptop.")
+                    }
+                    if (status != 201) throw AgentRejected("The laptop refused to pair. Start pairing again on the laptop and scan within two minutes.")
+                    if (JSONObject(text).optString("ack") != SyncCrypto.proof(q.secret, "ack", q.deviceId, id.deviceId)) {
+                        throw AgentRejected("The laptop could not prove it is the one that showed the code.")
+                    }
+                    val promoted = (listOf(host) + q.hosts).distinct()
+                    val newPeer = Peer(q.deviceId, q.name, q.edPk, q.xPk, promoted, q.port)
+                    synchronized(this@ThreatSync) {
+                        peer = newPeer
+                        peerSeq = 0
+                        cursor = 0
+                        lastHost = host
+                        persist(context)
+                    }
+                    ThreatSyncWorker.refresh(context)
                     AuditLog.record(context, "sync.pair", "ok", q.deviceId)
-                    return@runCatching q.fingerprint
-                } catch (e: Exception) { last = e }
+                    q.fingerprint
+                } catch (e: AgentRejected) {
+                    throw e
+                } catch (e: Exception) {
+                    last = e
+                    null
+                }
+            }
+            for (host in q.hosts.distinct()) {
+                attempt(host)?.let { return@runCatching it }
+            }
+            for (host in discover(context, q.deviceId).filterNot { it in q.hosts }) {
+                attempt(host)?.let { return@runCatching it }
             }
             AuditLog.record(context, "sync.pair", "failed", "")
-            throw last ?: IllegalStateException("No laptop address to try.")
+            val reason = last?.message?.takeIf { it.isNotBlank() }
+            throw IllegalStateException(
+                if (reason != null) "Could not reach the laptop on this Wi-Fi ($reason). Check both devices are on the same network and port ${q.port} is allowed in the firewall."
+                else "No reachable laptop address found on this Wi-Fi."
+            )
         }
     }
 
     fun unpair(context: Context) {
         ensureLoaded(context)
-        peer = null; outbox.clear()
+        peer = null; outbox.clear(); lastSyncAt = 0L; lastHost = null
         persist(context)
+        ThreatSyncWorker.refresh(context)
         AuditLog.record(context, "sync.unpair", "ok", "")
     }
 
@@ -200,22 +244,49 @@ object ThreatSync {
             val t0 = System.currentTimeMillis()
             val env = SyncCrypto.seal(id, keys.tx, mySeq, JSONObject().put("cursor", cursor).put("items", JSONArray(sending.map { it.toJson() })))
             var lastError: Exception? = null
-            for (host in (p.hosts + discover(context, p.deviceId)).distinct()) {
+            val tryHost: (String) -> Int? = { host ->
                 try {
                     val (status, text) = post(host, p.port, "/sync", env.toString())
-                    if (status == 429) error("The laptop says too many requests. Wait a minute.")
-                    if (status != 200) error("The laptop refused the request ($status). Pair again if it keeps happening.")
-                    val reply = SyncCrypto.open(JSONObject(text), p.edPk, keys.rx)
-                    val theirSeq = JSONObject(text).getLong("seq")
+                    when (status) {
+                        429 -> throw AgentRejected("The laptop says too many requests. Wait a minute.")
+                        400 -> throw AgentRejected("The laptop refused the sync (400). Make sure phone and laptop clocks match within 60 s, or unpair and pair again.")
+                        !in 200..299 -> throw AgentRejected("The laptop refused the request ($status). Pair again if it keeps happening.")
+                    }
+                    val replyObj = JSONObject(text)
+                    val reply = SyncCrypto.open(replyObj, p.edPk, keys.rx)
+                    val theirSeq = replyObj.optLong("seq", -1L)
                     if (theirSeq <= peerSeq) throw SyncCrypto.Refused("replayed")
+                    // Remember working host first so future syncs avoid dead DHCP addresses.
+                    synchronized(this@ThreatSync) {
+                        lastSyncAt = System.currentTimeMillis()
+                        lastHost = host
+                        if (p.hosts.firstOrNull() != host) {
+                            peer = Peer(p.deviceId, p.name, p.edPk, p.xPk, (listOf(host) + p.hosts).distinct(), p.port)
+                        }
+                    }
                     applyReply(context, p, sending, reply, theirSeq, System.currentTimeMillis() - t0)
                     AuditLog.record(context, "sync", "ok", host)
-                    return@runCatching blocked.size
-                } catch (e: Exception) { lastError = e }
+                    blocked.size
+                } catch (e: AgentRejected) {
+                    throw e
+                } catch (e: SyncCrypto.Refused) {
+                    throw e
+                } catch (e: Exception) {
+                    lastError = e
+                    null
+                }
             }
-            synchronized(this@ThreatSync) { sending.forEach { addHistory(row("out", p.name, it, "failed", 0, lastError?.message.orEmpty().take(120))) }; persist(context) }
+            for (host in p.hosts.distinct()) {
+                tryHost(host)?.let { return@runCatching it }
+            }
+            // Only wait for mDNS when none of the known addresses responded.
+            for (host in discover(context, p.deviceId).filterNot { it in p.hosts }) {
+                tryHost(host)?.let { return@runCatching it }
+            }
+            val msg = lastError?.message?.takeIf { it.isNotBlank() } ?: "No reachable laptop address."
+            synchronized(this@ThreatSync) { sending.forEach { addHistory(row("out", p.name, it, "failed", 0, msg.take(120))) }; persist(context) }
             AuditLog.record(context, "sync", "failed", "")
-            throw lastError ?: IllegalStateException("No laptop address to try.")
+            throw IllegalStateException("Could not reach ${p.name} on port ${p.port} ($msg). Check both devices share the same Wi-Fi and firewall rules.")
         }
     }
 
@@ -264,7 +335,16 @@ object ThreatSync {
                 write("POST $path HTTP/1.1\r\nHost: $host\r\nContent-Type: application/json\r\nContent-Length: ${bytes.size}\r\nConnection: close\r\n\r\n".toByteArray())
                 write(bytes); flush()
             }
-            val raw = s.getInputStream().readBytes().toString(Charsets.UTF_8)
+            val input = s.getInputStream()
+            val out = java.io.ByteArrayOutputStream()
+            val buf = ByteArray(8192)
+            while (true) {
+                val n = input.read(buf)
+                if (n < 0) break
+                if (out.size() + n > MAX_RESPONSE_BYTES) error("Laptop response too large.")
+                out.write(buf, 0, n)
+            }
+            val raw = out.toString(Charsets.UTF_8.name())
             val status = raw.substringBefore("\r\n").split(' ').getOrNull(1)?.toIntOrNull() ?: 0
             val headers = raw.substringBefore("\r\n\r\n").lowercase()
             var payload = raw.substringAfter("\r\n\r\n", "")

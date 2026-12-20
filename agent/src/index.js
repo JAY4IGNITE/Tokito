@@ -27,6 +27,15 @@ const { applyBlocklist } = require("./blocker");
   try { applyBlocklist(config.hostsFile, store.domains(), path.join(config.dataDir, "hosts.bak")); } catch (e) { log.warn(`${e.message}. Blocking will not work until the agent runs with those rights, or HOSTS_FILE points somewhere writable.`); }
 
   const server = createServer({ store, config });
+  let bonjour = null;
+  const shutdown = (sig) => {
+    log.warn("shutting down", { signal: sig });
+    try { bonjour && bonjour.destroy(); } catch {}
+    server.close(() => process.exit(0));
+    setTimeout(() => process.exit(0), 5000).unref();
+  };
+  process.on("SIGTERM", () => shutdown("SIGTERM"));
+  process.on("SIGINT", () => shutdown("SIGINT"));
   server.listen(config.port, config.host, () => {
     console.log(`Tokito agent listening on :${config.port}`);
     if (fs.existsSync("/.dockerenv") && !process.env.PUBLIC_HOSTS) console.warn("Running in a container: the address inside Docker is unreachable from a phone. Set PUBLIC_HOSTS=<laptop Wi-Fi IP> in agent/.env.");
@@ -35,7 +44,8 @@ const { applyBlocklist } = require("./blocker");
     console.log("To pair a phone, run:  npm run pair   (needs TOKITO_USER and TOKITO_PASSWORD of a device owner)");
     try {
       const { Bonjour } = require("bonjour-service");
-      new Bonjour().publish({ name: `Tokito ${config.deviceName}`, type: "tokito", port: config.port, txt: { id: store.me.device_id, fp: store.fingerprint } });
+      bonjour = new Bonjour();
+      bonjour.publish({ name: `Tokito ${config.deviceName}`, type: "tokito", port: config.port, txt: { id: store.me.device_id, fp: store.fingerprint } });
       console.log("Announced on the local network as _tokito._tcp");
     } catch (e) { log.warn("mDNS unavailable, the QR code still carries the address", { error: e.message }); }
   });

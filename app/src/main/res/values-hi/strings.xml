@@ -820,4 +820,12 @@
     <string name="auth_or">या</string>
     <string name="rl_rate_limited">बहुत अधिक प्रयास। %1$d सेकंड प्रतीक्षा करें।</string>
     <string name="rl_need_unlock">%1$s पर स्विच करने के लिए अपने फ़िंगरप्रिंट या PIN से अनलॉक करें।</string>
+    <string name="ds_flagged">फ़्लैग किया गया</string>
+    <string name="ds_local">लोकल</string>
+    <string name="ds_last_sync">आखिरी सिंक %1$s</string>
+    <string name="ds_never_synced">अभी तक सिंक नहीं हुआ</string>
+    <string name="ds_paired_only">जुड़ गया, लेकिन पहला सिंक विफल रहा: %1$s</string>
+    <string name="ds_level_danger">उच्च जोखिम</string>
+    <string name="ds_level_caution">सावधानी</string>
+    <string name="ds_host_label">पता</string>
 </resources>

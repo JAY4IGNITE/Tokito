@@ -3,6 +3,22 @@ const path = require("path");
 const http = require("http");
 const crypto = require("crypto");
 const DASHBOARD_TEMPLATE = fs.readFileSync(path.join(__dirname, "dashboard.html"), "utf8");
+const QRCode = require("qrcode-terminal/vendor/QRCode");
+const QRErrorCorrectLevel = require("qrcode-terminal/vendor/QRCode/QRErrorCorrectLevel");
+
+function makeQrMatrix(text) {
+  const qr = new QRCode(-1, QRErrorCorrectLevel.L);
+  qr.addData(text);
+  qr.make();
+  const size = qr.getModuleCount();
+  const rows = [];
+  for (let r = 0; r < size; r++) {
+    let row = "";
+    for (let c = 0; c < size; c++) row += qr.isDark(r, c) ? "1" : "0";
+    rows.push(row);
+  }
+  return { size, rows };
+}
 const { hashPassword, verifyPassword, signToken, verifyToken } = require("./crypto");
 const { RateLimiter } = require("./ratelimit");
 const { cleanDomain, schemas, parse } = require("./validate");
@@ -28,7 +44,15 @@ function createServer({ store, config, now = Date.now }) {
   const send = (res, code, body, headers = {}) => {
     const out = typeof body === "string" || code < 400 ? body : { ...body, request_id: res.rid };
     const data = typeof out === "string" ? out : JSON.stringify(out);
-    res.writeHead(code, { "Content-Type": typeof out === "string" ? "text/html; charset=utf-8" : "application/json", "Content-Length": Buffer.byteLength(data), "X-Content-Type-Options": "nosniff", "X-Request-Id": res.rid, ...headers });
+    res.writeHead(code, {
+      "Content-Type": typeof out === "string" ? "text/html; charset=utf-8" : "application/json",
+      "Content-Length": Buffer.byteLength(data),
+      "X-Content-Type-Options": "nosniff",
+      "Referrer-Policy": "no-referrer",
+      "Cache-Control": "no-store",
+      "X-Request-Id": res.rid,
+      ...headers
+    });
     res.end(data);
   };
 
@@ -71,7 +95,21 @@ function createServer({ store, config, now = Date.now }) {
     }],
 
     // Pairing: only a device_owner starts it; the one-time secret is shown as a QR code for 120 seconds.
-    ["POST", /^\/api\/pair\/start$/, "devices:manage", "write", (c) => c.send(201, sync.pairStart(c.user, lanAddresses()))],
+    ["POST", /^\/api\/pair\/start$/, "devices:manage", "write", (c) => {
+      const payload = sync.pairStart(c.user, lanAddresses());
+      store.lastPairPayload = payload;
+      c.send(201, payload);
+    }],
+    ["GET", /^\/api\/pair\/qr$/, "devices:manage", "read", (c) => {
+      const p = store.pairing;
+      const payload = store.lastPairPayload;
+      if (!p || !payload || p.exp <= now() || p.secret !== payload.secret || p.owner !== c.user.sub) {
+        return c.send(404, { error: "no active pairing code" });
+      }
+      const { fingerprint: _fp, ...qrData } = payload;
+      const matrix = makeQrMatrix(JSON.stringify(qrData));
+      c.send(200, { ...matrix, expires_at: p.exp });
+    }],
     ["GET", /^\/api\/peers$/, "devices:manage", "read", (c) => c.send(200, { peers: Object.entries(store.state.peers).filter(([, p]) => p.group === c.user.group).map(([id, p]) => ({ device_id: id, name: p.name, since: p.since, fingerprint: require("./sodium").fingerprint(p.ed_pk, p.x_pk) })) })],
     ["DELETE", /^\/api\/peers\/([^/]+)$/, "devices:manage", "write", (c, m) => {
       const id = parse(schemas.peerId, m[1]);

@@ -34,6 +34,7 @@ function createSync({ store, config, now = Date.now }) {
     store.audit({ ...ctx, actor: p ? p.owner : "?", role: "device_owner", action: "device.pair", type: "device", resource: b.device_id, outcome: good ? "success" : "denied" });
     if (!good) return { ok: false };
     store.pairing = null; // one time
+    store.lastPairPayload = null;
     store.state.peers[b.device_id] = { name: b.name, ed_pk: b.ed25519_pubkey, x_pk: b.x25519_pubkey, role: "device_owner", owner: p.owner, group: p.group, since: now(), last_seq: 0 };
     store.save();
     return { ok: true, ack: proof(p.secret, "ack", store.me.device_id, b.device_id), fingerprint: store.fingerprint, peer_fingerprint: fingerprint(b.ed25519_pubkey, b.x25519_pubkey) };
