@@ -814,4 +814,18 @@
     <string name="ds_level_danger">उच्च जोखिम</string>
     <string name="ds_level_caution">सावधानी</string>
     <string name="ds_host_label">पता</string>
+    <string name="scanguard_widget_desc">QR कोड सुरक्षित रूप से स्कैन करें, दुर्भावनापूर्ण लिंक ब्लॉक करें और सत्यापित UPI ऐप खोलें</string>
+    <string name="tokito_widget_desc">होम स्क्रीन पर त्वरित Ask बार, वॉइस असिस्टेंट और ScanGuard</string>
+    <string name="nt_sm_channel">स्कैम संदेश अलर्ट</string>
+    <string name="nt_sm_channel_d">स्कैम जैसे दिखने वाले संदेशों की चेतावनियाँ</string>
+    <string name="nt_sm_title">%1$s से स्कैम जैसा संदेश</string>
+    <string name="nt_sm_body">यह ऐसा लगता है: %1$s। पैसे न भेजें, OTP न बताएँ, उसके लिंक न खोलें।</string>
+    <string name="sm_block">भेजने वाले को ब्लॉक करें</string>
+    <string name="sm_spoken">चेतावनी। यह संदेश स्कैम जैसा लगता है। %1$s</string>
+    <string name="nt_dns_channel">ब्लॉक की गई वेबसाइटें</string>
+    <string name="nt_dns_channel_d">बताता है कि Tokito ने कौन-सी वेबसाइट खुलने से रोकी</string>
+    <string name="nt_dns_title">Tokito ने एक वेबसाइट रोकी</string>
+    <string name="nt_dns_body_list">%1$s को रोका गया क्योंकि यह जानी-पहचानी फ़िशिंग सूची में है।</string>
+    <string name="nt_dns_body_user">%1$s को रोका गया क्योंकि आपने इसे ब्लॉक किया था।</string>
+    <string name="dns_unblock">अनब्लॉक करें</string>
 </resources>

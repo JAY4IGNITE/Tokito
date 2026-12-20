@@ -814,4 +814,18 @@
     <string name="ds_level_danger">అధిక ప్రమాదం</string>
     <string name="ds_level_caution">జాగ్రత్త</string>
     <string name="ds_host_label">చిరునామా</string>
+    <string name="scanguard_widget_desc">QR కోడ్‌లను సురక్షితంగా స్కాన్ చేయండి, హానికర లింక్‌లను బ్లాక్ చేయండి, ధృవీకరించిన UPI యాప్‌లను తెరవండి</string>
+    <string name="tokito_widget_desc">త్వరిత Ask బార్, వాయిస్ అసిస్టెంట్ మరియు ScanGuard మీ హోమ్ స్క్రీన్‌పై</string>
+    <string name="nt_sm_channel">స్కామ్ సందేశ అలర్ట్‌లు</string>
+    <string name="nt_sm_channel_d">స్కామ్‌లా కనిపించే సందేశాల గురించి హెచ్చరికలు</string>
+    <string name="nt_sm_title">%1$s నుండి స్కామ్‌లా కనిపించే సందేశం</string>
+    <string name="nt_sm_body">ఇది ఇలా కనిపిస్తోంది: %1$s. డబ్బు పంపకండి, OTP చెప్పకండి, అందులోని లింక్‌లు తెరవకండి.</string>
+    <string name="sm_block">పంపినవారిని బ్లాక్ చేయి</string>
+    <string name="sm_spoken">హెచ్చరిక. ఈ సందేశం స్కామ్‌లా ఉంది. %1$s</string>
+    <string name="nt_dns_channel">బ్లాక్ చేసిన వెబ్‌సైట్లు</string>
+    <string name="nt_dns_channel_d">Tokito ఏ వెబ్‌సైట్ లోడ్ కాకుండా ఆపిందో వివరిస్తుంది</string>
+    <string name="nt_dns_title">Tokito ఒక వెబ్‌సైట్‌ను ఆపింది</string>
+    <string name="nt_dns_body_list">%1$s తెలిసిన ఫిషింగ్ జాబితాలో ఉన్నందున ఆపబడింది.</string>
+    <string name="nt_dns_body_user">%1$s ను మీరు బ్లాక్ చేసినందున ఆపబడింది.</string>
+    <string name="dns_unblock">అన్‌బ్లాక్ చేయి</string>
 </resources>

@@ -87,4 +87,17 @@ class NotificationCapturePipelineTest {
         val extracted = ExtractionEngine.ruleBased(taskNotification)
         assertTrue(extracted?.what?.isNotBlank() == true)
     }
+
+    @Test
+    fun aDetectedScamIsBlockedOrIgnoredFromTheAlertButtons() {
+        val text = "Dear customer, your electricity power will be disconnected at 9:30 PM due to unpaid bill. Contact electrical officer immediately."
+        assertTrue("the alert is only raised for a detected threat", threatClassifier.evaluate(text).isThreat)
+        val key = com.teamtokito.tokito.security.ThreatReview.senderKey("com.whatsapp", "  +91 98765 43210 ")
+        assertEquals("com.whatsapp|+91 98765 43210", key)
+        val ignored = com.teamtokito.tokito.security.ThreatReview.withTrust(org.json.JSONObject(), key)
+        assertTrue("Ignore trusts the sender", com.teamtokito.tokito.security.ThreatReview.contains(ignored, "trusted", key))
+        val blocked = com.teamtokito.tokito.security.ThreatReview.withBlock(ignored, key)
+        assertTrue("Block marks the sender", com.teamtokito.tokito.security.ThreatReview.contains(blocked, "blocked", key))
+        assertFalse("Block overrides a trust", com.teamtokito.tokito.security.ThreatReview.contains(blocked, "trusted", key))
+    }
 }

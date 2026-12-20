@@ -816,4 +816,16 @@ Don\'t click links or reply. Open Tokito to see why.</string>
     <string name="ds_level_danger">High risk</string>
     <string name="ds_level_caution">Caution</string>
     <string name="ds_host_label">Address</string>
+    <string name="nt_sm_channel">Scam message alerts</string>
+    <string name="nt_sm_channel_d">Warnings about messages whose wording looks like a scam</string>
+    <string name="nt_sm_title">Possible scam message from %1$s</string>
+    <string name="nt_sm_body">This looks like: %1$s. Do not send money, share an OTP or open links in it.</string>
+    <string name="sm_block">Block sender</string>
+    <string name="sm_spoken">Warning. This message looks like a scam. %1$s</string>
+    <string name="nt_dns_channel">Blocked websites</string>
+    <string name="nt_dns_channel_d">Explains when Tokito stops a website from loading</string>
+    <string name="nt_dns_title">Tokito blocked a website</string>
+    <string name="nt_dns_body_list">%1$s was stopped because it is on the known phishing list.</string>
+    <string name="nt_dns_body_user">%1$s was stopped because you blocked it.</string>
+    <string name="dns_unblock">Unblock</string>
 </resources>

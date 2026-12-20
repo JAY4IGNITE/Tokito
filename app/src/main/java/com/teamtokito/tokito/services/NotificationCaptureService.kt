@@ -168,6 +168,7 @@ class NotificationCaptureService : NotificationListenerService() {
             com.teamtokito.tokito.security.ThreatReview.flag(applicationContext, com.teamtokito.tokito.security.ThreatReview.Flag(
                 System.currentTimeMillis(), senderKey, title.ifBlank { packageName }, "message", com.teamtokito.tokito.sync.SyncCrypto.indicator(text), ((threatVerdict?.similarity ?: modelScore) * 100).toInt()))
             com.teamtokito.tokito.security.AuditLog.record(applicationContext, "threat." + (threatVerdict?.category ?: "text"), "flagged", com.teamtokito.tokito.sync.SyncCrypto.indicator(text))
+            com.teamtokito.tokito.security.ScamTextNotifier.show(applicationContext, senderKey, title.ifBlank { packageName }, humanCategory)
             app.database.taskDao().insertTask(
                 Task(
                     title = T.s(R.string.nt_scam_title, humanCategory),
