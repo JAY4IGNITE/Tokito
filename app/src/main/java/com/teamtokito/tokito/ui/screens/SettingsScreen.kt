@@ -40,6 +40,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -745,6 +746,44 @@ fun SettingsScreen(
                         icon = AppleSymbols.Waveform,
                         iconTint = colors.info,
                         value = if (android.speech.SpeechRecognizer.isRecognitionAvailable(context)) T.s(R.string.st_speech_android) else T.s(R.string.st_unavailable)
+                    )
+                }
+                row("llm-plus", Inset.iconInset) {
+                    val dl by com.teamtokito.tokito.models.ModelDownloader.state.collectAsState()
+                    var plusInstalled by remember(dl) { mutableStateOf(com.teamtokito.tokito.models.ModelCatalog.isInstalled(context, com.teamtokito.tokito.models.ModelCatalog.ID_GEMMA)) }
+                    val running = dl as? com.teamtokito.tokito.models.DownloadState.Running
+                    InsetRow(
+                        title = T.s(R.string.st_plus),
+                        subtitle = when {
+                            running != null -> T.s(R.string.st_plus_cancel)
+                            dl is com.teamtokito.tokito.models.DownloadState.Failed -> T.s(R.string.st_plus_failed)
+                            plusInstalled -> T.s(R.string.st_plus_remove)
+                            else -> T.s(R.string.st_plus_d)
+                        },
+                        icon = AppleSymbols.Waveform,
+                        iconTint = colors.accent,
+                        value = when {
+                            running != null -> "${running.done * 100 / running.total}%"
+                            plusInstalled -> T.s(R.string.st_plus_on)
+                            else -> "2.5 GB"
+                        },
+                        onClick = {
+                            val app = context.applicationContext as com.teamtokito.tokito.TokitoApp
+                            when {
+                                running != null -> com.teamtokito.tokito.models.ModelDownloader.cancel(context)
+                                plusInstalled -> confirm = T.s(R.string.st_plus_q) to {
+                                    com.teamtokito.tokito.models.ModelDownloader.delete(context)
+                                    voiceScope.launch {
+                                        app.extractionEngine?.let { it.unloadModel(); it.activeModelPath = com.teamtokito.tokito.models.ModelCatalog.getActiveModelPath(context) }
+                                        plusInstalled = false
+                                    }
+                                    Unit
+                                }
+                                else -> com.teamtokito.tokito.models.ModelDownloader.start(context) {
+                                    app.extractionEngine?.let { it.unloadModel(); it.activeModelPath = com.teamtokito.tokito.models.ModelCatalog.getActiveModelPath(context) }
+                                }
+                            }
+                        }
                     )
                 }
                 row("tts", Inset.iconInset) {

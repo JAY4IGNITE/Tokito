@@ -820,4 +820,11 @@
     <string name="auth_or">లేదా</string>
     <string name="rl_rate_limited">చాలా ఎక్కువ ప్రయత్నాలు. %1$d సెకన్లు వేచి ఉండండి.</string>
     <string name="rl_need_unlock">%1$sకి మారడానికి మీ ఫింగర్‌ప్రింట్ లేదా PINతో అన్‌లాక్ చేయండి.</string>
+    <string name="st_plus">Tokito AI Plus</string>
+    <string name="st_plus_d">తెలుగు, హిందీలో మెరుగైన సమాధానాల కోసం పెద్ద మోడల్‌ను డౌన్‌లోడ్ చేయండి. ఇది ఈ ఫోన్‌లోనే నడుస్తుంది.</string>
+    <string name="st_plus_cancel">డౌన్‌లోడ్ ఆపడానికి నొక్కండి</string>
+    <string name="st_plus_failed">డౌన్‌లోడ్ కాలేదు. మళ్ళీ ప్రయత్నించడానికి నొక్కండి.</string>
+    <string name="st_plus_remove">తొలగించడానికి నొక్కండి</string>
+    <string name="st_plus_on">ఆన్</string>
+    <string name="st_plus_q">Tokito AI Plus తొలగించాలా? చాట్ మళ్ళీ అంతర్నిర్మిత మోడల్‌ను వాడుతుంది.</string>
 </resources>

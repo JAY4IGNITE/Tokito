@@ -4,6 +4,8 @@ package com.teamtokito.tokito.services
 object ChatOutputCleaner {
 
     fun clean(raw: String): String = unwrapSnippet(raw)
+        .replace(Regex("(?s)<\\|channel>.*?<channel\\|>"), "") // Gemma 4 thinking block
+        .substringBefore("<turn|>")
         .substringBefore("\nQ:")
         .substringBefore("\nUser:")
         .substringBefore("<end_of_turn>")

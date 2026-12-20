@@ -216,7 +216,7 @@ object ChatContextManager {
         val currentTurnOverhead = when (promptFormat) {
             PromptFormat.COMPLETION -> countTokens("User: $cleanQuery\nAssistant:")
             PromptFormat.CHATML -> countTokens("<|im_start|>user\n$cleanQuery<|im_end|>\n<|im_start|>assistant\n")
-            PromptFormat.GEMMA -> countTokens("<start_of_turn>user\n$cleanQuery<end_of_turn>\n<start_of_turn>model\n")
+            PromptFormat.GEMMA -> countTokens("<|turn>user\n$cleanQuery<turn|>\n<|turn>model\n")
         }
 
         val availableHistoryTokens = (maxPromptTokens - systemTokens - groundingTokens - currentTurnOverhead - 24).coerceAtLeast(0)
@@ -438,9 +438,9 @@ object ChatContextManager {
         GEMMA
     }
 
-    // The bundled model (Qwen 3.5) is trained on ChatML.
-    @Suppress("UNUSED_PARAMETER")
-    private fun promptFormatFor(modelId: String?): PromptFormat = PromptFormat.CHATML
+    // The bundled model (Qwen 3.5) is trained on ChatML; the optional download (Gemma 4) has its own turns.
+    private fun promptFormatFor(modelId: String?): PromptFormat =
+        if (modelId == ModelCatalog.ID_GEMMA) PromptFormat.GEMMA else PromptFormat.CHATML
 
     private fun formatTurn(turn: ChatHistoryEntity, format: PromptFormat): String {
         val msg = clampText(turn.message, 420)
@@ -455,7 +455,7 @@ object ChatContextManager {
             }
             PromptFormat.GEMMA -> {
                 val role = if (turn.role == "user") "user" else "model"
-                "<start_of_turn>$role\n$msg<end_of_turn>"
+                "<|turn>$role\n$msg<turn|>"
             }
         }
     }
@@ -491,14 +491,14 @@ object ChatContextManager {
                 append("<|im_start|>assistant\n")
             }
             PromptFormat.GEMMA -> {
-                append("<start_of_turn>system\n")
+                append("<bos><|turn>system\n")
                 append(systemBlock)
                 if (groundingBlock.isNotBlank()) append("\n\n").append(groundingBlock)
                 if (!summaryBlock.isNullOrBlank()) append("\n\n").append(summaryBlock)
-                append("<end_of_turn>\n")
+                append("<turn|>\n")
                 keptTurns.forEach { append(formatTurn(it, PromptFormat.GEMMA)).append("\n") }
-                append("<start_of_turn>user\n").append(currentQuery).append("<end_of_turn>\n")
-                append("<start_of_turn>model\n")
+                append("<|turn>user\n").append(currentQuery).append("<turn|>\n")
+                append("<|turn>model\n")
             }
         }
     }

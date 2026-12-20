@@ -823,4 +823,11 @@ Don\'t click links or reply. Open Tokito to see why.</string>
     <string name="auth_or">or</string>
     <string name="rl_rate_limited">Too many tries. Wait %1$d seconds.</string>
     <string name="rl_need_unlock">Unlock with your fingerprint or PIN to switch to %1$s.</string>
+    <string name="st_plus">Tokito AI Plus</string>
+    <string name="st_plus_d">Download a larger model for much better Telugu and Hindi answers. Runs on this phone.</string>
+    <string name="st_plus_cancel">Tap to cancel the download</string>
+    <string name="st_plus_failed">Download failed. Tap to try again.</string>
+    <string name="st_plus_remove">Tap to remove it</string>
+    <string name="st_plus_on">On</string>
+    <string name="st_plus_q">Remove Tokito AI Plus? Chat goes back to the built-in model.</string>
 </resources>

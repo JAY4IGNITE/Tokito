@@ -820,4 +820,11 @@
     <string name="auth_or">या</string>
     <string name="rl_rate_limited">बहुत अधिक प्रयास। %1$d सेकंड प्रतीक्षा करें।</string>
     <string name="rl_need_unlock">%1$s पर स्विच करने के लिए अपने फ़िंगरप्रिंट या PIN से अनलॉक करें।</string>
+    <string name="st_plus">Tokito AI Plus</string>
+    <string name="st_plus_d">तेलुगु और हिंदी के बेहतर उत्तरों के लिए बड़ा मॉडल डाउनलोड करें। यह इसी फ़ोन पर चलता है।</string>
+    <string name="st_plus_cancel">डाउनलोड रोकने के लिए छुएँ</string>
+    <string name="st_plus_failed">डाउनलोड नहीं हो पाया। फिर कोशिश करने के लिए छुएँ।</string>
+    <string name="st_plus_remove">हटाने के लिए छुएँ</string>
+    <string name="st_plus_on">चालू</string>
+    <string name="st_plus_q">Tokito AI Plus हटाएँ? चैट फिर से अंतर्निहित मॉडल पर चलेगी।</string>
 </resources>

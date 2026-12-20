@@ -21,6 +21,8 @@ data class ModelItem(
 object ModelCatalog {
 
     const val ID_QWEN = "qwen-3.5-0.8b"
+    const val ID_GEMMA = "gemma-4-e2b"
+    const val GEMMA_URL = "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/main/gemma-4-E2B-it.litertlm"
     const val ID_LAYA = "laya-decision-engine"
     const val ID_RULE_BASED = "rule-based-nlp"
 
@@ -40,6 +42,13 @@ object ModelCatalog {
             sizeBytes = 486_539_264L,
             fileName = "qwen3.5-0.8b-mixed48.litertlm", contextLengthTokens = 3072
         ),
+        // Optional download: much better Telugu and Hindi than the bundled model.
+        ModelItem(
+            id = ID_GEMMA,
+            name = "Tokito AI Plus",
+            sizeBytes = 2_481_831_936L,
+            fileName = "gemma-4-E2B-it.litertlm", contextLengthTokens = 4096
+        ),
         ModelItem(id = ID_LAYA, name = "LAYA", sizeBytes = 0L, fileName = "", isRuleBased = true, contextLengthTokens = 2048),
         ModelItem(id = ID_RULE_BASED, name = "Instant Mode", sizeBytes = 0L, fileName = "", isRuleBased = true, contextLengthTokens = 2048)
     )
@@ -51,6 +60,7 @@ object ModelCatalog {
 
     fun warmCache(context: Context) {
         installedCache[ID_QWEN] = isInstalledInDir(getModelDir(context), ID_QWEN)
+        installedCache[ID_GEMMA] = isInstalledInDir(getModelDir(context), ID_GEMMA)
     }
 
     fun getModelById(id: String): ModelItem? = models.find { it.id == id }
@@ -84,11 +94,14 @@ object ModelCatalog {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_LAYA_ENABLED, true)
 
     /** The language model once it is ready, Instant Mode until then. */
-    fun getActiveModelId(context: Context): String =
-        if (isInstalled(context, ID_QWEN)) ID_QWEN else ID_RULE_BASED
+    fun getActiveModelId(context: Context): String = when {
+        isInstalled(context, ID_GEMMA) -> ID_GEMMA
+        isInstalled(context, ID_QWEN) -> ID_QWEN
+        else -> ID_RULE_BASED
+    }
 
     fun getActiveModelPath(context: Context): String? =
-        if (isInstalled(context, ID_QWEN)) getModelFile(context, ID_QWEN).absolutePath else null
+        getActiveModelId(context).takeIf { !getModelById(it)!!.isRuleBased }?.let { getModelFile(context, it).absolutePath }
 
     fun maxContextTokensFor(modelId: String?, requestedLimit: Int? = null): Int {
         val modelMax = getModelById(modelId.orEmpty())?.contextLengthTokens ?: 1280

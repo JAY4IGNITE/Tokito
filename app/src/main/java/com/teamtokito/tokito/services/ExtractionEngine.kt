@@ -110,6 +110,14 @@ class ExtractionEngine(
         if (llmInference == null && !path.isNullOrBlank() && File(path).exists()) {
             Log.d(TAG, "On-Demand: Loading LLM into RAM for active inference from $path")
             llmInference = loadModel(path)
+            if (llmInference == null && isGemmaPath(path)) {
+                // A downloaded model this build cannot run is removed, so chat falls back to the bundled one.
+                Log.w(TAG, "The downloaded model failed to load; removing it and using the bundled model")
+                File(path).delete()
+                ModelCatalog.invalidateCache()
+                activeModelPath = ModelCatalog.getActiveModelPath(context)
+                llmInference = activeModelPath?.let { loadModel(it) }
+            }
             if (llmInference != null) {
                 lastInferenceMode = activeModelLabel ?: "On-Device LLM"
             }
@@ -194,7 +202,7 @@ class ExtractionEngine(
         runCatching { marker.writeText("${failures + 1}:$version") }
 
         return try {
-            val catalogModel = ModelCatalog.getModelById(ModelCatalog.ID_QWEN)
+            val catalogModel = ModelCatalog.getModelById(if (isGemmaPath(modelPath)) ModelCatalog.ID_GEMMA else ModelCatalog.ID_QWEN)
             val modelMaxTokens = (catalogModel?.contextLengthTokens ?: MAX_TOKENS).coerceIn(1024, 4096)
             val engine = Engine(
                 EngineConfig(
@@ -210,6 +218,7 @@ class ExtractionEngine(
                 runCatching { engine.close() }
                 throw t
             }
+            loadedPath = modelPath
             Log.d(TAG, "LLM initialised from $modelPath (maxTokens=$modelMaxTokens)")
             engine
         } catch (t: Throwable) {
@@ -227,6 +236,10 @@ class ExtractionEngine(
     private fun appVersionCode(): Long = runCatching {
         context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode
     }.getOrDefault(0L)
+
+    @Volatile private var loadedPath: String? = null
+
+    private fun isGemmaPath(path: String?) = path != null && path.endsWith(ModelCatalog.getModelById(ModelCatalog.ID_GEMMA)!!.fileName)
 
     fun isLlmLoaded(): Boolean = llmInference != null
 
@@ -332,6 +345,9 @@ class ExtractionEngine(
      * already ChatML (extraction, smart replies) are sent as a single user turn.
      */
     private fun asNonThinkingChat(prompt: String): String = when {
+        // Gemma 4 turns; its default answer has no thinking block.
+        isGemmaPath(loadedPath) ->
+            if (prompt.startsWith("<bos>")) prompt else "<bos><|turn>user\n$prompt<turn|>\n<|turn>model\n"
         "<|im_start|>" !in prompt -> "<|im_start|>user\n$prompt<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n"
         prompt.endsWith("<|im_start|>assistant\n") -> prompt + "<think>\n\n</think>\n\n"
         else -> prompt
@@ -513,7 +529,7 @@ class ExtractionEngine(
         }
 
         val llm = getOrLoadLlm() ?: return StreamingChatOutcome(text = null, report = null)
-        val loadedModelId = ModelCatalog.ID_QWEN
+        val loadedModelId = ModelCatalog.getActiveModelId(context)
         try {
             val built: BuiltChatPrompt = ChatContextManager.buildPrompt(
                 query = query,

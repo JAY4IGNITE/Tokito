@@ -53,7 +53,10 @@ class VoiceSession(
         if (phase == VoicePhase.Listening) listen()
     }
 
-    fun listen() {
+    private var auto = false
+
+    fun listen(automatic: Boolean = false) {
+        auto = automatic
         if (!open) return
         tts.stop(); job?.cancel()
         if (!input.isAvailable()) { note = T.s(R.string.vm_no_stt); phase = VoicePhase.Idle; return }
@@ -66,7 +69,8 @@ class VoiceSession(
         if (!open) return
         phase = VoicePhase.Idle
         note = when (code) {
-            SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> T.s(R.string.vm_didnt_catch)
+            // Silence after we re-opened the mic by ourselves is not an error worth showing.
+            SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> if (auto) null else T.s(R.string.vm_didnt_catch)
             SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> T.s(R.string.vm_no_mic)
             SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> T.s(R.string.vm_network)
             else -> T.s(R.string.vm_didnt_catch)
@@ -91,7 +95,7 @@ class VoiceSession(
             while (history.size > 12) history.removeAt(0)
             reply = answer
             speak(answer)
-            if (open) listen()
+            if (open) listen(automatic = true)
         }
     }
 
