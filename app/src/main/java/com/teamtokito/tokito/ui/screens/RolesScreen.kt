@@ -99,8 +99,8 @@ fun RolesScreen(onBack: () -> Unit) {
                         onClick = {
                             if (r == role) return@InsetRow
                             scope.launch {
-                                // Going up from Family needs the device owner's fingerprint or PIN.
-                                var verified = r == Role.Family || role != Role.Family
+                                // Going up a level (Family to Owner, Owner to Admin) needs the device owner's fingerprint or PIN.
+                                var verified = !Rbac.needsOwnerVerification(role, r)
                                 if (!verified) {
                                     val activity = context.findActivity() as? FragmentActivity
                                     verified = activity != null &&

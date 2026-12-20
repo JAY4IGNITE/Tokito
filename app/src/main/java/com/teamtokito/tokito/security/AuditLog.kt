@@ -20,12 +20,16 @@ object AuditLog {
     fun record(context: Context, action: String, outcome: String, target: String) {
         runCatching {
             val list = readArray(context)
-            list.put(JSONObject().put("ts", System.currentTimeMillis()).put("role", Rbac.current(context).name)
-                .put("action", action).put("outcome", outcome).put("target", if (target.isEmpty()) "" else SyncCrypto.indicator(target)))
+            list.put(entryJson(System.currentTimeMillis(), Rbac.current(context).name, action, outcome, target))
             val trimmed = JSONArray().also { out -> for (i in maxOf(0, list.length() - MAX) until list.length()) out.put(list.get(i)) }
             Vault.write(context, FILE, trimmed.toString().toByteArray())
         }
     }
+
+    /** One log line. The target is stored only as its short hash. */
+    internal fun entryJson(ts: Long, role: String, action: String, outcome: String, target: String): JSONObject =
+        JSONObject().put("ts", ts).put("role", role).put("action", action).put("outcome", outcome)
+            .put("target", if (target.isEmpty()) "" else SyncCrypto.indicator(target))
 
     /** Newest first. Only an admin may call this; the UI checks [Permission.ViewAuditLog]. */
     @Synchronized
