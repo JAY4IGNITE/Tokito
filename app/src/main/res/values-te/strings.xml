@@ -827,4 +827,12 @@
     <string name="st_plus_remove">తొలగించడానికి నొక్కండి</string>
     <string name="st_plus_on">ఆన్</string>
     <string name="st_plus_q">Tokito AI Plus తొలగించాలా? చాట్ మళ్ళీ అంతర్నిర్మిత మోడల్‌ను వాడుతుంది.</string>
+    <string name="ds_flagged">ఫ్లాగ్ చేయబడింది</string>
+    <string name="ds_local">లోకల్</string>
+    <string name="ds_last_sync">చివరి సింక్ %1$s</string>
+    <string name="ds_never_synced">ఇంకా సింక్ కాలేదు</string>
+    <string name="ds_paired_only">జత చేయబడింది, కానీ మొదటి సింక్ విఫలమైంది: %1$s</string>
+    <string name="ds_level_danger">అధిక ప్రమాదం</string>
+    <string name="ds_level_caution">జాగ్రత్త</string>
+    <string name="ds_host_label">చిరునామా</string>
 </resources>

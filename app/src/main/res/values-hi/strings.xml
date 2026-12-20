@@ -827,4 +827,12 @@
     <string name="st_plus_remove">हटाने के लिए छुएँ</string>
     <string name="st_plus_on">चालू</string>
     <string name="st_plus_q">Tokito AI Plus हटाएँ? चैट फिर से अंतर्निहित मॉडल पर चलेगी।</string>
+    <string name="ds_flagged">फ़्लैग किया गया</string>
+    <string name="ds_local">लोकल</string>
+    <string name="ds_last_sync">आखिरी सिंक %1$s</string>
+    <string name="ds_never_synced">अभी तक सिंक नहीं हुआ</string>
+    <string name="ds_paired_only">जुड़ गया, लेकिन पहला सिंक विफल रहा: %1$s</string>
+    <string name="ds_level_danger">उच्च जोखिम</string>
+    <string name="ds_level_caution">सावधानी</string>
+    <string name="ds_host_label">पता</string>
 </resources>

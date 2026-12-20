@@ -830,4 +830,12 @@ Don\'t click links or reply. Open Tokito to see why.</string>
     <string name="st_plus_remove">Tap to remove it</string>
     <string name="st_plus_on">On</string>
     <string name="st_plus_q">Remove Tokito AI Plus? Chat goes back to the built-in model.</string>
+    <string name="ds_flagged">Flagged</string>
+    <string name="ds_local">Local</string>
+    <string name="ds_last_sync">Last synced %1$s</string>
+    <string name="ds_never_synced">Not synced yet</string>
+    <string name="ds_paired_only">Paired, but initial sync failed: %1$s</string>
+    <string name="ds_level_danger">High risk</string>
+    <string name="ds_level_caution">Caution</string>
+    <string name="ds_host_label">Address</string>
 </resources>

@@ -63,6 +63,9 @@ fun DeviceSyncScreen(onBack: () -> Unit) {
     val blocked = remember(tick) { ThreatSync.blockedDomains(context) }
     val history = remember(tick) { ThreatSync.history(context).take(50) }
     val prints = remember(tick) { ThreatSync.fingerprints(context) }
+    val lastSync = remember(tick) { ThreatSync.lastSyncTime(context) }
+    val lastHost = remember(tick) { ThreatSync.lastConnectedHost(context) }
+    val peerPort = remember(tick) { ThreatSync.peerPort(context) }
     val canBlock = Rbac.can(context, Permission.ManageBlocklist)
     val canSync = Rbac.can(context, Permission.ManageSync)
     val forbidden = context.getString(R.string.rl_forbidden)
@@ -135,12 +138,39 @@ fun DeviceSyncScreen(onBack: () -> Unit) {
                     TokitoTextField(value = code, onValueChange = { code = it }, placeholder = context.getString(R.string.ds_code_ph), singleLine = false)
                     PrimaryButton(text = context.getString(R.string.ds_pair), enabled = code.isNotBlank() && !busy, onClick = {
                         if (!canSync) { message = forbidden to true; return@PrimaryButton }
-                        run { ThreatSync.pair(context, code).onSuccess { code = ""; ThreatSync.sync(context) } }
+                        run {
+                            ThreatSync.pair(context, code).fold(
+                                onSuccess = {
+                                    code = ""
+                                    ThreatSync.sync(context).fold(
+                                        onSuccess = { Result.success(it) },
+                                        onFailure = { syncErr ->
+                                            Result.failure(IllegalStateException(context.getString(R.string.ds_paired_only, syncErr.message ?: "")))
+                                        }
+                                    )
+                                },
+                                onFailure = { Result.failure(it) }
+                            )
+                        }
                     })
                 }
             }
         } else {
             insetSection("laptop", header = context.getString(R.string.ds_laptop_h), footer = prints?.let { context.getString(R.string.ds_fingerprints, it.first, it.second) }) {
+                row("status") {
+                    val syncSummary = if (lastSync > 0L) {
+                        context.getString(R.string.ds_last_sync, DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(lastSync)))
+                    } else {
+                        context.getString(R.string.ds_never_synced)
+                    }
+                    val addr = if (lastHost != null && peerPort != null) "$lastHost:$peerPort" else null
+                    InsetRow(
+                        title = syncSummary,
+                        subtitle = addr?.let { "${context.getString(R.string.ds_host_label)}: $it" },
+                        icon = if (lastSync > 0L) AppleSymbols.CheckCircle else AppleSymbols.Clock,
+                        iconTint = if (lastSync > 0L) colors.success else colors.textMid
+                    )
+                }
                 row("syncnow") {
                     InsetRow(
                         title = context.getString(R.string.ds_sync_now), icon = AppleSymbols.ArrowCounterClockwise, enabled = !busy,
@@ -185,14 +215,24 @@ fun DeviceSyncScreen(onBack: () -> Unit) {
             if (history.isEmpty()) row("none") { InsetRow(title = context.getString(R.string.ds_history_none)) }
             history.forEach { e ->
                 row("h-${e.id}") {
-                    val what = if (e.value.isEmpty()) e.reason else "${if (e.action == "add") context.getString(R.string.ds_blocked) else context.getString(R.string.ds_unblocked)} ${e.value}"
-                    val dir = context.getString(if (e.direction == "in") R.string.ds_dir_in else R.string.ds_dir_out, e.peerName)
-                    val status = context.getString(when (e.status) { "applied" -> R.string.ds_status_applied; "failed" -> R.string.ds_status_failed; else -> R.string.ds_status_rejected })
-                    InsetRow(
-                        title = what,
-                        subtitle = listOf(status, dir, "${e.latencyMs} ms", DateFormat.getTimeInstance(DateFormat.MEDIUM).format(Date(e.ts))).plus(listOfNotNull(e.reason.takeIf { it.isNotEmpty() && e.value.isNotEmpty() })).joinToString(" · "),
-                        iconTint = if (e.status == "applied") colors.textMid else colors.danger
-                    )
+                    if (e.kind == "seen") {
+                        val levelLabel = context.getString(if (e.action == "danger") R.string.ds_level_danger else R.string.ds_level_caution)
+                        InsetRow(
+                            title = "${context.getString(R.string.ds_flagged)} ${e.value}",
+                            subtitle = listOf(context.getString(R.string.ds_local), levelLabel, DateFormat.getTimeInstance(DateFormat.MEDIUM).format(Date(e.ts))).joinToString(" · "),
+                            icon = AppleSymbols.ShieldAlert,
+                            iconTint = if (e.action == "danger") colors.danger else colors.warning
+                        )
+                    } else {
+                        val what = if (e.value.isEmpty()) e.reason else "${if (e.action == "add") context.getString(R.string.ds_blocked) else context.getString(R.string.ds_unblocked)} ${e.value}"
+                        val dir = context.getString(if (e.direction == "in") R.string.ds_dir_in else R.string.ds_dir_out, e.peerName)
+                        val status = context.getString(when (e.status) { "applied" -> R.string.ds_status_applied; "failed" -> R.string.ds_status_failed; else -> R.string.ds_status_rejected })
+                        InsetRow(
+                            title = what,
+                            subtitle = listOf(status, dir, "${e.latencyMs} ms", DateFormat.getTimeInstance(DateFormat.MEDIUM).format(Date(e.ts))).plus(listOfNotNull(e.reason.takeIf { it.isNotEmpty() && e.value.isNotEmpty() })).joinToString(" · "),
+                            iconTint = if (e.status == "applied") colors.textMid else colors.danger
+                        )
+                    }
                 }
             }
         }

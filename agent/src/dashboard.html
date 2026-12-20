@@ -510,6 +510,42 @@ a { color: var(--accent-text); }
   flex-direction: column;
   gap: 10px;
 }
+.pair-layout {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 18px;
+  align-items: center;
+}
+.qr-frame {
+  width: 196px;
+  height: 196px;
+  padding: 12px;
+  border-radius: 16px;
+  background: #ffffff;
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-sm);
+  display: grid;
+  place-items: center;
+}
+.qr-frame svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.pair-details {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.pair-hosts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+@media (max-width: 680px) {
+  .pair-layout { grid-template-columns: 1fr; justify-items: start; }
+}
 .pair-code {
   font-family: var(--font-mono);
   font-size: 11.5px;
@@ -861,12 +897,18 @@ dialog.confirm-dialog::backdrop {
         </div>
         <div id="pairArea" class="section-body section-divider" hidden>
           <div class="pair-box">
-            <div class="meta-row">
-              <strong id="pairCountdown">Expires in 120 s</strong>
-              <button id="copyPairBtn" class="btn btn-secondary btn-sm" type="button">Copy pairing code</button>
+            <div class="pair-layout">
+              <div class="qr-frame" id="pairQrBox" aria-label="Pairing QR code"></div>
+              <div class="pair-details">
+                <div class="meta-row">
+                  <strong id="pairCountdown">Expires in 120 s</strong>
+                  <button id="copyPairBtn" class="btn btn-secondary btn-sm" type="button">Copy pairing code</button>
+                </div>
+                <div class="section-sub">Scan this QR code with <strong>Tokito → ScanGuard</strong> on your phone, or paste the code under <strong>Settings → Device sync</strong>. Both devices must be on the same Wi-Fi.</div>
+                <div id="pairHosts" class="pair-hosts"></div>
+                <div id="pairCode" class="pair-code"></div>
+              </div>
             </div>
-            <div class="section-sub">Paste this one-time payload into Tokito on Android under Settings → Device sync.</div>
-            <div id="pairCode" class="pair-code"></div>
           </div>
         </div>
         <div class="table-wrap">
@@ -1041,7 +1083,9 @@ let state = {
   auditNextBefore: null,
   historyStatus: "",
   auditOutcome: "",
-  pairTimer: null
+  pairTimer: null,
+  pairPoll: null,
+  knownPeerIds: new Set()
 };
 
 let toastTimer = null;
@@ -1517,6 +1561,7 @@ async function deleteUser(username) {
 
 function resetToLogin(message = "") {
   clearInterval(state.pairTimer);
+  clearInterval(state.pairPoll);
   state.accessToken = "";
   state.refreshToken = "";
   state.username = "";
@@ -1653,22 +1698,79 @@ $("clearThreatsBtn").addEventListener("click", async () => {
   }
 });
 
+function renderQrSvg(size, rows) {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("viewBox", "-4 -4 " + (size + 8) + " " + (size + 8));
+  svg.setAttribute("role", "img");
+  svg.setAttribute("aria-label", "Tokito device pairing QR code");
+  svg.setAttribute("shape-rendering", "crispEdges");
+  const bg = document.createElementNS(ns, "rect");
+  bg.setAttribute("x", "-4");
+  bg.setAttribute("y", "-4");
+  bg.setAttribute("width", String(size + 8));
+  bg.setAttribute("height", String(size + 8));
+  bg.setAttribute("fill", "#ffffff");
+  svg.appendChild(bg);
+  let d = "";
+  for (let r = 0; r < size; r++) {
+    const row = rows[r] || "";
+    for (let c = 0; c < size; c++) {
+      if (row[c] === "1") d += "M" + c + "," + r + "h1v1h-1z";
+    }
+  }
+  const path = document.createElementNS(ns, "path");
+  path.setAttribute("d", d);
+  path.setAttribute("fill", "#0b1217");
+  svg.appendChild(path);
+  return svg;
+}
+
 $("startPairBtn").addEventListener("click", async () => {
   try {
+    state.knownPeerIds = new Set(state.peers.map((p) => p.device_id));
     const payload = await api("POST", "/api/pair/start");
+    const qr = await api("GET", "/api/pair/qr");
     const text = JSON.stringify(payload);
+    $("pairQrBox").replaceChildren(renderQrSvg(qr.size, qr.rows));
+    const hostsEl = $("pairHosts");
+    hostsEl.replaceChildren();
+    for (const h of (payload.hosts || [])) {
+      hostsEl.appendChild(badge("http://" + h + ":" + payload.port, "neutral"));
+    }
+    if (!(payload.hosts || []).length) {
+      hostsEl.appendChild(badge("No LAN IP detected — set PUBLIC_HOSTS", "warn"));
+    }
     $("pairCode").textContent = text;
     $("pairArea").hidden = false;
     $("copyPairBtn").onclick = () => copyText(text, "Pairing code copied");
     clearInterval(state.pairTimer);
+    clearInterval(state.pairPoll);
     const update = () => {
       const left = Math.max(0, Math.round((payload.expires_at - Date.now()) / 1000));
       $("pairCountdown").textContent = left > 0 ? ("Expires in " + left + " s") : "Pairing code expired";
-      if (left === 0) clearInterval(state.pairTimer);
+      if (left === 0) {
+        clearInterval(state.pairTimer);
+        clearInterval(state.pairPoll);
+      }
     };
     update();
     state.pairTimer = setInterval(update, 1000);
-    toast("Pairing code generated", "ok");
+    state.pairPoll = setInterval(async () => {
+      try {
+        const res = await api("GET", "/api/peers");
+        const peers = res.peers || [];
+        const added = peers.find((p) => !state.knownPeerIds.has(p.device_id));
+        if (added) {
+          clearInterval(state.pairTimer);
+          clearInterval(state.pairPoll);
+          $("pairArea").hidden = true;
+          toast("Paired with " + added.name, "ok");
+          await refreshAll(true);
+        }
+      } catch {}
+    }, 2000);
+    toast("Ready to scan — valid for 2 minutes", "ok");
   } catch (err) {
     toast(err.message, "bad");
   }
