@@ -73,6 +73,11 @@ class NeuralTts(context: Context) {
     /** Reads [text] aloud and returns when it has finished playing or [stop] was called. */
     suspend fun speak(text: String, voice: NeuralVoice, speed: Float = 1.0f) = withContext(Dispatchers.Default) {
         stopRequested = false
+        // Held for the whole generation: release() or a voice switch must never free the native engine mid-callback.
+        synchronized(lock) { speakLocked(text, voice, speed) }
+    }
+
+    private fun speakLocked(text: String, voice: NeuralVoice, speed: Float) {
         val tts = engineFor(voice)
         val rate = tts.sampleRate()
         val minBuf = AudioTrack.getMinBufferSize(rate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_FLOAT)
@@ -99,8 +104,8 @@ class NeuralTts(context: Context) {
             tts.generateWithCallback(text, 0, speed, sink)
             // Let what was queued finish playing.
             while (!stopRequested && t.playbackHeadPosition < frames) Thread.sleep(25)
-        } catch (e: Exception) {
-            Log.w("NeuralTts", "speech failed: ${e.message}")
+        } catch (e: Throwable) {
+            Log.w("NeuralTts", "speech failed", e)
         } finally {
             runCatching { t.stop() }
             t.release()
@@ -116,6 +121,7 @@ class NeuralTts(context: Context) {
     /** Frees the loaded voice (about 100 MB of memory). */
     fun release() {
         stop()
-        synchronized(lock) { loaded?.second?.release(); loaded = null }
+        // Off the caller's thread: it may be the UI thread, and this waits for any speech still generating.
+        Thread { synchronized(lock) { loaded?.second?.release(); loaded = null } }.start()
     }
 }

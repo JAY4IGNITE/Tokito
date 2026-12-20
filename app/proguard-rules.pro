@@ -61,3 +61,5 @@
 # sherpa-onnx (voice mode): its native code reads these classes' fields by name, so R8 must not rename or drop them.
 -keep class com.k2fsa.sherpa.onnx.** { *; }
 -dontwarn com.k2fsa.sherpa.onnx.**
+# The TTS audio callback is invoked from native code as invoke([F)Ljava/lang/Integer; by name; without this R8 renames the class and drops that method, and voice mode aborts after the first reply.
+-keep class com.teamtokito.tokito.voice.NeuralTts$* { *; }
