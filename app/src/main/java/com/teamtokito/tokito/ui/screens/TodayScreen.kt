@@ -22,27 +22,20 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.teamtokito.tokito.db.CapturedEvent
-import com.teamtokito.tokito.db.entities.AutomationHistory
 import com.teamtokito.tokito.ui.components.ActivityRingMetric
 import com.teamtokito.tokito.ui.components.AppMenuButton
 import com.teamtokito.tokito.ui.components.AppleSymbols
-import com.teamtokito.tokito.ui.components.BarIconButton
 import com.teamtokito.tokito.ui.components.CommitmentRow
 import com.teamtokito.tokito.ui.components.CommitmentTextInset
 import com.teamtokito.tokito.ui.components.EmptyState
 import com.teamtokito.tokito.ui.components.HeaderStyle
-import com.teamtokito.tokito.ui.components.Inset
-import com.teamtokito.tokito.ui.components.InsetRow
 import com.teamtokito.tokito.ui.components.LargeTitleScaffold
 import com.teamtokito.tokito.ui.components.SegmentedTabs
 import com.teamtokito.tokito.ui.components.ShortcutPillTile
@@ -59,6 +52,7 @@ import com.teamtokito.tokito.ui.theme.metricNumber
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import androidx.compose.runtime.setValue
 
 
 /**
@@ -373,10 +367,3 @@ internal fun buildTodayActivityMetrics(
     )
 }
 
-private fun outcomeLook(outcome: Outcome, colors: TokitoColors): Triple<ImageVector, Color, String?> = when (outcome) {
-    Outcome.Success -> Triple(AppleSymbols.CheckCircle, colors.success, null)
-    Outcome.Failed -> Triple(AppleSymbols.ExclamationCircle, colors.danger, T.s(R.string.td_failed))
-    Outcome.Cancelled -> Triple(AppleSymbols.Block, colors.warning, T.s(R.string.td_cancelled))
-    Outcome.Pending -> Triple(AppleSymbols.Alarm, colors.textMid, T.s(R.string.td_pending))
-    Outcome.Other -> Triple(AppleSymbols.InfoCircle, colors.info, null)
-}

@@ -3,8 +3,6 @@ package com.teamtokito.tokito.vision
 import android.graphics.Bitmap
 import android.util.Log
 import com.google.mlkit.vision.common.InputImage
-import com.google.mlkit.vision.label.ImageLabeling
-import com.google.mlkit.vision.label.defaults.ImageLabelerOptions
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -34,38 +32,6 @@ object VisualContextExtractor {
         } catch (e: Exception) {
             Log.e(TAG, "Error during OCR processing", e)
             cont.resume("")
-        }
-    }
-
-    /**
-     * Extracts object/scene labels from a camera snapshot using on-device ML Kit Image Labeling.
-     */
-    suspend fun extractVisualLabels(bitmap: Bitmap): List<String> = suspendCancellableCoroutine { cont ->
-        try {
-            val options = ImageLabelerOptions.Builder()
-                .setConfidenceThreshold(0.55f)
-                .build()
-            val labeler = ImageLabeling.getClient(options)
-            val image = InputImage.fromBitmap(bitmap, 0)
-            labeler.process(image)
-                .addOnSuccessListener { labels ->
-                    val top = labels
-                        .sortedByDescending { it.confidence }
-                        .take(5)
-                        .map { it.text.trim() }
-                        .filter { it.isNotEmpty() }
-                    cont.resume(top)
-                }
-                .addOnFailureListener { error ->
-                    Log.w(TAG, "MLKit ImageLabeling failed", error)
-                    cont.resume(emptyList())
-                }
-                .addOnCompleteListener {
-                    labeler.close()
-                }
-        } catch (e: Exception) {
-            Log.e(TAG, "Error during image labeling", e)
-            cont.resume(emptyList())
         }
     }
 

@@ -29,7 +29,6 @@
     <string name="sg_torch_off">फ़्लैशलाइट बंद करें</string>
     <string name="sg_torch_on">फ़्लैशलाइट चालू करें</string>
     <string name="sg_gallery_cd">गैलरी से QR स्कैन करें</string>
-    <string name="sg_manual_cd">URL या लिंक हाथ से जाँचें</string>
     <string name="sg_cam_needed">लाइव QR स्कैन के लिए कैमरा चाहिए</string>
     <string name="sg_allow_cam">कैमरा अनुमति दें</string>
     <string name="sg_paste_or_gallery">गैलरी से स्कैन करें</string>
@@ -42,9 +41,6 @@
     <string name="sg_copy_text">टेक्स्ट कॉपी करें</string>
     <string name="sg_copied">कॉपी हो गया</string>
     <string name="sg_scan_another">एक और स्कैन करें</string>
-    <string name="sg_inspect_title">URL या QR सामग्री जाँचें</string>
-    <string name="sg_link_label">लिंक या QR सामग्री</string>
-    <string name="sg_scan">जाँचें</string>
     <string name="sg_hint">किसी भी QR कोड पर कैमरा रखें। जोखिम वाले लिंक रोके जाते हैं और भुगतान से पहले UPI पाने वाले का नाम दिखता है।</string>
     <string name="sg_no_warning">कोई चेतावनी संकेत नहीं मिला</string>
     <string name="sg_caution_head">सावधानी — अपुष्ट लिंक</string>
@@ -169,7 +165,6 @@
     <string name="ds_history_none">अभी कुछ नहीं</string>
     <string name="ds_blocked">ब्लॉक किया</string>
     <string name="ds_unblocked">अनब्लॉक किया</string>
-    <string name="ds_from_phone">यह फ़ोन</string>
     <string name="ds_pairing">लैपटॉप से जोड़ा जा रहा है…</string>
     <string name="ds_paired_fp">%1$s से जुड़ गया। जाँचें कि यह कोड लैपटॉप पर दिखे कोड से मेल खाता है: %2$s</string>
     <string name="ds_fingerprints">यह फ़ोन %1$s · लैपटॉप %2$s। दोनों स्क्रीन पर एक जैसे कोड दिखने चाहिए।</string>
@@ -178,7 +173,6 @@
     <string name="ds_status_applied">लागू</string>
     <string name="ds_status_rejected">अस्वीकृत</string>
     <string name="ds_status_failed">विफल</string>
-    <string name="ds_from_laptop">लैपटॉप</string>
     <string name="rl_forbidden">आपकी भूमिका को यह करने की अनुमति नहीं है।</string>
     <string name="rl_title">उपयोगकर्ता और भूमिकाएँ</string>
     <string name="rl_current">आप हैं: %1$s</string>
@@ -401,7 +395,6 @@
     <string name="st_after15">15 मिनट बाद</string>
     <string name="st_afterN">%1$d मिनट बाद</string>
     <string name="st_voice_models">आवाज़ मॉडल</string>
-    <string name="st_voice_d">चुनें कि Tokito कैसा सुनाई दे। सुनने के लिए स्पीकर छुएँ।</string>
     <string name="c_default">डिफ़ॉल्ट</string>
     <string name="st_preview">%1$s सुनें</string>
     <string name="st_active_voice">चालू आवाज़</string>
@@ -434,8 +427,6 @@
     <string name="lr_handled">निपटाया</string>
     <string name="c_delete">हटाएँ</string>
     <string name="lr_less">कम दिखाएँ</string>
-    <string name="lr_all">पूरा पढ़ें</string>
-    <string name="lr_new">नया</string>
     <string name="lr_forget">भूल जाएँ</string>
     <string name="lr_edit">याद बदलें</string>
     <string name="lr_know">जानने लायक कुछ</string>
@@ -448,9 +439,6 @@
     <string name="lr_save_fact">जानकारी सहेजें</string>
     <string name="td_need_you">%1$d को आपकी ज़रूरत है</string>
     <string name="td_n_urgent">%1$d ज़रूरी</string>
-    <string name="td_confirmed"> · पुष्टि हुई</string>
-    <string name="td_failed">विफल</string>
-    <string name="td_cancelled">रद्द हुआ</string>
     <string name="auth_create_account">खाता बनाएँ</string>
     <string name="auth_reset_pw">पासवर्ड रीसेट करें</string>
     <string name="ask_wrong">कुछ गड़बड़ हो गई: %1$s</string>
@@ -474,7 +462,6 @@
     <string name="vm_tap">बोलने के लिए छुएँ</string>
     <string name="vm_talk">बोलें</string>
     <string name="vm_stop">रोकें</string>
-    <string name="vm_close">वॉइस मोड बंद करें</string>
     <string name="vm_female">महिला आवाज़</string>
     <string name="vm_male">पुरुष आवाज़</string>
     <string name="vm_no_mic">वॉइस मोड के लिए माइक्रोफ़ोन की अनुमति दें।</string>
@@ -572,7 +559,6 @@
     <string name="vr_a">आपके फ़ोन की Tokito के लिए सुरक्षा कुंजी रीसेट हो गई, इसलिए इस फ़ोन का सहेजा डेटा अब पढ़ा नहीं जा सकता। </string>
     <string name="vr_b">नए सिरे से शुरू करें, फिर अगर बैकअप लिया था तो सेटिंग्स से अपना एन्क्रिप्टेड बैकअप पुनर्स्थापित करें।</string>
     <string name="vr_fresh">नए सिरे से शुरू करें</string>
-    <string name="av_choose">अपना अवतार चुनें</string>
     <string name="dv_page">पृष्ठ %1$d / %2$d</string>
     <string name="dv_f_name">नाम</string>
     <string name="dv_f_dob">जन्म तिथि</string>
@@ -635,12 +621,6 @@
     <string name="em_alerts">स्कैम अलर्ट</string>
     <string name="em_alerts_d">जब कोई नया ईमेल स्कैम जैसा लगे तो मुझे बताएँ।</string>
     <string name="em_add">Gmail खाता जोड़ें</string>
-    <string name="sy_unreachable">लैपटॉप तक नहीं पहुँच सके (%1$s, पोर्ट %2$d)। जाँचें कि एजेंट चल रहा है, फ़ोन उसी वाई-फ़ाई पर है, और कंप्यूटर की फ़ायरवॉल एजेंट को अनुमति देती है।</string>
-    <string name="sy_refused_port">लैपटॉप (%1$s) मिला पर पोर्ट %2$d ने मना कर दिया। एजेंट चालू करें, फिर कोशिश करें।</string>
-    <string name="sy_pair">लैपटॉप इस फ़ोन को पहचान नहीं रहा। अलग करें, फिर एजेंट का कोड दोबारा स्कैन करें।</string>
-    <string name="sy_clock">फ़ोन और लैपटॉप की घड़ी में 5 मिनट से अधिक का अंतर है। दोनों में स्वचालित समय चुनें।</string>
-    <string name="sy_rate">लैपटॉप कहता है बहुत अधिक अनुरोध। एक मिनट रुकें।</string>
-    <string name="sy_refused">लैपटॉप ने अनुरोध अस्वीकार कर दिया।</string>
     <string name="pf_unlock_t">निजी जानकारी अनलॉक करें</string>
     <string name="pf_protected">आपके ID दस्तावेज़ सुरक्षित हैं</string>
     <string name="pf_locked">निजी जानकारी लॉक है</string>
@@ -809,7 +789,6 @@
     <string name="pr_trained">मूल्यांकन: %1$s</string>
     <string name="pr_source_breakdown">UCI SMS: %1$s · बनाए गए भारतीय टेम्पलेट: %2$s</string>
     <string name="pr_model_caveat">टेम्पलेट संदेश वास्तविक संदेशों से अधिक नियमित होते हैं; व्यावहारिक अनुमान के लिए UCI SMS स्कोर देखें।</string>
-    <string name="ds_status_ok">कनेक्ट है</string>
     <string name="pf_docs_h">दस्तावेज़</string>
     <string name="pf_contact_h">संपर्क</string>
     <string name="pf_more_h">अधिक</string>

@@ -2,11 +2,9 @@ package com.teamtokito.tokito.ui.screens
 
 import com.teamtokito.tokito.R
 import com.teamtokito.tokito.ui.T
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,8 +16,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -30,30 +26,19 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.core.graphics.drawable.toBitmap
 import com.teamtokito.tokito.db.entities.Memory
 import com.teamtokito.tokito.db.entities.NotificationEntity
 import com.teamtokito.tokito.ui.components.TokitoTextField
 import com.teamtokito.tokito.ui.components.AppleSymbols
-import com.teamtokito.tokito.ui.components.Dot
-import com.teamtokito.tokito.ui.components.Inset
 import com.teamtokito.tokito.ui.components.InsetRow
 import com.teamtokito.tokito.ui.components.JellyRadio
 import com.teamtokito.tokito.ui.components.JellyRadioItem
@@ -68,6 +53,8 @@ import com.teamtokito.tokito.ui.components.rememberHaptics
 import com.teamtokito.tokito.ui.theme.Tokito
 import com.teamtokito.tokito.ui.theme.category
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 
 /** Callbacks the Library screens share. */
 class LibraryActions(
@@ -76,26 +63,6 @@ class LibraryActions(
     val onSaveMemory: (existing: Memory?, key: String, value: String, category: String) -> Unit,
     val onDeleteMemory: (Memory) -> Unit
 )
-
-/** The app's own icon, as Notification Center shows it. Falls back to its initial. */
-@Composable
-fun AppIcon(packageName: String, size: Dp = Inset.iconWell) {
-    val context = LocalContext.current
-    val bitmap = androidx.compose.runtime.produceState<ImageBitmap?>(null, packageName) {
-        value = withContextIcon(context, packageName)
-    }.value
-    if (bitmap != null) {
-        Image(bitmap, contentDescription = null, modifier = Modifier.size(size).clip(RoundedCornerShape(size * 0.24f)))
-    } else {
-        val colors = Tokito.colors
-        Box(
-            modifier = Modifier.size(size).clip(RoundedCornerShape(size * 0.24f)).background(colors.fill),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(packageName.substringAfterLast(".").take(1).uppercase(), style = MaterialTheme.typography.labelLarge, color = colors.textMid)
-        }
-    }
-}
 
 /** Something Tokito knows about you. Tap to edit, swipe left to forget. */
 @Composable
@@ -225,11 +192,3 @@ fun ChoiceCapsule(label: String, selected: Boolean, onClick: () -> Unit) {
     }
 }
 
-private val iconCache = android.util.LruCache<String, ImageBitmap>(64)
-private suspend fun withContextIcon(context: android.content.Context, pkg: String) =
-    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-        iconCache.get(pkg) ?: runCatching {
-            context.packageManager.getApplicationIcon(pkg).toBitmap(96, 96).asImageBitmap()
-                .also { iconCache.put(pkg, it) }
-        }.getOrNull()
-    }

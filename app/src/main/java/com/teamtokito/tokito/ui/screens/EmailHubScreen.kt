@@ -4,14 +4,9 @@ package com.teamtokito.tokito.ui.screens
 import com.teamtokito.tokito.R
 import com.teamtokito.tokito.ui.T
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,7 +16,6 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -35,22 +29,18 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -68,7 +58,6 @@ import com.teamtokito.tokito.ui.components.AppleSymbols
 import com.teamtokito.tokito.ui.components.BarIconButton
 import com.teamtokito.tokito.ui.components.ChipButton
 import com.teamtokito.tokito.ui.components.EmptyState
-import com.teamtokito.tokito.ui.components.pressScale
 import com.teamtokito.tokito.ui.components.rememberHaptics
 import com.teamtokito.tokito.ui.components.Inset
 import com.teamtokito.tokito.ui.components.InsetRow
@@ -82,7 +71,6 @@ import com.teamtokito.tokito.ui.components.SegmentedTabs
 import com.teamtokito.tokito.ui.components.Space
 import com.teamtokito.tokito.ui.components.StatusPill
 import com.teamtokito.tokito.ui.components.TokitoTextField
-import com.teamtokito.tokito.ui.components.TranslucentCard
 import com.teamtokito.tokito.ui.components.insetSection
 import com.teamtokito.tokito.ui.components.rememberHaptics
 import com.teamtokito.tokito.ui.theme.Tokito
@@ -90,6 +78,8 @@ import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

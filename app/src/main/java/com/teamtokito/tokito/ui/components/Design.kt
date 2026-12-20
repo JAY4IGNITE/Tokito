@@ -39,13 +39,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -77,6 +75,8 @@ import com.teamtokito.tokito.ui.theme.Tokito
 import com.teamtokito.tokito.ui.theme.metricNumber
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 
 /** Copies [text] to the system clipboard; Android 12 and older get a brief Toast. */
 fun copyToClipboard(context: Context, text: String, label: String = "Tokito") {
@@ -88,7 +88,6 @@ fun copyToClipboard(context: Context, text: String, label: String = "Tokito") {
 
 /** 4pt spacing scale. */
 object Space {
-    val xxs = 2.dp
     val section = 40.dp
     val hero = 48.dp
     val touch = 48.dp

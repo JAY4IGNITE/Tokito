@@ -36,10 +36,6 @@ class TokitoApp : Application() {
         }.getOrNull()
     }
 
-    val semanticMemoryMatcher: com.teamtokito.tokito.automation.SemanticMemoryMatcher? by lazy {
-        model2VecEmbedder?.let { com.teamtokito.tokito.automation.SemanticMemoryMatcher(it) }
-    }
-
     val layaDecisionEngine: com.teamtokito.tokito.models.laya.LayaDecisionEngine? by lazy {
         model2VecEmbedder?.let { com.teamtokito.tokito.models.laya.LayaDecisionEngine(it) }
     }

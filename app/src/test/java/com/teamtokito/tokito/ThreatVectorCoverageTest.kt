@@ -4,7 +4,6 @@ import com.teamtokito.tokito.security.Model2VecEmbedder
 import com.teamtokito.tokito.security.ThreatVectorClassifier
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 import java.io.FileInputStream

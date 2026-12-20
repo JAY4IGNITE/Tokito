@@ -3,7 +3,6 @@ package com.teamtokito.tokito.ui.screens
 import com.teamtokito.tokito.R
 import com.teamtokito.tokito.ui.T
 import androidx.compose.ui.semantics.*
-import android.content.Context
 import android.content.Intent
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -42,11 +41,9 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.animation.animateContentSize
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
@@ -91,6 +88,8 @@ import com.teamtokito.tokito.ui.components.insetSection
 import com.teamtokito.tokito.ui.components.rememberHaptics
 import com.teamtokito.tokito.ui.theme.LocalThemeConfig
 import com.teamtokito.tokito.ui.theme.Tokito
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 
 /** How much of each kind of thing is stored, and how to clear it. */
 class StoredCounts(
@@ -777,7 +776,6 @@ fun SettingsScreen(
                                         app.extractionEngine?.let { it.unloadModel(); it.activeModelPath = com.teamtokito.tokito.models.ModelCatalog.getActiveModelPath(context) }
                                         plusInstalled = false
                                     }
-                                    Unit
                                 }
                                 else -> com.teamtokito.tokito.models.ModelDownloader.start(context) {
                                     app.extractionEngine?.let { it.unloadModel(); it.activeModelPath = com.teamtokito.tokito.models.ModelCatalog.getActiveModelPath(context) }

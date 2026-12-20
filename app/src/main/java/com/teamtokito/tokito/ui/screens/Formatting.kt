@@ -3,7 +3,6 @@ package com.teamtokito.tokito.ui.screens
 import androidx.lifecycle.repeatOnLifecycle
 
 import android.content.Context
-import com.teamtokito.tokito.db.entities.AutomationHistory
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -67,58 +66,7 @@ fun appLabel(context: Context, packageName: String): String {
     return resolved
 }
 
-private val ACRONYMS = setOf("sms", "url", "otp", "api", "id", "ui", "gps", "qr", "pdf")
-
-/** OPEN_APP -> "Open app", SEND_SMS -> "Send SMS". */
-fun humaniseAction(raw: String): String {
-    val words = raw.trim().split('_', '-', ' ').filter { it.isNotBlank() }
-    if (words.isEmpty()) return "Action"
-    return words.joinToString(" ") { word ->
-        val lower = word.lowercase(Locale.getDefault())
-        if (lower in ACRONYMS) lower.uppercase(Locale.getDefault()) else lower
-    }.replaceFirstChar { it.uppercase() }
-}
-
 enum class Outcome { Success, Failed, Cancelled, Pending, Other }
-
-fun outcomeOf(result: String): Outcome {
-    val r = result.trim().lowercase(Locale.getDefault())
-    return when {
-        r.startsWith("success") -> Outcome.Success
-        r.startsWith("failed") || r.startsWith("error") -> Outcome.Failed
-        r.startsWith("cancel") -> Outcome.Cancelled
-        r.isEmpty() -> Outcome.Pending
-        else -> Outcome.Other
-    }
-}
-
-/** Clean human-readable detail line for an executed action (strips raw JSON keys). */
-fun actionDetail(item: AutomationHistory): String? {
-    val result = item.result.indexOf(':').takeIf { it >= 0 }?.let { item.result.substring(it + 1).trim() }?.takeIf { it.isNotEmpty() }
-    var params = item.parameters.trim()
-    if (params.isEmpty() || params == "{}" || params == "[]" || params.equals("null", ignoreCase = true)) params = ""
-    if (params.startsWith("{") && params.endsWith("}")) params = params.substring(1, params.length - 1)
-    val pairs = params.split(',').mapNotNull { segment ->
-        val clean = segment.replace("\"", "").trim()
-        if (clean.isEmpty()) return@mapNotNull null
-        val colon = clean.indexOf(':')
-        if (colon >= 0) {
-            val k = clean.substring(0, colon).trim().lowercase()
-            val v = clean.substring(colon + 1).trim()
-            if (v.isEmpty()) null
-            else if (k == "on") if (v.equals("true", ignoreCase = true)) "Turned on" else "Turned off"
-            else if (k in setOf("app", "query", "target", "package", "message", "text")) v
-            else "${k.replaceFirstChar { it.uppercase() }}: $v"
-        } else {
-            clean
-        }
-    }.distinctBy { it.lowercase() }
-    val formattedParams = pairs.joinToString(" · ")
-    return listOfNotNull(result, formattedParams.takeIf { it.isNotEmpty() })
-        .distinctBy { it.lowercase() }
-        .joinToString(" · ")
-        .takeIf { it.isNotEmpty() }
-}
 
 fun String.titleCase(): String = replaceFirstChar { it.uppercase() }
 

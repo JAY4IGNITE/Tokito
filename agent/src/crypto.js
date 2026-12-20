@@ -1,24 +1,5 @@
 const crypto = require("crypto");
 
-/** AES-256-GCM envelope: base64(nonce(12) || ciphertext || tag(16)). `aad` binds it to the pairing. */
-function seal(key, obj, aad) {
-  const nonce = crypto.randomBytes(12);
-  const c = crypto.createCipheriv("aes-256-gcm", key, nonce);
-  c.setAAD(Buffer.from(aad));
-  const ct = Buffer.concat([c.update(JSON.stringify(obj), "utf8"), c.final()]);
-  return Buffer.concat([nonce, ct, c.getAuthTag()]).toString("base64");
-}
-
-function open(key, envelope, aad) {
-  const raw = Buffer.from(String(envelope), "base64");
-  if (raw.length < 12 + 16 + 2) throw new Error("short envelope");
-  const d = crypto.createDecipheriv("aes-256-gcm", key, raw.subarray(0, 12));
-  d.setAAD(Buffer.from(aad));
-  d.setAuthTag(raw.subarray(raw.length - 16));
-  const pt = Buffer.concat([d.update(raw.subarray(12, raw.length - 16)), d.final()]);
-  return JSON.parse(pt.toString("utf8"));
-}
-
 const sha256 = (s) => crypto.createHash("sha256").update(String(s)).digest("hex");
 
 const bcrypt = require("bcryptjs");
@@ -55,4 +36,4 @@ function verifyToken(secret, token) {
   } catch { return null; }
 }
 
-module.exports = { seal, open, sha256, hashPassword, verifyPassword, signToken, verifyToken };
+module.exports = { hashPassword, verifyPassword, signToken, verifyToken };

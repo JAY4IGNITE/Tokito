@@ -1,4 +1,4 @@
-# Tokito Architecture (v1.1.0)
+# Tokito Architecture
 
 Tokito is an on-device Android personal assistant and security sentry (API 26+) built with Jetpack Compose, Room, TFLite, MediaPipe GenAI, and Google Tink, paired with an optional zero-knowledge encrypted backup service.
 
@@ -72,7 +72,7 @@ Tokito/
 
 ## Phase 2 additions
 
-- `sync/` (phone) and `agent/` (laptop): pairing by QR, mDNS discovery (`_tokito._tcp`), AES-256-GCM messages bound to the pairing id,
+- `sync/` (phone) and `agent/` (laptop): pairing by QR, mDNS discovery (`_tokito._tcp`), XChaCha20-Poly1305 messages with Ed25519-signed envelopes,
   replay protection (nonce and timestamp), blocked domains written to the laptop's hosts file in the same request.
 - `security/Rbac.kt`, `AuditLog.kt`, `Privacy.kt`, `ThreatReview.kt`: roles, an audit trail of hashed targets, a switch that
   keeps message text off the phone, and the false-positive review with trusted senders.

@@ -34,8 +34,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
@@ -76,6 +74,7 @@ import com.teamtokito.tokito.ui.components.rememberReducedTransparency
 import com.teamtokito.tokito.ui.theme.GlassComponent
 import com.teamtokito.tokito.ui.theme.LocalThemeConfig
 import com.teamtokito.tokito.ui.theme.Tokito
+import androidx.compose.runtime.getValue
 
 enum class Tab(val route: String, @androidx.annotation.StringRes val labelRes: Int, val icon: ImageVector, val activeIcon: ImageVector) {
     Today(Routes.TODAY, com.teamtokito.tokito.R.string.tab_today, AppleSymbols.Calendar, AppleSymbols.CalendarFill),

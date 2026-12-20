@@ -1,6 +1,5 @@
 package com.teamtokito.tokito
 
-import com.teamtokito.tokito.models.laya.LayaAnswer
 import com.teamtokito.tokito.models.laya.LayaDecisionEngine
 import com.teamtokito.tokito.models.laya.LayaQuestion
 import com.teamtokito.tokito.models.laya.QuestionType

@@ -9,11 +9,9 @@
  */
 package com.teamtokito.tokito.ui.components.backdrop
 
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.neverEqualPolicy
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.GraphicsLayerScope
@@ -48,6 +46,8 @@ import com.teamtokito.tokito.ui.components.backdrop.shadow.InnerShadow
 import com.teamtokito.tokito.ui.components.backdrop.shadow.InnerShadowElement
 import com.teamtokito.tokito.ui.components.backdrop.shadow.Shadow
 import com.teamtokito.tokito.ui.components.backdrop.shadow.ShadowElement
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 
 private val DefaultHighlight = { Highlight.Default }
 private val DefaultShadow = { Shadow.Default }

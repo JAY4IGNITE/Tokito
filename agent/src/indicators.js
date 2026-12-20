@@ -31,4 +31,4 @@ function scanMessage({ text, sender }, { pepper, isBlocked, isSignature }) {
   }
   return { verdict: score >= 0.9 ? "malicious" : score >= 0.5 ? "suspicious" : "clean", score, indicators: found.map((f) => ({ kind: f.kind, h: hmac(pepper, f.kind, f.norm) })) };
 }
-module.exports = { scanMessage, hmac };
+module.exports = { scanMessage };

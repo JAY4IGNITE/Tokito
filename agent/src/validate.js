@@ -69,4 +69,4 @@ function parse(schema, value) {
   throw Object.assign(new Error("invalid input: " + fields.join(", ")), { status: 422 });
 }
 
-module.exports = { cleanItem, cleanDomain, ROLES, USERNAME, schemas, parse };
+module.exports = { cleanItem, cleanDomain, schemas, parse };

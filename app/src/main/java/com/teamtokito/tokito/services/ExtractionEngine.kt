@@ -234,7 +234,7 @@ class ExtractionEngine(
     }
 
     private fun appVersionCode(): Long = runCatching {
-        context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode
+        androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(context.packageManager.getPackageInfo(context.packageName, 0))
     }.getOrDefault(0L)
 
     @Volatile private var loadedPath: String? = null
@@ -311,7 +311,7 @@ class ExtractionEngine(
                                 collector.accumulated.append(response)
                                 if (collector.isCancelled?.invoke() == true) {
                                     collector.stopped = true
-                                    runCatching { session?.cancelProcess() }
+                                    runCatching { session.cancelProcess() }
                                     finish()
                                 } else {
                                     collector.onPartial?.invoke(collector.accumulated.toString())
@@ -347,7 +347,8 @@ class ExtractionEngine(
     private fun asNonThinkingChat(prompt: String): String = when {
         // Gemma 4 turns; its default answer has no thinking block.
         isGemmaPath(loadedPath) ->
-            if (prompt.startsWith("<bos>")) prompt else "<bos><|turn>user\n$prompt<turn|>\n<|turn>model\n"
+            // No <bos>: the runtime adds it and rejects a second one.
+            if (prompt.startsWith("<|turn>")) prompt else "<|turn>user\n$prompt<turn|>\n<|turn>model\n"
         "<|im_start|>" !in prompt -> "<|im_start|>user\n$prompt<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n"
         prompt.endsWith("<|im_start|>assistant\n") -> prompt + "<think>\n\n</think>\n\n"
         else -> prompt
@@ -743,63 +744,6 @@ class ExtractionEngine(
         }
     }
 
-    suspend fun generateRagResponse(query: String, contextEvents: List<CapturedEvent>): String {
-        val llm = getOrLoadLlm()
-        val safeQuery = clamp(query, MAX_QUERY_CHARS)
-
-        if (llm != null) {
-            try {
-                // Only the most recent events fit in the prompt budget; the offline fallback below
-                // still searches the full list.
-                val contextString = contextEvents
-                    .filter { it.status != "done" }
-                    .take(MAX_CONTEXT_EVENTS)
-                    .joinToString("\n") {
-                        "- ${clamp(it.extractedWhat, 60).ifBlank { "Task" }} (Due: ${clamp(it.extractedWhen, 30).ifBlank { "unspecified" }}, Category: ${clamp(it.category, 20).ifBlank { "Personal" }})"
-                    }
-
-                val prompt = """
-                    You are Tokito, a helpful personal assistant memory bot.
-                    Answer the user's question based ONLY on the provided context of their tasks.
-                    If the answer is not in the context, say "I don't have that in my memory."
-                    Keep it conversational but concise.
-
-                    Context (User's Tasks):
-                    $contextString
-
-                    Question: $safeQuery
-                    Answer:
-                """.trimIndent()
-
-                val answer = runLlm(llm, prompt)?.trim()
-                if (!answer.isNullOrBlank()) return answer
-            } finally {
-                scheduleAutoUnload()
-            }
-        }
-
-        val queryLower = safeQuery.lowercase()
-        val matching = if (queryLower.isBlank()) emptyList() else contextEvents.filter {
-            it.extractedWhat?.lowercase()?.contains(queryLower) == true ||
-                it.category?.lowercase()?.contains(queryLower) == true ||
-                it.rawText.lowercase().contains(queryLower)
-        }
-
-        if (matching.isNotEmpty()) {
-            return "Found in memory:\n" + matching.take(10).joinToString("\n") {
-                "• ${it.extractedWhat ?: "Task"} (Due: ${it.extractedWhen ?: "N/A"}, Category: ${it.category ?: "Personal"})"
-            }
-        }
-
-        if (contextEvents.isNotEmpty()) {
-            return "Here are your active commitments:\n" + contextEvents.take(5).joinToString("\n") {
-                "• ${it.extractedWhat ?: "Task"} (Due: ${it.extractedWhen ?: "N/A"}, Category: ${it.category ?: "Personal"})"
-            }
-        }
-
-        return "I don't have that in my memory yet."
-    }
-
     companion object {
         private const val TAG = "TokitoExtraction"
 
@@ -819,7 +763,6 @@ class ExtractionEngine(
         private const val MAX_MESSAGE_CHARS = 350
         private const val MAX_FIELD_CHARS = 120
         private const val MAX_QUERY_CHARS = 300
-        private const val MAX_CONTEXT_EVENTS = 8
         private const val MAX_CHAT_EVENTS = 6
         private const val MAX_MEMORY_FACTS = 6
         private const val MAX_PROMPT_CHARS = 3200

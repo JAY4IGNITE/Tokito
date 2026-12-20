@@ -14,4 +14,4 @@ const PERMS = {
   "audit:read": ["device_owner", "admin"] // owner sees only their own actions
 };
 const can = (role, perm) => !!PERMS[perm] && PERMS[perm].includes(role);
-module.exports = { PERMS, can };
+module.exports = { can };

@@ -64,4 +64,4 @@ class Store {
 
   audit(e) { return this.auditLog.record(e); }
 }
-module.exports = { Store, cmp };
+module.exports = { Store };

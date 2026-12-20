@@ -56,4 +56,4 @@ function openEnvelope({ env, peerEdPk, rx, now = Date.now(), maxSkewMs = 60_000 
 /** Proofs that the phone held the one-time pairing secret (and the laptop too), without sending it. */
 const proof = (secretB64, ...parts) => crypto.createHmac("sha256", Buffer.from(secretB64, "base64")).update(parts.join("|")).digest("hex");
 
-module.exports = { ready, sodium, b64, unb64, KEY_B64, newIdentity, fingerprint, sessionKeys, sealEnvelope, openEnvelope, proof };
+module.exports = { ready, sodium, b64, KEY_B64, newIdentity, fingerprint, sessionKeys, sealEnvelope, openEnvelope, proof };

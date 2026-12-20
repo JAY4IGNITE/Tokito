@@ -2,10 +2,8 @@ package com.teamtokito.tokito.voice
 
 import android.content.Context
 import android.speech.SpeechRecognizer
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import com.teamtokito.tokito.R
 import com.teamtokito.tokito.automation.AssistantIntentDispatcher
 import com.teamtokito.tokito.db.CapturedEvent
@@ -17,6 +15,8 @@ import com.teamtokito.tokito.ui.T
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 
 enum class VoicePhase { Idle, Listening, Thinking, Speaking }
 

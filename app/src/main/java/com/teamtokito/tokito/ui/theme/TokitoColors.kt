@@ -28,8 +28,6 @@ val BrandAccentFillDark = Color(0xFFD96B2B)
 val BrandAccentDeepDark = Color(0xFFA84C17)
 val BrandAccentTextDark = Color(0xFFEB8A4E)
 
-val Ink = Color(0xFF0B1217)
-
 @Immutable
 data class TokitoColors(
     val isDark: Boolean,

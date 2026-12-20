@@ -32,11 +32,6 @@ object LinkScanner {
         val reasons: List<String>
     )
 
-    fun isShortened(url: String): Boolean {
-        val host = runCatching { java.net.URI(url.trim()).host }.getOrNull() ?: return false
-        return registrableDomain(normalizeHost(host)) in shortenerDomains
-    }
-
     fun isHttpUrl(url: String): Boolean {
         val trimmed = url.trim()
         return trimmed.startsWith("http://", ignoreCase = true) ||

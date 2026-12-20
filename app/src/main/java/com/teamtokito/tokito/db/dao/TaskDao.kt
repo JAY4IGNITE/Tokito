@@ -9,17 +9,11 @@ interface TaskDao {
     @Query("SELECT COUNT(*) FROM tasks")
     fun observeCount(): Flow<Int>
 
-    @Query("SELECT * FROM tasks ORDER BY priority DESC, createdAt DESC")
-    fun getAllTasks(): Flow<List<Task>>
-
     @Query("SELECT * FROM tasks WHERE id = :id")
     suspend fun getTaskById(id: Int): Task?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertTask(task: Task): Long
-
-    @Update
-    suspend fun updateTask(task: Task)
 
     @Query("UPDATE tasks SET status = 'done', updatedAt = :timestamp WHERE id = :id")
     suspend fun markDone(id: Int, timestamp: Long = System.currentTimeMillis())

@@ -6,40 +6,21 @@ import com.teamtokito.tokito.ui.T
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.LiveRegionMode
 
-import android.content.Context
-import android.content.Intent
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.graphics.ImageDecoder
 import android.net.Uri
-import android.os.Build
-import android.os.Bundle
-import android.speech.RecognitionListener
-import android.speech.RecognizerIntent
-import android.speech.SpeechRecognizer
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.MutableTransitionState
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -51,16 +32,13 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.union
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -73,20 +51,16 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -124,10 +98,7 @@ import com.teamtokito.tokito.ui.components.LocalBottomChrome
 import com.teamtokito.tokito.ui.components.LocalGlass
 import com.teamtokito.tokito.ui.components.MarkdownMessageText
 import com.teamtokito.tokito.ui.components.Motion
-import com.teamtokito.tokito.ui.components.OrbState
-import com.teamtokito.tokito.ui.components.OrbVariant
 import com.teamtokito.tokito.ui.components.Space
-import com.teamtokito.tokito.ui.components.ThinkingOrb
 import com.teamtokito.tokito.ui.components.TokitoAddActionMenu
 import com.teamtokito.tokito.ui.components.copyToClipboard
 import com.teamtokito.tokito.ui.components.isGlassSupported
@@ -139,12 +110,12 @@ import com.teamtokito.tokito.ui.components.rememberReducedTransparency
 import com.teamtokito.tokito.ui.theme.GlassComponent
 import com.teamtokito.tokito.ui.theme.LocalThemeConfig
 import com.teamtokito.tokito.ui.theme.Tokito
-import com.teamtokito.tokito.vision.VisualContextExtractor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.util.Locale
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 
 data class ChatMessage(
     val id: Int = 0,
@@ -210,7 +181,6 @@ fun AskScreen(
     var showModelSwitcherSheet by remember { mutableStateOf(false) }
     var showChatHistorySheet by remember { mutableStateOf(false) }
     var showContextSheet by remember { mutableStateOf(false) }
-    var switchingModel by remember { mutableStateOf(false) }
     val activeModel = remember(activeModelId) {
         ModelCatalog.getModelById(activeModelId)
             ?: ModelCatalog.getModelById(ModelCatalog.ID_RULE_BASED)
@@ -728,12 +698,6 @@ private fun ChatbotHeaderControls(
     onNewChat: () -> Unit
 ) {
     val colors = Tokito.colors
-    val contextDotColor = when {
-        report.utilizationRatio >= 0.90f -> colors.danger
-        report.utilizationRatio >= 0.72f -> colors.warning
-        else -> colors.accent
-    }
-
     androidx.compose.foundation.layout.FlowRow(
         modifier = Modifier
             .fillMaxWidth()
@@ -797,7 +761,6 @@ private fun Composer(
     val useLiquidGlass = env != null && isGlassSupported() && !reduced && glassConfig.isEnabledFor(GlassComponent.COMPOSER) && !env.suspended
 
     val chrome = LocalBottomChrome.current
-    val imeVisible = WindowInsets.isImeVisible
     var showAttachTray by remember { mutableStateOf(false) }
     LaunchedEffect(isGenerating) {
         if (isGenerating) showAttachTray = false

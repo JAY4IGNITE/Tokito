@@ -37,11 +37,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -55,6 +53,8 @@ import androidx.compose.ui.unit.dp
 import com.teamtokito.tokito.ui.theme.Tokito
 import kotlinx.coroutines.delay
 import kotlin.math.abs
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 
 private const val WAVE_MS = 1600
 private const val WAVE_STEP = 0.07f / 1.6f // the next letter lags by 70 ms of the 1.6 s cycle

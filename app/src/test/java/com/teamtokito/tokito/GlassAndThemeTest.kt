@@ -6,12 +6,8 @@ import com.teamtokito.tokito.ui.components.MIN_GLASS_RESOLUTION_SCALE
 import com.teamtokito.tokito.ui.components.glassResolutionScale
 import com.teamtokito.tokito.ui.components.glassSaturation
 import com.teamtokito.tokito.ui.components.isGlassSupported
-import com.teamtokito.tokito.ui.theme.AccentPreset
-import com.teamtokito.tokito.ui.theme.FontPreset
 import com.teamtokito.tokito.ui.theme.GlassComponent
 import com.teamtokito.tokito.ui.theme.GlassEffectConfig
-import com.teamtokito.tokito.ui.theme.ThemeMode
-import com.teamtokito.tokito.ui.theme.TokitoThemeConfig
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

@@ -3,11 +3,8 @@ package com.teamtokito.tokito
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Bundle
-import android.provider.Settings
-import android.util.Log
 import androidx.fragment.app.FragmentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -18,7 +15,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -36,7 +32,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.dp
-import com.teamtokito.tokito.db.entities.ChatHistoryEntity
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -44,16 +39,9 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.Stable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -72,8 +60,6 @@ import androidx.navigation.compose.rememberNavController
 import com.teamtokito.tokito.automation.ActionExecutor
 import com.teamtokito.tokito.automation.AppLauncher
 import com.teamtokito.tokito.automation.AssistantIntentDispatcher
-import com.teamtokito.tokito.automation.AssistantResponse
-import com.teamtokito.tokito.automation.ChatAttachment
 import com.teamtokito.tokito.automation.ReminderScheduler
 import com.teamtokito.tokito.db.entities.Memory
 import com.teamtokito.tokito.services.TtsEngine
@@ -107,7 +93,6 @@ import com.teamtokito.tokito.ui.screens.AppearanceScreen
 import com.teamtokito.tokito.ui.screens.AskScreen
 import com.teamtokito.tokito.ui.screens.ClearActions
 import com.teamtokito.tokito.ui.screens.AuthScreen
-import com.teamtokito.tokito.models.ModelCatalog
 import com.teamtokito.tokito.ui.screens.KnowsScreen
 import com.teamtokito.tokito.ui.screens.LibraryActions
 import com.teamtokito.tokito.ui.screens.LibraryScreen
@@ -118,7 +103,6 @@ import com.teamtokito.tokito.ui.screens.SettingsScreen
 import com.teamtokito.tokito.ui.screens.StoredCounts
 import com.teamtokito.tokito.ui.screens.TodayScreen
 import com.teamtokito.tokito.ui.screens.UrgentScreen
-import com.teamtokito.tokito.automation.PermissionChecker
 import com.teamtokito.tokito.ui.settings.ProfileScreen
 import com.teamtokito.tokito.ui.theme.LocalThemeController
 import com.teamtokito.tokito.ui.theme.ThemeMode
@@ -126,10 +110,9 @@ import com.teamtokito.tokito.ui.theme.Tokito
 import com.teamtokito.tokito.ui.theme.TokitoTheme
 import com.teamtokito.tokito.ui.theme.rememberTokitoThemeController
 import dev.chrisbanes.haze.rememberHazeState
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 
 /** Every destination. Three are tabs; the rest are pushed on top of one. */
 object Routes {

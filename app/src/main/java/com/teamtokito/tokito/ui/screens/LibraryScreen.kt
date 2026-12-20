@@ -5,16 +5,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.teamtokito.tokito.db.entities.Memory
 import com.teamtokito.tokito.db.entities.NotificationEntity
@@ -23,20 +17,18 @@ import com.teamtokito.tokito.ui.components.AppleSymbols
 import com.teamtokito.tokito.ui.components.BarIconButton
 import com.teamtokito.tokito.ui.components.EmptyState
 import com.teamtokito.tokito.ui.components.HeaderStyle
-import com.teamtokito.tokito.ui.components.Inset
 import com.teamtokito.tokito.ui.components.JellyRadio
 import com.teamtokito.tokito.ui.components.JellyRadioItem
 import com.teamtokito.tokito.ui.components.LargeTitleScaffold
 import com.teamtokito.tokito.ui.components.LargeTitleSubtitle
-import com.teamtokito.tokito.ui.components.LinkButton
 import com.teamtokito.tokito.ui.components.SearchField
-import com.teamtokito.tokito.ui.components.SegmentedTabs
 import com.teamtokito.tokito.ui.components.ShortcutPillTile
 import com.teamtokito.tokito.ui.components.Space
 import com.teamtokito.tokito.ui.components.insetSection
-import com.teamtokito.tokito.ui.components.rememberHaptics
 import com.teamtokito.tokito.ui.components.skeletonSection
 import com.teamtokito.tokito.ui.theme.Tokito
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 
 private const val PreviewCount = 4
 

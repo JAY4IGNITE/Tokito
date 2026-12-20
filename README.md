@@ -11,7 +11,7 @@
 
 <p align="center">
   <a href="https://github.com/NandiVardhan2007/Tokito/releases/latest">
-    <img src="https://img.shields.io/badge/release-v1.2.0-D96B2B?style=flat-square" alt="Release v1.2.0" />
+    <img src="https://img.shields.io/badge/release-v1.3.8-D96B2B?style=flat-square" alt="Release v1.3.8" />
   </a>
   <img src="https://img.shields.io/badge/Android-API%2026%2B-0F2E35?style=flat-square" alt="Android API 26+" />
   <img src="https://img.shields.io/badge/AI-100%25%20On--Device-0B1217?style=flat-square" alt="100% On-Device AI" />
@@ -26,7 +26,8 @@ Get the latest signed release APK and its SHA-256 checksum from the [GitHub Rele
 
 - **Minimum Android:** 8.0 Oreo (`API 26`)
 - **Target SDK:** `API 36` (`compileSdk 37`)
-- **Model included:** Qwen 3.5 0.8B ships inside the APK (no runtime model download)
+- **Model included:** Qwen 3.5 0.8B ships inside the APK, so the app works with no model download
+- **Optional larger model:** "Tokito AI Plus" (Gemma 4 E2B, about 2.48 GB) can be downloaded from Settings for better Telugu and Hindi
 
 ---
 
@@ -76,7 +77,8 @@ For full threat boundaries and cryptographic details, see [docs/SECURITY.md](doc
 ```text
 Tokito/
 ├── app/         Android application (Kotlin, Jetpack Compose, Room, SQLCipher, LiteRT-LM, TFLite, Tink)
-├── website/     Landing page (React 19, Vite, TypeScript, Supabase)
+├── agent/       Laptop agent (Node.js) that enforces blocked domains over a paired LAN link
+├── ml/          Training code and metrics for the URL and message scam models
 ├── branding/    App icons and vector logo assets (SVG & PNG)
 ├── docs/        Architecture, security model, setup guide, and release instructions
 └── scripts/     Utility scripts (e.g., rebuilding the offline phishing host list)
@@ -100,15 +102,6 @@ Prerequisites: **JDK 17** and **Android SDK** (`compileSdk 37`).
 
 Optional configuration keys (`SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_WEB_CLIENT_ID`, and release signing properties) go in the git-ignored `local.properties` file. Leaving optional keys blank builds cleanly with those features disabled. See [docs/SETUP.md](docs/SETUP.md) for details.
 
-
-### Website
-
-```bash
-cd website
-npm install
-npm run dev
-```
-
 ---
 
 ## CI & Signed Releases
@@ -126,6 +119,8 @@ See [docs/RELEASING.md](docs/RELEASING.md) for keystore setup and required GitHu
 - [Security & Cryptography](docs/SECURITY.md)
 - [Developer Setup & Build Guide](docs/SETUP.md)
 - [Releasing the Signed APK](docs/RELEASING.md)
+- [Phase 2: sync, scam models, roles](docs/PHASE2.md)
+- [Evidence of what was built and tested](EVIDENCE.md)
 
 ---
 
@@ -182,10 +177,10 @@ In the app, scan the QR with ScanGuard (Scan tab) or paste the code in Settings 
 
 ```sh
 scripts/test-all.sh                         # everything
-cd agent && npm test                        # laptop agent: 24 tests, ~92 % line coverage
+cd agent && npm test                        # laptop agent: 28 tests, ~95 % line coverage
 cd agent && npm run perf                    # sync round trip timing (p50 about 11 ms locally)
 cd agent && npm run accept -- <domain> --simulate   # phone -> laptop enforcement, fails over 10 s
-./gradlew :app:testDebugUnitTest            # Android unit tests (169)
+./gradlew :app:testDebugUnitTest            # Android unit tests (175)
 node scripts/a11y-audit.js                  # accessibility and 360 dp width check on the emulator
 ```
 

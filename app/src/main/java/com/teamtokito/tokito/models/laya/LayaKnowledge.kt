@@ -16,8 +16,6 @@ internal object LayaKnowledge {
 
     private const val STRONG = 2.0f
     private const val MEDIUM = 1.2f
-    private const val WEAK = 0.6f
-
     private fun cues(weight: Float, vararg patterns: String) = patterns.map { Cue(it, weight) }
 
     val profiles: Map<String, Profile> = mapOf(

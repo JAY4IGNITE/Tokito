@@ -29,7 +29,6 @@
     <string name="sg_torch_off">ఫ్లాష్‌లైట్ ఆఫ్ చేయండి</string>
     <string name="sg_torch_on">ఫ్లాష్‌లైట్ ఆన్ చేయండి</string>
     <string name="sg_gallery_cd">గ్యాలరీ నుండి QR స్కాన్ చేయండి</string>
-    <string name="sg_manual_cd">URL లేదా లింక్‌ను మాన్యువల్‌గా తనిఖీ చేయండి</string>
     <string name="sg_cam_needed">లైవ్ QR స్కానింగ్‌కు కెమెరా కావాలి</string>
     <string name="sg_allow_cam">కెమెరాను అనుమతించండి</string>
     <string name="sg_paste_or_gallery">గ్యాలరీ నుండి స్కాన్ చేయండి</string>
@@ -42,9 +41,6 @@
     <string name="sg_copy_text">టెక్స్ట్ కాపీ చేయండి</string>
     <string name="sg_copied">కాపీ అయింది</string>
     <string name="sg_scan_another">మరొకటి స్కాన్ చేయండి</string>
-    <string name="sg_inspect_title">URL లేదా QR కంటెంట్‌ను పరిశీలించండి</string>
-    <string name="sg_link_label">లింక్ లేదా QR కంటెంట్</string>
-    <string name="sg_scan">స్కాన్ చేయండి</string>
     <string name="sg_hint">ఏ QR కోడ్ వైపైనా చూపండి. ప్రమాదకర లింక్‌లు ఆపబడతాయి, చెల్లించే ముందు UPI గ్రహీత చూపబడతారు.</string>
     <string name="sg_no_warning">హెచ్చరిక సంకేతాలేమీ కనపడలేదు</string>
     <string name="sg_caution_head">జాగ్రత్త — నిర్ధారణ కాని లింక్</string>
@@ -169,7 +165,6 @@
     <string name="ds_history_none">ఇంకా ఏమీ లేదు</string>
     <string name="ds_blocked">బ్లాక్ చేశారు</string>
     <string name="ds_unblocked">అన్‌బ్లాక్ చేశారు</string>
-    <string name="ds_from_phone">ఈ ఫోన్</string>
     <string name="ds_pairing">ల్యాప్‌టాప్‌తో జత చేస్తోంది…</string>
     <string name="ds_paired_fp">%1$sతో జత అయింది. ఈ కోడ్ ల్యాప్‌టాప్‌లోని కోడ్‌తో సరిపోతుందో చూడండి: %2$s</string>
     <string name="ds_fingerprints">ఈ ఫోన్ %1$s · ల్యాప్‌టాప్ %2$s. రెండు స్క్రీన్‌లలో ఒకే కోడ్‌లు కనిపించాలి.</string>
@@ -178,7 +173,6 @@
     <string name="ds_status_applied">అమలైంది</string>
     <string name="ds_status_rejected">తిరస్కరించబడింది</string>
     <string name="ds_status_failed">విఫలమైంది</string>
-    <string name="ds_from_laptop">ల్యాప్‌టాప్</string>
     <string name="rl_forbidden">మీ పాత్రకు ఇది చేయడానికి అనుమతి లేదు.</string>
     <string name="rl_title">వినియోగదారులు &amp; పాత్రలు</string>
     <string name="rl_current">మీరు: %1$s</string>
@@ -401,7 +395,6 @@
     <string name="st_after15">15 నిమిషాల తర్వాత</string>
     <string name="st_afterN">%1$d నిమిషాల తర్వాత</string>
     <string name="st_voice_models">వాయిస్ మోడల్స్</string>
-    <string name="st_voice_d">Tokito ఎలా వినిపించాలో ఎంచుకోండి. వినడానికి స్పీకర్‌ను నొక్కండి.</string>
     <string name="c_default">డిఫాల్ట్</string>
     <string name="st_preview">%1$s ను వినండి</string>
     <string name="st_active_voice">ప్రస్తుత స్వరం</string>
@@ -434,8 +427,6 @@
     <string name="lr_handled">పూర్తయింది</string>
     <string name="c_delete">తొలగించు</string>
     <string name="lr_less">తక్కువ చూపు</string>
-    <string name="lr_all">మొత్తం చదువు</string>
-    <string name="lr_new">కొత్త</string>
     <string name="lr_forget">మరచిపో</string>
     <string name="lr_edit">జ్ఞాపకాన్ని సవరించు</string>
     <string name="lr_know">తెలుసుకోవాల్సిన విషయం</string>
@@ -448,9 +439,6 @@
     <string name="lr_save_fact">వివరాలను సేవ్ చేయండి</string>
     <string name="td_need_you">%1$d కి మీ అవసరం ఉంది</string>
     <string name="td_n_urgent">%1$d అత్యవసరం</string>
-    <string name="td_confirmed"> · నిర్ధారించబడింది</string>
-    <string name="td_failed">విఫలమైంది</string>
-    <string name="td_cancelled">రద్దు చేయబడింది</string>
     <string name="auth_create_account">ఖాతా సృష్టించండి</string>
     <string name="auth_reset_pw">పాస్‌వర్డ్ రీసెట్ చేయండి</string>
     <string name="ask_wrong">ఏదో తప్పు జరిగింది: %1$s</string>
@@ -474,7 +462,6 @@
     <string name="vm_tap">మాట్లాడటానికి నొక్కండి</string>
     <string name="vm_talk">మాట్లాడండి</string>
     <string name="vm_stop">ఆపు</string>
-    <string name="vm_close">వాయిస్ మోడ్ మూసివేయి</string>
     <string name="vm_female">స్త్రీ స్వరం</string>
     <string name="vm_male">పురుష స్వరం</string>
     <string name="vm_no_mic">వాయిస్ మోడ్ కోసం మైక్రోఫోన్‌ను అనుమతించండి.</string>
@@ -572,7 +559,6 @@
     <string name="vr_a">Tokito కోసం మీ ఫోన్ భద్రతా కీ రీసెట్ అయింది, కాబట్టి ఈ ఫోన్‌లో సేవ్ చేసిన డేటాను ఇకపై చదవలేం. </string>
     <string name="vr_b">కొత్తగా ప్రారంభించండి, ఆపై బ్యాకప్ చేసి ఉంటే సెట్టింగ్స్ నుండి మీ ఎన్‌క్రిప్ట్ చేసిన బ్యాకప్‌ను పునరుద్ధరించండి.</string>
     <string name="vr_fresh">కొత్తగా ప్రారంభించు</string>
-    <string name="av_choose">మీ అవతార్‌ను ఎంచుకోండి</string>
     <string name="dv_page">పేజీ %1$d / %2$d</string>
     <string name="dv_f_name">పేరు</string>
     <string name="dv_f_dob">పుట్టిన తేదీ</string>
@@ -635,12 +621,6 @@
     <string name="em_alerts">స్కామ్ అలర్ట్‌లు</string>
     <string name="em_alerts_d">కొత్త ఈమెయిల్ స్కామ్‌లా అనిపిస్తే నాకు తెలియజేయి.</string>
     <string name="em_add">Gmail ఖాతాను జోడించండి</string>
-    <string name="sy_unreachable">ల్యాప్‌టాప్‌ను చేరుకోలేకపోయాం (%1$s, పోర్ట్ %2$d). ఏజెంట్ నడుస్తోందా, ఫోన్ అదే Wi-Fi లో ఉందా, కంప్యూటర్ ఫైర్‌వాల్ ఏజెంట్‌ను అనుమతిస్తోందా అని చూడండి.</string>
-    <string name="sy_refused_port">ల్యాప్‌టాప్ (%1$s) ఉంది కానీ పోర్ట్ %2$d తిరస్కరించింది. ఏజెంట్‌ను ప్రారంభించి మళ్ళీ ప్రయత్నించండి.</string>
-    <string name="sy_pair">ల్యాప్‌టాప్ ఈ ఫోన్‌ను గుర్తించలేదు. జత తొలగించి, ఏజెంట్ కోడ్‌ను మళ్ళీ స్కాన్ చేయండి.</string>
-    <string name="sy_clock">ఫోన్, ల్యాప్‌టాప్ గడియారాల మధ్య 5 నిమిషాల కంటే ఎక్కువ తేడా ఉంది. రెండింటిలో ఆటోమేటిక్ సమయాన్ని ఎంచుకోండి.</string>
-    <string name="sy_rate">ల్యాప్‌టాప్ చాలా అభ్యర్థనలు అంటోంది. ఒక నిమిషం ఆగండి.</string>
-    <string name="sy_refused">ల్యాప్‌టాప్ అభ్యర్థనను తిరస్కరించింది.</string>
     <string name="pf_unlock_t">వ్యక్తిగత వివరాలను అన్‌లాక్ చేయండి</string>
     <string name="pf_protected">మీ ID పత్రాలు రక్షించబడ్డాయి</string>
     <string name="pf_locked">వ్యక్తిగత వివరాలు లాక్ చేయబడ్డాయి</string>
@@ -809,7 +789,6 @@
     <string name="pr_trained">మూల్యాంకనం: %1$s</string>
     <string name="pr_source_breakdown">UCI SMS: %1$s · రూపొందించిన భారతీయ టెంప్లేట్‌లు: %2$s</string>
     <string name="pr_model_caveat">టెంప్లేట్ సందేశాలు నిజమైన సందేశాల కంటే క్రమబద్ధంగా ఉంటాయి; వాస్తవిక అంచనాకు UCI SMS స్కోర్‌ను చూడండి.</string>
-    <string name="ds_status_ok">కనెక్ట్ అయింది</string>
     <string name="pf_docs_h">పత్రాలు</string>
     <string name="pf_contact_h">సంప్రదింపు</string>
     <string name="pf_more_h">మరిన్ని</string>

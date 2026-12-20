@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
-    <string name="accessibility_service_description">Allows Tokito Assistant to type messages and interact with apps on your behalf.</string>
     <string name="scanguard_widget_desc">Scan QR codes safely, block malicious links, and open verified UPI apps</string>
     <string name="tokito_widget_desc">Quick Ask bar, Voice assistant, and ScanGuard on your home screen</string>
 
@@ -32,7 +31,6 @@
     <string name="sg_torch_off">Turn off flashlight</string>
     <string name="sg_torch_on">Turn on flashlight</string>
     <string name="sg_gallery_cd">Scan QR from gallery</string>
-    <string name="sg_manual_cd">Check URL or link manually</string>
     <string name="sg_cam_needed">Camera needed for live QR scanning</string>
     <string name="sg_allow_cam">Allow Camera</string>
     <string name="sg_paste_or_gallery">Scan from gallery</string>
@@ -45,9 +43,6 @@
     <string name="sg_copy_text">Copy Text</string>
     <string name="sg_copied">Copied</string>
     <string name="sg_scan_another">Scan Another</string>
-    <string name="sg_inspect_title">Inspect URL or QR Payload</string>
-    <string name="sg_link_label">Link or QR content</string>
-    <string name="sg_scan">Scan</string>
     <string name="sg_hint">Point at any QR code. Risky links are blocked and UPI payees are shown before you pay.</string>
     <string name="sg_no_warning">No warning signs found</string>
     <string name="sg_caution_head">Caution — unverified link</string>
@@ -172,7 +167,6 @@
     <string name="ds_history_none">Nothing yet</string>
     <string name="ds_blocked">Blocked</string>
     <string name="ds_unblocked">Unblocked</string>
-    <string name="ds_from_phone">this phone</string>
     <string name="ds_pairing">Pairing with the laptop…</string>
     <string name="ds_paired_fp">Paired with %1$s. Check that this code matches the laptop: %2$s</string>
     <string name="ds_fingerprints">This phone %1$s · laptop %2$s. Both screens must show the same codes.</string>
@@ -181,7 +175,6 @@
     <string name="ds_status_applied">Applied</string>
     <string name="ds_status_rejected">Rejected</string>
     <string name="ds_status_failed">Failed</string>
-    <string name="ds_from_laptop">laptop</string>
     <string name="rl_forbidden">Your role is not allowed to do this.</string>
     <string name="rl_title">Users &amp; roles</string>
     <string name="rl_current">You are: %1$s</string>
@@ -404,7 +397,6 @@
     <string name="st_after15">After 15 minutes</string>
     <string name="st_afterN">After %1$d minutes</string>
     <string name="st_voice_models">Voice models</string>
-    <string name="st_voice_d">Choose how Tokito sounds. Tap the speaker to hear a preview.</string>
     <string name="c_default">Default</string>
     <string name="st_preview">Preview %1$s</string>
     <string name="st_active_voice">Active voice</string>
@@ -437,8 +429,6 @@
     <string name="lr_handled">Handled</string>
     <string name="c_delete">Delete</string>
     <string name="lr_less">Show less</string>
-    <string name="lr_all">Read all</string>
-    <string name="lr_new">New</string>
     <string name="lr_forget">Forget</string>
     <string name="lr_edit">Edit memory</string>
     <string name="lr_know">Something to know</string>
@@ -451,9 +441,6 @@
     <string name="lr_save_fact">Save fact</string>
     <string name="td_need_you">%1$d need you</string>
     <string name="td_n_urgent">%1$d urgent</string>
-    <string name="td_confirmed"> · Confirmed</string>
-    <string name="td_failed">Failed</string>
-    <string name="td_cancelled">Cancelled</string>
     <string name="auth_create_account">Create account</string>
     <string name="auth_reset_pw">Reset password</string>
     <string name="ask_wrong">Something went wrong: %1$s</string>
@@ -477,7 +464,6 @@
     <string name="vm_tap">Tap to talk</string>
     <string name="vm_talk">Talk</string>
     <string name="vm_stop">Stop</string>
-    <string name="vm_close">Close voice mode</string>
     <string name="vm_female">Female voice</string>
     <string name="vm_male">Male voice</string>
     <string name="vm_no_mic">Allow the microphone to use voice mode.</string>
@@ -575,7 +561,6 @@
     <string name="vr_a">Your phone\'s security key for Tokito was reset, so the saved data on this phone can\'t be read any more. </string>
     <string name="vr_b">Start fresh, then restore your encrypted backup from Settings if you made one.</string>
     <string name="vr_fresh">Start fresh</string>
-    <string name="av_choose">Choose your avatar</string>
     <string name="dv_page">Page %1$d of %2$d</string>
     <string name="dv_f_name">Name</string>
     <string name="dv_f_dob">Date of birth</string>
@@ -638,12 +623,6 @@
     <string name="em_alerts">Scam alerts</string>
     <string name="em_alerts_d">Notify me when a new email looks like a scam.</string>
     <string name="em_add">Add a Gmail account</string>
-    <string name="sy_unreachable">Couldn\'t reach the laptop (%1$s, port %2$d). Check that the agent is running, that the phone is on the same Wi-Fi, and that the computer\'s firewall allows the agent.</string>
-    <string name="sy_refused_port">The laptop (%1$s) is there but refused port %2$d. Start the agent, then try again.</string>
-    <string name="sy_pair">The laptop doesn\'t recognise this phone. Unpair, then scan the agent\'s code again.</string>
-    <string name="sy_clock">The phone\'s clock and the laptop\'s clock differ by more than 5 minutes. Set both to automatic time.</string>
-    <string name="sy_rate">The laptop says too many requests. Wait a minute.</string>
-    <string name="sy_refused">The laptop refused the request.</string>
     <string name="pf_unlock_t">Unlock personal details</string>
     <string name="pf_protected">Your ID documents are protected</string>
     <string name="pf_locked">Personal details are locked</string>
@@ -812,7 +791,6 @@ Don\'t click links or reply. Open Tokito to see why.</string>
     <string name="pr_trained">Evaluated %1$s</string>
     <string name="pr_source_breakdown">UCI SMS: %1$s · Generated Indian templates: %2$s</string>
     <string name="pr_model_caveat">Template messages are more regular than real texts; rely on the UCI SMS score as the conservative estimate.</string>
-    <string name="ds_status_ok">Connected</string>
     <string name="pf_docs_h">Documents</string>
     <string name="pf_contact_h">Contact</string>
     <string name="pf_more_h">More</string>

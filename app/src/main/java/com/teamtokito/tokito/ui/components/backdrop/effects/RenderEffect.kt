@@ -11,13 +11,8 @@ package com.teamtokito.tokito.ui.components.backdrop.effects
 
 import androidx.compose.ui.graphics.RenderEffect
 import com.teamtokito.tokito.ui.components.backdrop.BackdropEffectScope
-import com.teamtokito.tokito.ui.components.backdrop.RuntimeShader
-import com.teamtokito.tokito.ui.components.backdrop.internal.RuntimeShaderEffect
 import com.teamtokito.tokito.ui.components.backdrop.internal.chain
 import com.teamtokito.tokito.ui.components.backdrop.isRenderEffectSupported
-import com.teamtokito.tokito.ui.components.backdrop.isRuntimeShaderSupported
-import kotlin.contracts.ExperimentalContracts
-import org.intellij.lang.annotations.Language
 
 fun BackdropEffectScope.effect(effect: RenderEffect) {
   if (!isRenderEffectSupported()) return

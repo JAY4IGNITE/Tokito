@@ -30,10 +30,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -57,6 +55,8 @@ import com.teamtokito.tokito.ui.components.Space
 import com.teamtokito.tokito.ui.components.insetSection
 import com.teamtokito.tokito.ui.components.rememberHaptics
 import com.teamtokito.tokito.ui.theme.Tokito
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 
 /**
  * First run. One grouped list of what Tokito needs and why, each row turning from androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.c_allow) to androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.c_on)

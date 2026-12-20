@@ -24,7 +24,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -34,7 +33,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -52,38 +50,7 @@ import com.teamtokito.tokito.voice.VoiceGender
 import com.teamtokito.tokito.voice.VoiceLang
 import com.teamtokito.tokito.voice.VoicePhase
 import com.teamtokito.tokito.voice.VoiceSession
-
-/** The glassmorphic voice orb button (also integrated inside [com.teamtokito.tokito.ui.TokitoTabBar]). */
-@Composable
-fun VoiceOrbButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val colors = Tokito.colors
-    val haptics = rememberHaptics()
-    val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-    val label = T.s(R.string.vm_orb_cd)
-    Box(
-        modifier = modifier
-            .size(58.dp)
-            .pressScale(interaction, 0.93f)
-            .clip(CircleShape)
-            .background(colors.glassFallback)
-            .clickable(interactionSource = interaction, indication = null, role = Role.Button) { haptics.press(); onClick() }
-            .semantics {
-                role = Role.Button
-                contentDescription = label
-            },
-        contentAlignment = Alignment.Center
-    ) {
-        Box(
-            modifier = Modifier
-                .size(40.dp)
-                .clip(CircleShape)
-                .background(colors.accentWash),
-            contentAlignment = Alignment.Center
-        ) {
-            androidx.compose.material3.Icon(AppleSymbols.Mic, contentDescription = null, tint = colors.accent, modifier = Modifier.size(20.dp))
-        }
-    }
-}
+import androidx.compose.runtime.getValue
 
 /** Full-screen Voice mode: talk, the assistant answers out loud, then it listens again until you close it. */
 @Composable

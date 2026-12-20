@@ -45,4 +45,4 @@ function missing(config) {
   return REQUIRED.filter((k) => (k === "JWT_SECRET" ? config.jwtSecret : config.pepper).length < 32);
 }
 
-module.exports = { load, missing, REQUIRED };
+module.exports = { load, missing };

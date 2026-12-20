@@ -1,7 +1,6 @@
 package com.teamtokito.tokito.automation
 
 import android.content.Context
-import android.graphics.Bitmap
 import android.util.Log
 import com.teamtokito.tokito.TokitoApp
 import com.teamtokito.tokito.db.CapturedEvent
@@ -54,19 +53,6 @@ class AssistantIntentDispatcher(
     private val tag = "TokitoDispatcher"
 
     private val prefixRegex = Regex("^(hey tokito|ok tokito|tokito|please|can you|could you)[,\\s]*", RegexOption.IGNORE_CASE)
-
-    suspend fun processQuery(
-        query: String,
-        events: List<CapturedEvent> = emptyList(),
-        memories: List<Memory> = emptyList(),
-        shouldSpeak: Boolean = false
-    ): AssistantResponse = processChatTurn(
-        query = query,
-        history = emptyList(),
-        events = events,
-        memories = memories,
-        shouldSpeak = shouldSpeak
-    )
 
     suspend fun processChatTurn(
         query: String,
@@ -342,7 +328,6 @@ class AssistantIntentDispatcher(
 
         // Unhandled open-ended question when no LLM is downloaded or generation failed
         Log.w(tag, "No model answer available")
-        val activeModelName = ModelCatalog.getModelById(activeModelId)?.name ?: "Instant Mode"
         val fallback = if (!hasInstalledLlm) {
             """
             I'm still getting my AI ready for the first time, so I can't chat freely yet. Give me a minute and ask again.

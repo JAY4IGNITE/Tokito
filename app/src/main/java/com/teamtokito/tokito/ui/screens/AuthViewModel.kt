@@ -3,9 +3,7 @@ package com.teamtokito.tokito.ui.screens
 import android.content.Context
 import android.net.Uri
 import android.util.Patterns
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.NoCredentialException
 import androidx.lifecycle.ViewModel
@@ -17,6 +15,8 @@ import com.teamtokito.tokito.account.SessionManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 
 enum class AuthMode(@androidx.annotation.StringRes val titleRes: Int) {
     Login(com.teamtokito.tokito.R.string.auth_signin),

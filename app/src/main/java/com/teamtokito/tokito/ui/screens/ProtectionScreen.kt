@@ -1,12 +1,10 @@
 package com.teamtokito.tokito.ui.screens
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import com.teamtokito.tokito.R
 import com.teamtokito.tokito.ml.PhishModel
@@ -25,6 +23,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.text.DateFormat
 import java.util.Date
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 
 /** The scam models' measured results and speed on this phone, and the false-positive review with trusted senders. */
 @Composable

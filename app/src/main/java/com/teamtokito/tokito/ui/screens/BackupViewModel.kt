@@ -1,9 +1,7 @@
 package com.teamtokito.tokito.ui.screens
 
 import android.app.Application
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.teamtokito.tokito.account.Backend
@@ -14,6 +12,8 @@ import com.teamtokito.tokito.backup.BackupCrypto
 import com.teamtokito.tokito.backup.BackupManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 
 private fun stageLabel(stage: BackupManager.Stage, progress: Float): String = when (stage) {
     BackupManager.Stage.Preparing -> "Preparing"

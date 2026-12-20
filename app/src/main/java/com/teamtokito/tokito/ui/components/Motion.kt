@@ -14,7 +14,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
@@ -22,6 +21,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import kotlin.math.PI
+import androidx.compose.runtime.getValue
 
 /**
  * Motion vocabulary, from Apple's "Designing Fluid Interfaces". Springs are described the way
@@ -40,7 +40,6 @@ object Motion {
     const val Fast = 160
     const val Standard = 220
     const val Navigation = 280
-    const val Sheet = 300
     const val Expressive = 360
     const val Success = 420
 
