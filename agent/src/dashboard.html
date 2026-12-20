@@ -1,30 +1,1694 @@
-<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Tokito agent</title>
-<style nonce="{{NONCE}}">body{font:16px system-ui;margin:1rem auto;max-width:44rem;padding:0 1rem;background:#f7efe6;color:#0b1217}h1{font-size:1.4rem}h2{font-size:1.1rem;margin-top:1.6rem}
-input,select,button{font:inherit;padding:.5rem .7rem;margin:.2rem .2rem .2rem 0;border-radius:8px;border:1px solid #c9b8a4}button{background:#d96b2b;color:#fff;border-color:#d96b2b;cursor:pointer}
-button.x{background:#fff;color:#a4290f;border-color:#a4290f}table{width:100%;border-collapse:collapse}td,th{padding:.4rem;border-bottom:1px solid #d8c9b8;text-align:left}
-#msg{min-height:1.4rem;font-weight:600}.bad{color:#a4290f}.ok{color:#116b3a}[hidden]{display:none}</style>
-<h1>Tokito agent</h1><p id=msg role=status></p>
-<form id=login><h2>Sign in</h2><label>User <input id=u autocomplete=username required></label><label>Password <input id=p type=password autocomplete=current-password required></label><button>Sign in</button></form>
-<main id=app hidden><p>Signed in as <b id=who></b> (<span id=role></span>) <button class=x id=out type=button>Sign out</button></p>
-<h2>Blocked domains</h2><form id=add><input id=dom placeholder="scam-bank.com" required><button>Block</button></form><table id=bl></table>
-<h2>Seen on the phone</h2><table id=seen></table>
-<h2>Sync history</h2><table id=hist></table>
-<section id=auditS hidden><h2>Audit log</h2><table id=audit></table></section>
-<section id=usersS hidden><h2>Add a user</h2><form id=nu><input id=nuu placeholder=username required><input id=nup type=password placeholder="password (8+)" required><select id=nur><option>owner<option>family<option>admin</select><button>Create</button></form></section></main>
-<script nonce="{{NONCE}}">
-const $=(i)=>document.getElementById(i);let token="",role="";
-const say=(t,ok)=>{$("msg").textContent=t||"";$("msg").className=ok?"ok":"bad"};
-async function api(m,p,b){const r=await fetch(p,{method:m,headers:{"Content-Type":"application/json",...(token?{Authorization:"Bearer "+token}:{})},body:b?JSON.stringify(b):undefined});let j={};try{j=await r.json()}catch(e){}if(!r.ok)throw new Error((j.error||"error")+" ("+r.status+")");return j}
-function rows(t,head,data){t.replaceChildren();const h=t.insertRow();head.forEach(x=>{const c=document.createElement("th");c.textContent=x;h.appendChild(c)});data.forEach(r=>{const tr=t.insertRow();r.forEach(x=>{const c=tr.insertCell();if(x instanceof Node)c.appendChild(x);else c.textContent=x})})}
-async function refresh(){
-  const bl=await api("GET","/api/blocklist");rows($("bl"),["Domain",""],bl.domains.map(d=>{const b=document.createElement("button");b.className="x";b.type="button";b.textContent="Unblock";b.onclick=async()=>{try{await api("DELETE","/api/blocklist/"+encodeURIComponent(d));say("Unblocked "+d,true);refresh()}catch(e){say(e.message)}};return [d,b]}));
-  const sn=await api("GET","/api/seen");rows($("seen"),["When","Site","Risk"],sn.seen.map(x=>[new Date(x.ts).toLocaleString(),x.domain,x.level]));
-  const h=await api("GET","/api/history");rows($("hist"),["When","Action","Domain","From"],h.history.map(x=>[new Date(x.ts).toLocaleString(),x.action,x.domain,x.source]));
-  $("auditS").hidden=$("usersS").hidden=role!=="admin";
-  if(role==="admin"){const a=await api("GET","/api/audit");rows($("audit"),["When","Who","Role","Action","Result","Target #"],a.audit.map(x=>[x.ts,x.actor,x.role,x.action,x.outcome,x.target]))}
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Tokito Agent</title>
+<style nonce="{{NONCE}}">
+:root {
+  --bg: #f7efe6;
+  --surface: #fffcf8;
+  --surface-raised: #efe5d9;
+  --surface-subtle: rgba(15, 46, 53, 0.035);
+  --bar: rgba(247, 239, 230, 0.82);
+  --border: rgba(15, 46, 53, 0.11);
+  --border-strong: rgba(15, 46, 53, 0.18);
+  --separator: #e3d8cc;
+  --ink: #0b1217;
+  --ink-mid: #3e5358;
+  --ink-low: #5c6f73;
+  --teal: #0f2e35;
+  --accent: #d96b2b;
+  --accent-deep: #b35118;
+  --accent-text: #a64712;
+  --accent-tint: rgba(217, 107, 43, 0.11);
+  --on-accent: #ffffff;
+  --ok: #14733c;
+  --ok-tint: rgba(20, 115, 60, 0.10);
+  --warn: #9e5200;
+  --warn-tint: rgba(158, 82, 0, 0.10);
+  --bad: #b91c1c;
+  --bad-tint: rgba(185, 28, 28, 0.10);
+  --shadow-sm: 0 1px 2px rgba(11, 18, 23, 0.04);
+  --shadow-md: 0 12px 32px rgba(11, 18, 23, 0.08), 0 1px 3px rgba(11, 18, 23, 0.04);
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 20px;
+  --radius-pill: 999px;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "SF Mono", ui-monospace, "Cascadia Code", "JetBrains Mono", Menlo, Consolas, monospace;
 }
-$("login").onsubmit=async(e)=>{e.preventDefault();try{const r=await api("POST","/api/login",{username:$("u").value,password:$("p").value});token=r.token;role=r.role;$("p").value="";$("who").textContent=$("u").value;$("role").textContent=role;$("login").hidden=true;$("app").hidden=false;say("",true);await refresh()}catch(x){say(x.message)}};
-$("add").onsubmit=async(e)=>{e.preventDefault();try{await api("POST","/api/blocklist",{domain:$("dom").value});$("dom").value="";say("Blocked.",true);refresh()}catch(x){say(x.message)}};
-$("nu").onsubmit=async(e)=>{e.preventDefault();try{await api("POST","/api/users",{username:$("nuu").value,password:$("nup").value,role:$("nur").value});$("nup").value="";say("User created.",true);refresh()}catch(x){say(x.message)}};
-$("out").onclick=()=>{token="";role="";$("app").hidden=true;$("login").hidden=false;say("Signed out.",true)};
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #070c0f;
+    --surface: #0e161b;
+    --surface-raised: #142026;
+    --surface-subtle: rgba(247, 239, 230, 0.04);
+    --bar: rgba(7, 12, 15, 0.80);
+    --border: rgba(247, 239, 230, 0.11);
+    --border-strong: rgba(247, 239, 230, 0.19);
+    --separator: rgba(247, 239, 230, 0.08);
+    --ink: #f7efe6;
+    --ink-mid: #a9b7ba;
+    --ink-low: #819499;
+    --teal: #4f8e98;
+    --accent: #e57f42;
+    --accent-deep: #d96b2b;
+    --accent-text: #f0955c;
+    --accent-tint: rgba(229, 127, 66, 0.15);
+    --on-accent: #0b1217;
+    --ok: #34c759;
+    --ok-tint: rgba(52, 199, 89, 0.14);
+    --warn: #f0a13a;
+    --warn-tint: rgba(240, 161, 58, 0.14);
+    --bad: #ff6961;
+    --bad-tint: rgba(255, 105, 97, 0.15);
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.28);
+    --shadow-md: 0 20px 48px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(247, 239, 230, 0.06);
+  }
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
+body {
+  margin: 0;
+  min-height: 100vh;
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ink);
+  background: var(--bg);
+}
+
+button, input, select { font: inherit; color: inherit; }
+a { color: var(--accent-text); }
+[hidden] { display: none !important; }
+
+/* ---- Top bar ---- */
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  background: var(--bar);
+  backdrop-filter: saturate(180%) blur(20px);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  border-bottom: 1px solid var(--border);
+}
+.topbar-inner {
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: 12px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+}
+.brand-mark {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  background: #0f2e35;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+.brand-text { min-width: 0; }
+.brand-title {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+.brand-sub {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--ink-low);
+  margin-top: 1px;
+}
+.status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ok);
+  display: inline-block;
+}
+.topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.session-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 11px;
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-size: 12.5px;
+  color: var(--ink-mid);
+  white-space: nowrap;
+}
+.session-pill strong { color: var(--ink); font-weight: 600; }
+
+/* ---- Buttons ---- */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  font-size: 13px;
+  font-weight: 550;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 160ms var(--ease), border-color 160ms var(--ease), opacity 160ms var(--ease), transform 120ms var(--ease);
+}
+.btn:active:not(:disabled) { transform: scale(0.975); }
+.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.btn-primary {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.btn-primary:hover:not(:disabled) { background: var(--accent-deep); }
+.btn-secondary {
+  background: var(--surface);
+  border-color: var(--border-strong);
+  color: var(--ink);
+  box-shadow: var(--shadow-sm);
+}
+.btn-secondary:hover:not(:disabled) { background: var(--surface-subtle); }
+.btn-ghost {
+  background: transparent;
+  color: var(--ink-mid);
+}
+.btn-ghost:hover:not(:disabled) { background: var(--surface-subtle); color: var(--ink); }
+.btn-danger {
+  background: transparent;
+  border-color: rgba(185, 28, 28, 0.25);
+  color: var(--bad);
+}
+.btn-danger:hover:not(:disabled) { background: var(--bad-tint); }
+.btn-danger-solid {
+  background: var(--bad);
+  color: #ffffff;
+}
+.btn-sm { height: 29px; padding: 0 11px; font-size: 12.5px; border-radius: 8px; }
+.btn-lg { height: 40px; padding: 0 18px; font-size: 14px; border-radius: 12px; width: 100%; }
+
+/* ---- Inputs ---- */
+.field { display: flex; flex-direction: column; gap: 6px; }
+.field label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink-mid);
+  padding-left: 2px;
+}
+.input, .select {
+  height: 36px;
+  padding: 0 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  font-size: 13.5px;
+  color: var(--ink);
+  outline: none;
+  transition: border-color 160ms var(--ease), box-shadow 160ms var(--ease);
+}
+.input::placeholder { color: var(--ink-low); }
+.input:focus, .select:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-tint);
+}
+.input-lg { height: 42px; border-radius: 12px; font-size: 14px; }
+.mono { font-family: var(--font-mono); font-size: 12.5px; }
+.tnum { font-variant-numeric: tabular-nums; }
+
+/* ---- Main shell ---- */
+.container {
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: 28px 24px 64px;
+}
+
+/* ---- Toast ---- */
+.toast-wrap {
+  position: fixed;
+  top: 66px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 60;
+  pointer-events: none;
+}
+.toast {
+  padding: 9px 16px;
+  border-radius: var(--radius-pill);
+  font-size: 13px;
+  font-weight: 500;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-md);
+  color: var(--ink);
+  opacity: 0;
+  transform: translateY(-8px) scale(0.97);
+  transition: opacity 220ms var(--ease), transform 260ms var(--ease);
+}
+.toast.show { opacity: 1; transform: translateY(0) scale(1); }
+.toast.ok { color: var(--ok); }
+.toast.bad { color: var(--bad); }
+
+/* ---- Auth view ---- */
+.auth-layout {
+  max-width: 440px;
+  margin: 44px auto 0;
+  animation: fadeSlide 320ms var(--ease) both;
+}
+.auth-heading {
+  text-align: center;
+  margin-bottom: 24px;
+}
+.auth-heading h1 {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 650;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+}
+.auth-heading p {
+  margin: 8px 0 0;
+  color: var(--ink-mid);
+  font-size: 14px;
+}
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+}
+.auth-card {
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  box-shadow: var(--shadow-md);
+}
+.auth-meta {
+  margin-top: 16px;
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+}
+.meta-label { color: var(--ink-mid); }
+.meta-value { font-weight: 550; color: var(--ink); }
+.auth-error {
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--bad-tint);
+  color: var(--bad);
+  font-size: 13px;
+}
+
+/* ---- Workspace header & Segmented tabs ---- */
+.page-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+.page-title {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 650;
+  letter-spacing: -0.03em;
+  line-height: 1.12;
+}
+.page-desc {
+  margin: 4px 0 0;
+  font-size: 13.5px;
+  color: var(--ink-mid);
+}
+
+.tabs-wrap {
+  margin-bottom: 22px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.tabs-wrap::-webkit-scrollbar { display: none; }
+.segmented {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 12px;
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+}
+.seg-tab {
+  position: relative;
+  z-index: 1;
+  height: 31px;
+  padding: 0 13px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--ink-mid);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 180ms var(--ease);
+}
+.seg-tab:hover { color: var(--ink); }
+.seg-tab[aria-selected="true"] { color: var(--ink); font-weight: 600; }
+.seg-thumb {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 3px;
+  border-radius: 9px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-sm);
+  transition: transform 280ms var(--ease), width 280ms var(--ease);
+  pointer-events: none;
+}
+
+/* ---- Panels ---- */
+.panel {
+  animation: fadeSlide 260ms var(--ease) both;
+}
+@keyframes fadeSlide {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* ---- Stats strip (restrained, hairline-divided) ---- */
+.stats-card {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  overflow: hidden;
+  margin-bottom: 18px;
+}
+.stat {
+  padding: 18px 22px;
+  border-right: 1px solid var(--separator);
+}
+.stat:last-child { border-right: 0; }
+.stat-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink-mid);
+  margin-bottom: 6px;
+}
+.stat-value {
+  font-size: 26px;
+  font-weight: 650;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+.stat-note {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--ink-low);
+}
+
+/* ---- Section cards ---- */
+.section-card {
+  overflow: hidden;
+  margin-bottom: 18px;
+}
+.section-head {
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--separator);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.section-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+.section-sub {
+  margin: 2px 0 0;
+  font-size: 12.5px;
+  color: var(--ink-mid);
+}
+.section-body { padding: 18px 20px; }
+.section-divider { border-bottom: 1px solid var(--separator); }
+.section-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.inline-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.inline-form .input { flex: 1 1 200px; min-width: 160px; }
+
+/* ---- Fingerprint bar ---- */
+.fp-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 20px;
+}
+.fp-code {
+  font-family: var(--font-mono);
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--ink);
+  word-break: break-all;
+}
+
+/* ---- Pairing output ---- */
+.pair-box {
+  margin-top: 14px;
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.pair-code {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--ink-mid);
+  word-break: break-all;
+  max-height: 110px;
+  overflow: auto;
+  padding: 10px;
+  border-radius: 8px;
+  background: var(--surface);
+  border: 1px solid var(--separator);
+}
+
+/* ---- Tables ---- */
+.table-wrap { width: 100%; overflow-x: auto; }
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+th {
+  padding: 10px 20px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-low);
+  background: var(--surface-subtle);
+  border-bottom: 1px solid var(--separator);
+  text-align: left;
+  white-space: nowrap;
+}
+td {
+  padding: 12px 20px;
+  border-bottom: 1px solid var(--separator);
+  color: var(--ink);
+  vertical-align: middle;
+}
+tr:last-child td { border-bottom: 0; }
+tbody tr { transition: background-color 140ms var(--ease); }
+tbody tr:hover { background: var(--surface-subtle); }
+.col-right { text-align: right; }
+.empty-cell {
+  padding: 36px 20px;
+  text-align: center;
+  color: var(--ink-low);
+  font-size: 13.5px;
+}
+
+/* ---- Badges ---- */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: var(--radius-pill);
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.badge-neutral { background: var(--surface-raised); color: var(--ink-mid); }
+.badge-ok { background: var(--ok-tint); color: var(--ok); }
+.badge-warn { background: var(--warn-tint); color: var(--warn); }
+.badge-bad { background: var(--bad-tint); color: var(--bad); }
+.badge-accent { background: var(--accent-tint); color: var(--accent-text); }
+
+/* ---- Filter chips ---- */
+.chip-group { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.chip {
+  height: 28px;
+  padding: 0 11px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--ink-mid);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 150ms var(--ease), color 150ms var(--ease), border-color 150ms var(--ease);
+}
+.chip:hover { color: var(--ink); background: var(--surface-subtle); }
+.chip[aria-pressed="true"] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--surface);
+}
+
+/* ---- Modal dialog ---- */
+dialog.confirm-dialog {
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: 22px;
+  background: var(--surface);
+  color: var(--ink);
+  max-width: 380px;
+  width: calc(100% - 32px);
+  box-shadow: var(--shadow-md);
+}
+dialog.confirm-dialog::backdrop {
+  background: rgba(11, 18, 23, 0.42);
+  backdrop-filter: blur(6px);
+}
+.dialog-body { padding: 24px 24px 18px; }
+.dialog-body h3 { margin: 0 0 6px; font-size: 17px; font-weight: 600; letter-spacing: -0.02em; }
+.dialog-body p { margin: 0; font-size: 13.5px; color: var(--ink-mid); }
+.dialog-foot {
+  padding: 12px 16px 16px;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.foot-pager {
+  padding: 12px 20px;
+  border-top: 1px solid var(--separator);
+  display: flex;
+  justify-content: center;
+}
+
+.role-note {
+  font-size: 12.5px;
+  color: var(--ink-low);
+}
+
+@media (max-width: 680px) {
+  .topbar-inner { padding: 10px 16px; }
+  .container { padding: 20px 16px 48px; }
+  .stats-card { grid-template-columns: 1fr; }
+  .stat { border-right: 0; border-bottom: 1px solid var(--separator); }
+  .stat:last-child { border-bottom: 0; }
+  th, td { padding: 10px 14px; }
+  .section-head, .section-body, .fp-bar { padding: 14px 16px; }
+  .session-pill .session-role { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+          <path d="M12 3.2L19.2 6.4V11.8C19.2 16.2 16.1 19.8 12 21C7.9 19.8 4.8 16.2 4.8 11.8V6.4L12 3.2Z" stroke="#F7EFE6" stroke-width="1.8" stroke-linejoin="round"/>
+          <path d="M9.1 12.1L11.1 14.1L15.1 9.9" stroke="#D96B2B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </div>
+      <div class="brand-text">
+        <div class="brand-title">Tokito Agent</div>
+        <div class="brand-sub"><span class="status-dot" aria-hidden="true"></span><span>Local laptop console</span></div>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <span id="sessionPill" class="session-pill" hidden>
+        <strong id="whoLabel"></strong>
+        <span class="session-role" id="roleLabel"></span>
+      </span>
+      <button id="refreshBtn" class="btn btn-secondary btn-sm" type="button" hidden>Refresh</button>
+      <button id="signOutBtn" class="btn btn-ghost btn-sm" type="button" hidden>Sign out</button>
+    </div>
+  </div>
+</header>
+
+<div class="toast-wrap" aria-live="polite" role="status">
+  <div id="toast" class="toast"></div>
+</div>
+
+<main class="container">
+  <!-- Sign in view -->
+  <section id="authView" class="auth-layout">
+    <div class="auth-heading">
+      <h1>Tokito Agent</h1>
+      <p>Sign in with your local agent account to manage blocked domains, paired devices, and sync logs.</p>
+    </div>
+
+    <form id="loginForm" class="card auth-card" novalidate>
+      <div id="loginError" class="auth-error" hidden></div>
+      <div class="field">
+        <label for="loginUser">Username</label>
+        <input id="loginUser" class="input input-lg" autocomplete="username" placeholder="owner or admin" required>
+      </div>
+      <div class="field">
+        <label for="loginPass">Password</label>
+        <input id="loginPass" class="input input-lg" type="password" autocomplete="current-password" placeholder="Enter your password" required>
+      </div>
+      <button id="loginSubmit" class="btn btn-primary btn-lg" type="submit">Sign in</button>
+    </form>
+
+    <div class="card auth-meta">
+      <div class="meta-row">
+        <span class="meta-label">Blocked domains</span>
+        <span id="bootDomains" class="meta-value tnum">0</span>
+      </div>
+      <div class="meta-row">
+        <span class="meta-label">Paired devices</span>
+        <span id="bootPeers" class="meta-value tnum">0</span>
+      </div>
+      <div class="meta-row">
+        <span class="meta-label">Laptop fingerprint</span>
+        <span id="bootFp" class="meta-value mono">—</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- Authenticated workspace -->
+  <section id="appView" hidden>
+    <div class="page-head">
+      <div>
+        <h1 class="page-title" id="pageTitle">Overview</h1>
+        <p class="page-desc" id="pageDesc">Encrypted local sync status and enforcement across this laptop and paired phones.</p>
+      </div>
+    </div>
+
+    <div class="tabs-wrap">
+      <div id="tabBar" class="segmented" role="tablist" aria-label="Dashboard sections">
+        <div id="segThumb" class="seg-thumb" aria-hidden="true"></div>
+      </div>
+    </div>
+
+    <!-- Overview -->
+    <div id="panel-overview" class="panel" role="tabpanel">
+      <div class="card stats-card">
+        <div class="stat">
+          <div class="stat-label">Blocked domains</div>
+          <div class="stat-value" id="statDomains">0</div>
+          <div class="stat-note">Applied to local hosts file</div>
+        </div>
+        <div class="stat">
+          <div class="stat-label">Paired devices</div>
+          <div class="stat-value" id="statPeers">—</div>
+          <div class="stat-note" id="statPeersNote">End-to-end encrypted</div>
+        </div>
+        <div class="stat">
+          <div class="stat-label">Sync events</div>
+          <div class="stat-value" id="statHistory">0</div>
+          <div class="stat-note" id="statLatencyNote">Latest 100 events</div>
+        </div>
+      </div>
+
+      <div class="card section-card">
+        <div class="fp-bar">
+          <div>
+            <div class="section-title">Laptop security fingerprint</div>
+            <div class="section-sub">Compare this code with your phone screen when pairing.</div>
+          </div>
+          <div class="section-actions">
+            <span id="fpCode" class="fp-code">—</span>
+            <button id="copyFpBtn" class="btn btn-secondary btn-sm" type="button">Copy</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card section-card">
+        <div class="section-head">
+          <div>
+            <h2 class="section-title">Recent sync activity</h2>
+            <p class="section-sub">Latest encrypted updates exchanged with this agent.</p>
+          </div>
+          <button id="viewAllHistoryBtn" class="btn btn-ghost btn-sm" type="button">View all</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Time</th>
+                <th>Direction</th>
+                <th>Change</th>
+                <th>Value</th>
+                <th>Status</th>
+                <th class="col-right">Latency</th>
+              </tr>
+            </thead>
+            <tbody id="overviewHistoryBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- Blocklist -->
+    <div id="panel-blocklist" class="panel" role="tabpanel" hidden>
+      <div class="card section-card">
+        <div class="section-head">
+          <div>
+            <h2 class="section-title">Blocked domains</h2>
+            <p class="section-sub" id="blocklistSub">Synced automatically to paired devices and written to the hosts file.</p>
+          </div>
+          <div class="section-actions">
+            <input id="domainFilter" class="input" type="search" placeholder="Filter domains">
+          </div>
+        </div>
+        <div id="blockAddWrap" class="section-body section-divider" hidden>
+          <form id="blockForm" class="inline-form">
+            <input id="domainInput" class="input" type="text" placeholder="scam-bank.example" required>
+            <button class="btn btn-primary" type="submit">Block domain</button>
+          </form>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Domain</th>
+                <th class="col-right">Action</th>
+              </tr>
+            </thead>
+            <tbody id="blocklistBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- Threats -->
+    <div id="panel-threats" class="panel" role="tabpanel" hidden>
+      <div class="card section-card">
+        <div class="section-head">
+          <div>
+            <h2 class="section-title">Scanned threats</h2>
+            <p class="section-sub" id="threatsSub">Only hashed indicators are kept. Raw message text is never stored.</p>
+          </div>
+          <div class="section-actions">
+            <button id="exportThreatsBtn" class="btn btn-secondary btn-sm" type="button" hidden>Export JSON</button>
+            <button id="clearThreatsBtn" class="btn btn-danger btn-sm" type="button" hidden>Clear log</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead id="threatsHead"></thead>
+            <tbody id="threatsBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- Devices -->
+    <div id="panel-devices" class="panel" role="tabpanel" hidden>
+      <div class="card section-card">
+        <div class="section-head">
+          <div>
+            <h2 class="section-title">Paired devices</h2>
+            <p class="section-sub">Phones authenticated via one-time QR secret and Ed25519 keys.</p>
+          </div>
+          <button id="startPairBtn" class="btn btn-primary btn-sm" type="button">Pair new device</button>
+        </div>
+        <div id="pairArea" class="section-body section-divider" hidden>
+          <div class="pair-box">
+            <div class="meta-row">
+              <strong id="pairCountdown">Expires in 120 s</strong>
+              <button id="copyPairBtn" class="btn btn-secondary btn-sm" type="button">Copy pairing code</button>
+            </div>
+            <div class="section-sub">Paste this one-time payload into Tokito on Android under Settings → Device sync.</div>
+            <div id="pairCode" class="pair-code"></div>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Device</th>
+                <th>Fingerprint</th>
+                <th>Paired</th>
+                <th class="col-right">Action</th>
+              </tr>
+            </thead>
+            <tbody id="peersBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- Sync History -->
+    <div id="panel-history" class="panel" role="tabpanel" hidden>
+      <div class="card section-card">
+        <div class="section-head">
+          <div>
+            <h2 class="section-title">Sync history</h2>
+            <p class="section-sub">Every local and peer-initiated threat update with enforcement timing.</p>
+          </div>
+          <div class="chip-group" id="historyFilterChips">
+            <button class="chip" type="button" data-status="" aria-pressed="true">All</button>
+            <button class="chip" type="button" data-status="applied" aria-pressed="false">Applied</button>
+            <button class="chip" type="button" data-status="rejected" aria-pressed="false">Rejected</button>
+            <button class="chip" type="button" data-status="failed" aria-pressed="false">Failed</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Time</th>
+                <th>Dir</th>
+                <th>Peer</th>
+                <th>Change</th>
+                <th>Value</th>
+                <th>Status</th>
+                <th class="col-right">Latency</th>
+                <th>Reason</th>
+              </tr>
+            </thead>
+            <tbody id="historyBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- Users (admin only) -->
+    <div id="panel-users" class="panel" role="tabpanel" hidden>
+      <div class="card section-card">
+        <div class="section-head">
+          <div>
+            <h2 class="section-title">Users</h2>
+            <p class="section-sub">Control dashboard access using device owner, family member, and admin roles.</p>
+          </div>
+        </div>
+        <div class="section-body section-divider">
+          <form id="userForm" class="inline-form">
+            <input id="newUser" class="input" placeholder="Username (3-32 chars)" pattern="[a-z0-9_.-]{3,32}" required>
+            <input id="newPass" class="input" type="password" placeholder="Password (8+ chars)" minlength="8" maxlength="72" required>
+            <select id="newRole" class="select">
+              <option value="device_owner">Device owner</option>
+              <option value="family_member">Family member</option>
+              <option value="admin">Admin</option>
+            </select>
+            <button class="btn btn-primary" type="submit">Add user</button>
+          </form>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Username</th>
+                <th>Role</th>
+                <th class="col-right">Action</th>
+              </tr>
+            </thead>
+            <tbody id="usersBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- Audit log (admin & owner) -->
+    <div id="panel-audit" class="panel" role="tabpanel" hidden>
+      <div class="card section-card">
+        <div class="section-head">
+          <div>
+            <h2 class="section-title">Audit log</h2>
+            <p class="section-sub" id="auditSub">Append-only hash-chained record of actions taken on this agent.</p>
+          </div>
+          <div class="chip-group" id="auditFilterChips">
+            <button class="chip" type="button" data-outcome="" aria-pressed="true">All</button>
+            <button class="chip" type="button" data-outcome="success" aria-pressed="false">Success</button>
+            <button class="chip" type="button" data-outcome="denied" aria-pressed="false">Denied</button>
+            <button class="chip" type="button" data-outcome="error" aria-pressed="false">Error</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Time</th>
+                <th>Actor</th>
+                <th>Role</th>
+                <th>Action</th>
+                <th>Resource</th>
+                <th>Outcome</th>
+                <th>Hash</th>
+              </tr>
+            </thead>
+            <tbody id="auditBody"></tbody>
+          </table>
+        </div>
+        <div id="auditPager" class="foot-pager" hidden>
+          <button id="auditMoreBtn" class="btn btn-secondary btn-sm" type="button">Load older entries</button>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<dialog id="confirmDialog" class="confirm-dialog">
+  <div class="dialog-body">
+    <h3 id="confirmTitle">Are you sure?</h3>
+    <p id="confirmDesc"></p>
+  </div>
+  <div class="dialog-foot">
+    <button id="confirmCancel" class="btn btn-secondary btn-sm" type="button">Cancel</button>
+    <button id="confirmOk" class="btn btn-danger-solid btn-sm" type="button">Confirm</button>
+  </div>
+</dialog>
+
+<script nonce="{{NONCE}}">
+const BOOT = {{BOOT_JSON}};
+const $ = (id) => document.getElementById(id);
+
+const ROLE_LABELS = {
+  device_owner: "Device owner",
+  family_member: "Family member",
+  admin: "Admin"
+};
+
+const TAB_META = {
+  overview: { title: "Overview", desc: "Encrypted local sync status and enforcement across this laptop and paired phones." },
+  blocklist: { title: "Blocklist", desc: "Manage domains blocked in the local hosts file and synced to paired devices." },
+  threats: { title: "Threats", desc: "Privacy-preserving threat log storing only hashed indicators and verdicts." },
+  devices: { title: "Devices", desc: "Pair and manage Android phones over the local network." },
+  history: { title: "Sync history", desc: "Chronological log of incoming and outgoing threat updates." },
+  users: { title: "Users", desc: "Manage local agent accounts and role permissions." },
+  audit: { title: "Audit log", desc: "Tamper-evident hash-chained activity record." }
+};
+
+let state = {
+  accessToken: "",
+  refreshToken: "",
+  username: "",
+  role: "",
+  activeTab: "overview",
+  domains: [],
+  history: [],
+  peers: [],
+  threats: [],
+  users: [],
+  audit: [],
+  auditNextBefore: null,
+  historyStatus: "",
+  auditOutcome: "",
+  pairTimer: null
+};
+
+let toastTimer = null;
+function toast(msg, kind = "") {
+  const el = $("toast");
+  el.textContent = msg;
+  el.className = "toast show" + (kind ? " " + kind : "");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.className = "toast"; }, 3000);
+}
+
+function el(tag, attrs = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v === undefined || v === null) continue;
+    if (k === "class") node.className = v;
+    else if (k === "text") node.textContent = v;
+    else if (k.startsWith("on") && typeof v === "function") node.addEventListener(k.slice(2), v);
+    else node.setAttribute(k, String(v));
+  }
+  for (const c of children) {
+    if (c === null || c === undefined) continue;
+    node.appendChild(c instanceof Node ? c : document.createTextNode(String(c)));
+  }
+  return node;
+}
+
+function badge(text, tone = "neutral") {
+  return el("span", { class: "badge badge-" + tone, text });
+}
+
+function fmtTime(ts) {
+  if (!ts) return "—";
+  try { return new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }); }
+  catch { return "—"; }
+}
+
+function fmtDateTime(ts) {
+  if (!ts) return "—";
+  try { return new Date(ts).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }); }
+  catch { return "—"; }
+}
+
+function copyText(text, label = "Copied") {
+  if (!navigator.clipboard) { toast("Clipboard unavailable", "bad"); return; }
+  navigator.clipboard.writeText(text).then(
+    () => toast(label, "ok"),
+    () => toast("Could not copy", "bad")
+  );
+}
+
+let confirmResolve = null;
+function askConfirm(title, desc, okLabel = "Confirm") {
+  $("confirmTitle").textContent = title;
+  $("confirmDesc").textContent = desc;
+  $("confirmOk").textContent = okLabel;
+  const dlg = $("confirmDialog");
+  return new Promise((resolve) => {
+    confirmResolve = resolve;
+    dlg.showModal();
+  });
+}
+$("confirmCancel").addEventListener("click", () => {
+  $("confirmDialog").close();
+  if (confirmResolve) { confirmResolve(false); confirmResolve = null; }
+});
+$("confirmOk").addEventListener("click", () => {
+  $("confirmDialog").close();
+  if (confirmResolve) { confirmResolve(true); confirmResolve = null; }
+});
+$("confirmDialog").addEventListener("cancel", () => {
+  if (confirmResolve) { confirmResolve(false); confirmResolve = null; }
+});
+
+async function refreshSession() {
+  if (!state.refreshToken) return false;
+  const res = await fetch("/api/refresh", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ refresh_token: state.refreshToken })
+  });
+  if (!res.ok) return false;
+  const data = await res.json();
+  state.accessToken = data.access_token;
+  state.refreshToken = data.refresh_token;
+  state.role = data.role;
+  return true;
+}
+
+async function api(method, path, body, retry = true) {
+  const headers = { "Content-Type": "application/json" };
+  if (state.accessToken) headers.Authorization = "Bearer " + state.accessToken;
+  const res = await fetch(path, {
+    method,
+    headers,
+    body: body === undefined ? undefined : JSON.stringify(body)
+  });
+  if (res.status === 401 && retry && state.refreshToken && path !== "/api/login") {
+    const ok = await refreshSession();
+    if (ok) return api(method, path, body, false);
+    resetToLogin("Session expired. Please sign in again.");
+    throw new Error("Session expired");
+  }
+  let json = {};
+  try { json = await res.json(); } catch {}
+  if (!res.ok) throw new Error(json.error || ("Request failed (" + res.status + ")"));
+  return json;
+}
+
+function visibleTabs() {
+  const tabs = [
+    ["overview", "Overview"],
+    ["blocklist", "Blocklist"],
+    ["threats", "Threats"]
+  ];
+  if (state.role === "device_owner") tabs.push(["devices", "Devices"]);
+  tabs.push(["history", "Sync history"]);
+  if (state.role === "admin") tabs.push(["users", "Users"]);
+  if (state.role === "admin" || state.role === "device_owner") tabs.push(["audit", "Audit log"]);
+  return tabs;
+}
+
+function buildTabs() {
+  const bar = $("tabBar");
+  const thumb = $("segThumb");
+  bar.replaceChildren(thumb);
+  const tabs = visibleTabs();
+  if (!tabs.some(([id]) => id === state.activeTab)) state.activeTab = "overview";
+  for (const [id, label] of tabs) {
+    const btn = el("button", {
+      class: "seg-tab",
+      type: "button",
+      role: "tab",
+      "data-tab": id,
+      "aria-selected": id === state.activeTab ? "true" : "false",
+      text: label,
+      onclick: () => selectTab(id)
+    });
+    bar.appendChild(btn);
+  }
+  requestAnimationFrame(positionThumb);
+}
+
+function positionThumb() {
+  const active = $("tabBar").querySelector('[aria-selected="true"]');
+  const thumb = $("segThumb");
+  if (!active || !thumb) return;
+  thumb.style.width = active.offsetWidth + "px";
+  thumb.style.transform = "translateX(" + (active.offsetLeft - 3) + "px)";
+}
+
+window.addEventListener("resize", positionThumb);
+
+function selectTab(id) {
+  state.activeTab = id;
+  $("tabBar").querySelectorAll(".seg-tab").forEach((b) => {
+    b.setAttribute("aria-selected", b.getAttribute("data-tab") === id ? "true" : "false");
+  });
+  Object.keys(TAB_META).forEach((key) => {
+    $("panel-" + key).hidden = key !== id;
+  });
+  const meta = TAB_META[id];
+  $("pageTitle").textContent = meta.title;
+  $("pageDesc").textContent = meta.desc;
+  positionThumb();
+}
+
+function statusTone(s) {
+  if (s === "applied" || s === "success") return "ok";
+  if (s === "rejected" || s === "denied") return "warn";
+  if (s === "failed" || s === "error") return "bad";
+  return "neutral";
+}
+
+function renderOverview() {
+  $("statDomains").textContent = String(state.domains.length);
+  $("statHistory").textContent = String(state.history.length);
+  if (state.role === "device_owner") {
+    $("statPeers").textContent = String(state.peers.length);
+    $("statPeersNote").textContent = "End-to-end encrypted";
+  } else {
+    $("statPeers").textContent = String(BOOT.peers);
+    $("statPeersNote").textContent = "Managed by device owner";
+  }
+  const latest = state.history[0];
+  $("statLatencyNote").textContent = latest ? ("Last event: " + latest.latency_ms + " ms") : "No sync events yet";
+  $("fpCode").textContent = BOOT.fingerprint || "—";
+
+  const tbody = $("overviewHistoryBody");
+  tbody.replaceChildren();
+  const rows = state.history.slice(0, 6);
+  if (!rows.length) {
+    tbody.appendChild(el("tr", {}, el("td", { class: "empty-cell", colspan: "6", text: "No sync events recorded yet." })));
+    return;
+  }
+  for (const h of rows) {
+    tbody.appendChild(el("tr", {},
+      el("td", { class: "tnum", text: fmtTime(h.ts) }),
+      el("td", {}, badge(h.direction === "in" ? "Incoming" : "Outgoing", "neutral")),
+      el("td", { text: h.action + " " + h.kind }),
+      el("td", { class: "mono", text: h.value || "—" }),
+      el("td", {}, badge(h.status, statusTone(h.status))),
+      el("td", { class: "col-right tnum", text: h.latency_ms + " ms" })
+    ));
+  }
+}
+
+function renderBlocklist() {
+  const canWrite = state.role === "device_owner";
+  $("blockAddWrap").hidden = !canWrite;
+  $("blocklistSub").textContent = canWrite
+    ? "Synced automatically to paired devices and written to the hosts file."
+    : "Read-only for your role. Device owners can add or remove domains.";
+
+  const q = $("domainFilter").value.trim().toLowerCase();
+  const list = q ? state.domains.filter((d) => d.includes(q)) : state.domains;
+  const tbody = $("blocklistBody");
+  tbody.replaceChildren();
+  if (!list.length) {
+    tbody.appendChild(el("tr", {}, el("td", { class: "empty-cell", colspan: "2", text: q ? "No domains match your filter." : "No domains are currently blocked." })));
+    return;
+  }
+  for (const d of list) {
+    const actionCell = el("td", { class: "col-right" });
+    if (canWrite) {
+      actionCell.appendChild(el("button", {
+        class: "btn btn-danger btn-sm",
+        type: "button",
+        text: "Unblock",
+        onclick: () => unblockDomain(d)
+      }));
+    } else {
+      actionCell.appendChild(el("button", {
+        class: "btn btn-ghost btn-sm",
+        type: "button",
+        text: "Copy",
+        onclick: () => copyText(d, "Copied domain")
+      }));
+    }
+    tbody.appendChild(el("tr", {}, el("td", { class: "mono", text: d }), actionCell));
+  }
+}
+
+function renderThreats() {
+  const isAdmin = state.role === "admin";
+  const canExport = state.role === "device_owner" || isAdmin;
+  const canDelete = state.role === "device_owner" || isAdmin;
+  $("exportThreatsBtn").hidden = !canExport;
+  $("clearThreatsBtn").hidden = !canDelete;
+  $("threatsSub").textContent = isAdmin
+    ? "Admin view shows timestamps, verdicts, and indicator counts only."
+    : "Only hashed indicators are kept. Raw message text is never stored.";
+
+  const head = $("threatsHead");
+  head.replaceChildren(el("tr", {},
+    el("th", { text: "Time" }),
+    el("th", { text: "Verdict" }),
+    ...(isAdmin ? [] : [el("th", { text: "Score" }), el("th", { text: "Source" })]),
+    el("th", { class: "col-right", text: "Indicators" })
+  ));
+
+  const tbody = $("threatsBody");
+  tbody.replaceChildren();
+  if (!state.threats.length) {
+    tbody.appendChild(el("tr", {}, el("td", { class: "empty-cell", colspan: isAdmin ? "3" : "5", text: "No scanned threats logged." })));
+    return;
+  }
+  for (const t of state.threats) {
+    const tone = t.verdict === "malicious" || t.verdict === "high" ? "bad" : (t.verdict === "suspicious" || t.verdict === "medium" ? "warn" : "ok");
+    const count = Array.isArray(t.indicators) ? t.indicators.length : (t.indicators ?? 0);
+    tbody.appendChild(el("tr", {},
+      el("td", { class: "tnum", text: fmtDateTime(t.ts) }),
+      el("td", {}, badge(t.verdict || "unknown", tone)),
+      ...(isAdmin ? [] : [
+        el("td", { class: "tnum", text: typeof t.score === "number" ? String(t.score) : "—" }),
+        el("td", { text: t.source_device || "—" })
+      ]),
+      el("td", { class: "col-right tnum", text: String(count) })
+    ));
+  }
+}
+
+function renderPeers() {
+  const tbody = $("peersBody");
+  tbody.replaceChildren();
+  if (!state.peers.length) {
+    tbody.appendChild(el("tr", {}, el("td", { class: "empty-cell", colspan: "4", text: "No phones paired yet. Start pairing above to connect a device." })));
+    return;
+  }
+  for (const p of state.peers) {
+    tbody.appendChild(el("tr", {},
+      el("td", {}, el("div", { text: p.name }), el("div", { class: "mono role-note", text: p.device_id })),
+      el("td", { class: "mono", text: p.fingerprint }),
+      el("td", { class: "tnum", text: fmtDateTime(p.since) }),
+      el("td", { class: "col-right" },
+        el("button", {
+          class: "btn btn-danger btn-sm",
+          type: "button",
+          text: "Unpair",
+          onclick: () => unpairPeer(p)
+        })
+      )
+    ));
+  }
+}
+
+function renderHistory() {
+  const rows = state.historyStatus ? state.history.filter((h) => h.status === state.historyStatus) : state.history;
+  const tbody = $("historyBody");
+  tbody.replaceChildren();
+  if (!rows.length) {
+    tbody.appendChild(el("tr", {}, el("td", { class: "empty-cell", colspan: "8", text: state.historyStatus ? "No matching sync events." : "Nothing synced yet." })));
+    return;
+  }
+  for (const h of rows) {
+    tbody.appendChild(el("tr", {},
+      el("td", { class: "tnum", text: fmtTime(h.ts) }),
+      el("td", {}, badge(h.direction === "in" ? "In" : "Out", "neutral")),
+      el("td", { text: h.peer_name || "—" }),
+      el("td", { text: h.action + " " + h.kind }),
+      el("td", { class: "mono", text: h.value || "—" }),
+      el("td", {}, badge(h.status, statusTone(h.status))),
+      el("td", { class: "col-right tnum", text: h.latency_ms + " ms" }),
+      el("td", { class: "role-note", text: h.reason || "—" })
+    ));
+  }
+}
+
+function renderUsers() {
+  const tbody = $("usersBody");
+  tbody.replaceChildren();
+  if (!state.users.length) {
+    tbody.appendChild(el("tr", {}, el("td", { class: "empty-cell", colspan: "3", text: "No users found." })));
+    return;
+  }
+  for (const u of state.users) {
+    const isSelf = u.username === state.username;
+    const sel = el("select", { class: "select", "aria-label": "Role for " + u.username });
+    for (const r of ["device_owner", "family_member", "admin"]) {
+      const opt = el("option", { value: r, text: ROLE_LABELS[r] });
+      if (r === u.role) opt.selected = true;
+      sel.appendChild(opt);
+    }
+    sel.addEventListener("change", () => changeUserRole(u.username, sel.value));
+
+    const actCell = el("td", { class: "col-right" });
+    if (isSelf) {
+      actCell.appendChild(badge("Current session", "accent"));
+    } else {
+      actCell.appendChild(el("button", {
+        class: "btn btn-danger btn-sm",
+        type: "button",
+        text: "Delete",
+        onclick: () => deleteUser(u.username)
+      }));
+    }
+    tbody.appendChild(el("tr", {},
+      el("td", { class: "mono", text: u.username }),
+      el("td", {}, sel),
+      actCell
+    ));
+  }
+}
+
+function renderAudit() {
+  $("auditSub").textContent = state.role === "admin"
+    ? "Append-only hash-chained record across all users."
+    : "Append-only record of your own actions.";
+  const tbody = $("auditBody");
+  tbody.replaceChildren();
+  if (!state.audit.length) {
+    tbody.appendChild(el("tr", {}, el("td", { class: "empty-cell", colspan: "7", text: "No audit entries match the current filter." })));
+  } else {
+    for (const e of state.audit) {
+      tbody.appendChild(el("tr", {},
+        el("td", { class: "tnum", text: fmtDateTime(e.ts) }),
+        el("td", { class: "mono", text: e.actor_id || "—" }),
+        el("td", { text: ROLE_LABELS[e.actor_role] || e.actor_role || "—" }),
+        el("td", { text: e.action || "—" }),
+        el("td", { class: "mono", text: (e.resource_type ? e.resource_type + (e.resource_id ? " #" + e.resource_id.slice(0, 8) : "") : "—") }),
+        el("td", {}, badge(e.outcome || "—", statusTone(e.outcome))),
+        el("td", { class: "mono role-note", text: e.entry_hash ? e.entry_hash.slice(0, 10) : "—" })
+      ));
+    }
+  }
+  $("auditPager").hidden = !state.auditNextBefore;
+}
+
+async function loadAudit(append = false) {
+  if (state.role !== "admin" && state.role !== "device_owner") return;
+  const qs = new URLSearchParams({ limit: "40" });
+  if (state.auditOutcome) qs.set("outcome", state.auditOutcome);
+  if (append && state.auditNextBefore) qs.set("before", String(state.auditNextBefore));
+  const res = await api("GET", "/api/audit?" + qs.toString());
+  state.audit = append ? state.audit.concat(res.entries || []) : (res.entries || []);
+  state.auditNextBefore = res.next_before || null;
+  renderAudit();
+}
+
+async function refreshAll(silent = false) {
+  try {
+    const tasks = [
+      api("GET", "/api/blocklist").then((r) => { state.domains = r.domains || []; }),
+      api("GET", "/api/history").then((r) => { state.history = r.history || []; }),
+      api("GET", "/api/threats").then((r) => { state.threats = r.threats || []; })
+    ];
+    if (state.role === "device_owner") {
+      tasks.push(api("GET", "/api/peers").then((r) => { state.peers = r.peers || []; }));
+    }
+    if (state.role === "admin") {
+      tasks.push(api("GET", "/api/users").then((r) => { state.users = r.users || []; }));
+    }
+    if (state.role === "admin" || state.role === "device_owner") {
+      tasks.push(loadAudit(false));
+    }
+    await Promise.all(tasks);
+    renderOverview();
+    renderBlocklist();
+    renderThreats();
+    if (state.role === "device_owner") renderPeers();
+    renderHistory();
+    if (state.role === "admin") renderUsers();
+    if (!silent) toast("Updated", "ok");
+  } catch (err) {
+    toast(err.message, "bad");
+  }
+}
+
+async function unblockDomain(domain) {
+  try {
+    await api("DELETE", "/api/blocklist/" + encodeURIComponent(domain));
+    toast("Unblocked " + domain, "ok");
+    await refreshAll(true);
+  } catch (err) {
+    toast(err.message, "bad");
+  }
+}
+
+async function unpairPeer(peer) {
+  const ok = await askConfirm("Unpair " + peer.name + "?", "This phone will stop syncing with this laptop until paired again.", "Unpair");
+  if (!ok) return;
+  try {
+    await api("DELETE", "/api/peers/" + encodeURIComponent(peer.device_id));
+    toast("Unpaired " + peer.name, "ok");
+    await refreshAll(true);
+  } catch (err) {
+    toast(err.message, "bad");
+  }
+}
+
+async function changeUserRole(username, role) {
+  try {
+    await api("PATCH", "/api/users/" + encodeURIComponent(username), { role });
+    toast("Updated role for " + username, "ok");
+    await refreshAll(true);
+  } catch (err) {
+    toast(err.message, "bad");
+    await refreshAll(true);
+  }
+}
+
+async function deleteUser(username) {
+  const ok = await askConfirm("Delete user " + username + "?", "They will immediately lose access to this agent console.", "Delete");
+  if (!ok) return;
+  try {
+    await api("DELETE", "/api/users/" + encodeURIComponent(username));
+    toast("Deleted " + username, "ok");
+    await refreshAll(true);
+  } catch (err) {
+    toast(err.message, "bad");
+  }
+}
+
+function resetToLogin(message = "") {
+  clearInterval(state.pairTimer);
+  state.accessToken = "";
+  state.refreshToken = "";
+  state.username = "";
+  state.role = "";
+  $("pairArea").hidden = true;
+  $("appView").hidden = true;
+  $("authView").hidden = false;
+  $("sessionPill").hidden = true;
+  $("refreshBtn").hidden = true;
+  $("signOutBtn").hidden = true;
+  if (message) {
+    $("loginError").textContent = message;
+    $("loginError").hidden = false;
+  } else {
+    $("loginError").hidden = true;
+  }
+}
+
+// ---- Wire up static controls ----
+$("bootDomains").textContent = String(BOOT.domains);
+$("bootPeers").textContent = String(BOOT.peers);
+$("bootFp").textContent = BOOT.fingerprint || "—";
+
+$("copyFpBtn").addEventListener("click", () => copyText(BOOT.fingerprint || "", "Fingerprint copied"));
+$("viewAllHistoryBtn").addEventListener("click", () => selectTab("history"));
+$("refreshBtn").addEventListener("click", () => refreshAll(false));
+$("domainFilter").addEventListener("input", renderBlocklist);
+$("auditMoreBtn").addEventListener("click", () => loadAudit(true).catch((e) => toast(e.message, "bad")));
+
+$("historyFilterChips").addEventListener("click", (e) => {
+  const btn = e.target.closest(".chip");
+  if (!btn) return;
+  state.historyStatus = btn.getAttribute("data-status") || "";
+  $("historyFilterChips").querySelectorAll(".chip").forEach((c) => {
+    c.setAttribute("aria-pressed", c === btn ? "true" : "false");
+  });
+  renderHistory();
+});
+
+$("auditFilterChips").addEventListener("click", (e) => {
+  const btn = e.target.closest(".chip");
+  if (!btn) return;
+  state.auditOutcome = btn.getAttribute("data-outcome") || "";
+  $("auditFilterChips").querySelectorAll(".chip").forEach((c) => {
+    c.setAttribute("aria-pressed", c === btn ? "true" : "false");
+  });
+  loadAudit(false).catch((err) => toast(err.message, "bad"));
+});
+
+$("loginForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  $("loginError").hidden = true;
+  $("loginSubmit").disabled = true;
+  const username = $("loginUser").value.trim();
+  const password = $("loginPass").value;
+  try {
+    const r = await api("POST", "/api/login", { username, password }, false);
+    state.accessToken = r.access_token;
+    state.refreshToken = r.refresh_token;
+    state.username = username;
+    state.role = r.role;
+    $("loginPass").value = "";
+    $("whoLabel").textContent = username;
+    $("roleLabel").textContent = ROLE_LABELS[r.role] || r.role;
+    $("authView").hidden = true;
+    $("appView").hidden = false;
+    $("sessionPill").hidden = false;
+    $("refreshBtn").hidden = false;
+    $("signOutBtn").hidden = false;
+    state.activeTab = "overview";
+    buildTabs();
+    selectTab("overview");
+    await refreshAll(true);
+  } catch (err) {
+    $("loginError").textContent = err.message;
+    $("loginError").hidden = false;
+  } finally {
+    $("loginSubmit").disabled = false;
+  }
+});
+
+$("signOutBtn").addEventListener("click", async () => {
+  const rt = state.refreshToken;
+  resetToLogin("");
+  if (rt) {
+    fetch("/api/logout", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ refresh_token: rt })
+    }).catch(() => {});
+  }
+  toast("Signed out", "ok");
+});
+
+$("blockForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const domain = $("domainInput").value.trim();
+  if (!domain) return;
+  try {
+    const r = await api("POST", "/api/blocklist", { domain });
+    $("domainInput").value = "";
+    toast(r.enforced ? "Blocked " + r.domain : "Saved " + r.domain + " (hosts write skipped)", r.enforced ? "ok" : "");
+    await refreshAll(true);
+  } catch (err) {
+    toast(err.message, "bad");
+  }
+});
+
+$("exportThreatsBtn").addEventListener("click", async () => {
+  try {
+    const data = await api("GET", "/api/threats/export");
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "tokito-threats-" + new Date().toISOString().slice(0, 10) + ".json";
+    a.click();
+    URL.revokeObjectURL(url);
+    toast("Exported threat log", "ok");
+  } catch (err) {
+    toast(err.message, "bad");
+  }
+});
+
+$("clearThreatsBtn").addEventListener("click", async () => {
+  const ok = await askConfirm("Clear threat log?", "This permanently removes scanned threat entries for your scope.", "Clear log");
+  if (!ok) return;
+  try {
+    const r = await api("DELETE", "/api/threats");
+    toast("Cleared " + r.deleted + " entries", "ok");
+    await refreshAll(true);
+  } catch (err) {
+    toast(err.message, "bad");
+  }
+});
+
+$("startPairBtn").addEventListener("click", async () => {
+  try {
+    const payload = await api("POST", "/api/pair/start");
+    const text = JSON.stringify(payload);
+    $("pairCode").textContent = text;
+    $("pairArea").hidden = false;
+    $("copyPairBtn").onclick = () => copyText(text, "Pairing code copied");
+    clearInterval(state.pairTimer);
+    const update = () => {
+      const left = Math.max(0, Math.round((payload.expires_at - Date.now()) / 1000));
+      $("pairCountdown").textContent = left > 0 ? ("Expires in " + left + " s") : "Pairing code expired";
+      if (left === 0) clearInterval(state.pairTimer);
+    };
+    update();
+    state.pairTimer = setInterval(update, 1000);
+    toast("Pairing code generated", "ok");
+  } catch (err) {
+    toast(err.message, "bad");
+  }
+});
+
+$("userForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const username = $("newUser").value.trim();
+  const password = $("newPass").value;
+  const role = $("newRole").value;
+  try {
+    await api("POST", "/api/users", { username, password, role });
+    $("newUser").value = "";
+    $("newPass").value = "";
+    toast("Created " + username, "ok");
+    await refreshAll(true);
+  } catch (err) {
+    toast(err.message, "bad");
+  }
+});
 </script>
+</body>
+</html>

@@ -45,7 +45,7 @@ class ReminderReceiver : BroadcastReceiver() {
             ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS)
             != android.content.pm.PackageManager.PERMISSION_GRANTED
         ) {
-            Log.w("ReminderReceiver", "POST_NOTIFICATIONS not granted; reminder '$title' not shown")
+            Log.w("ReminderReceiver", "POST_NOTIFICATIONS not granted; reminder not shown")
             // Keep the row: the reminder was not shown, so it is not "fired" and the task still lists it.
             return
         }

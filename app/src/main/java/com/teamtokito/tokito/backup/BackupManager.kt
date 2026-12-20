@@ -100,10 +100,18 @@ object BackupManager {
         Vault.write(context, KEY_FILE, json.toString().toByteArray())
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         if (prefs.getString("owner", null) != activeOwner) {
-            setSchedule(context, Frequency.Off, true)
-            prefs.edit().putString("owner", activeOwner).remove("last_at").remove("last_size").apply()
+            // On by default: a backup nobody remembers to run is no help on the next phone.
+            setSchedule(context, Frequency.Daily, true)
+            prefs.edit().putString("owner", activeOwner).remove("last_at").remove("last_size").remove("last_sha").apply()
         }
     }
+
+    /**
+     * True when the server's backup was not made or restored by this phone, so uploading would erase
+     * another phone's data. Installs that backed up before [lastSha] was recorded count as their own.
+     */
+    internal fun isForeignBackup(serverSha: String?, lastSha: String?, lastBackupAt: Long): Boolean =
+        serverSha != null && serverSha != lastSha && !(lastSha == null && lastBackupAt > 0L)
 
     private data class StoredKey(val key: ByteArray, val salt: ByteArray, val iterations: Int)
 
@@ -119,13 +127,6 @@ object BackupManager {
         )
     }
 
-    fun signOut(context: Context) {
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val wifiOnly = prefs.getBoolean("wifi_only", true)
-        setSchedule(context, Frequency.Off, wifiOnly)
-        SessionManager.signOut()
-    }
-
     // ---------------------------------------------------------------- backup
 
     suspend fun backUpNow(context: Context, onProgress: (Stage, Float) -> Unit = { _, _ -> }): BackupMeta = opMutex.withLock {
@@ -138,6 +139,12 @@ object BackupManager {
             try {
                 onProgress(Stage.Preparing, 0f)
                 Backend.wake()
+                val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                if (isForeignBackup(Backend.backupMeta()?.sha256, prefs.getString("last_sha", null), prefs.getLong("last_at", 0L))) {
+                    throw BackendException(
+                        "Your account has a backup from another phone. Restore it here, or delete it from the server to replace it.", 409
+                    )
+                }
                 writeZip(context, plain)
 
                 onProgress(Stage.Encrypting, 0f)
@@ -161,8 +168,9 @@ object BackupManager {
                     onProgress = { onProgress(Stage.Uploading, it) }
                 )
                 if (owner() == activeOwner) {
-                    context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                    prefs.edit()
                         .putString("owner", activeOwner)
+                        .putString("last_sha", meta.sha256)
                         .putLong("last_at", System.currentTimeMillis())
                         .putLong("last_size", meta.size)
                         .apply()
@@ -247,6 +255,8 @@ object BackupManager {
                 for (name in Vault.list(context)) if (!isLocalOnly(name) && name !in restored) Vault.delete(context, name)
                 // Keep the key so this phone can keep backing up without asking for the password.
                 storeKey(context, activeOwner, key.first, key.second, key.third)
+                // commit, not apply: the app restarts right after this and must remember whose backup it holds.
+                context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("last_sha", sha256Hex(sealed)).commit()
                 IdentityStore.invalidate()
             } finally {
                 cache.deleteRecursively()
@@ -336,7 +346,7 @@ object BackupManager {
     }
 }
 
-/** Runs a scheduled backup when a backup password exists; otherwise does nothing. */
+/** Runs a scheduled backup when a backup password exists; does nothing while signed out, and resumes after sign-in. */
 class AutoBackupWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         if (!BackupManager.hasPassword(applicationContext)) return Result.success()
@@ -344,10 +354,8 @@ class AutoBackupWorker(context: Context, params: WorkerParameters) : CoroutineWo
             BackupManager.backUpNow(applicationContext)
             Result.success()
         } catch (e: BackendException) {
-            if (e.code == 401 || e.code == 403) {
-                val status = BackupManager.status(applicationContext)
-                BackupManager.setSchedule(applicationContext, BackupManager.Frequency.Off, status.wifiOnly)
-                Result.failure()
+            if (e.code == 409) {
+                Result.failure() // another phone's backup: only the user can decide
             } else if (runAttemptCount < 3) {
                 Result.retry()
             } else {

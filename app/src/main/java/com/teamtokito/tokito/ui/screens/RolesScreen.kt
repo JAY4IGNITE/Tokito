@@ -1,5 +1,12 @@
 package com.teamtokito.tokito.ui.screens
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -7,7 +14,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.fragment.app.FragmentActivity
 import com.teamtokito.tokito.R
 import com.teamtokito.tokito.security.AppLock
@@ -20,6 +32,7 @@ import com.teamtokito.tokito.ui.components.AppleSymbols
 import com.teamtokito.tokito.ui.components.InsetRow
 import com.teamtokito.tokito.ui.components.LargeTitleScaffold
 import com.teamtokito.tokito.ui.components.LargeTitleSubtitle
+import com.teamtokito.tokito.ui.components.Space
 import com.teamtokito.tokito.ui.components.SquishSwitch
 import com.teamtokito.tokito.ui.components.insetSection
 import com.teamtokito.tokito.ui.components.rememberHaptics
@@ -56,14 +69,33 @@ fun RolesScreen(onBack: () -> Unit) {
         subtitle = { LargeTitleSubtitle(context.getString(R.string.rl_current, context.getString(labelOf(role)))) },
         onBack = onBack
     ) {
-        insetSection("roles", header = context.getString(R.string.rl_who_h), footer = message ?: context.getString(R.string.rl_who_f)) {
+        message?.let { msg ->
+            item(key = "role-msg") {
+                Text(
+                    text = msg,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.danger,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = Space.gutter, vertical = Space.xs)
+                        .clip(RoundedCornerShape(Space.fieldRadius))
+                        .background(colors.danger.copy(alpha = 0.10f))
+                        .padding(horizontal = Space.l, vertical = Space.m)
+                        .semantics { liveRegion = LiveRegionMode.Polite }
+                )
+            }
+        }
+        insetSection("roles", header = context.getString(R.string.rl_who_h), footer = context.getString(R.string.rl_who_f)) {
             Role.entries.forEach { r ->
                 row("role-${r.name}") {
                     InsetRow(
                         title = context.getString(labelOf(r)),
                         subtitle = context.getString(when (r) { Role.Owner -> R.string.rl_owner_d; Role.Family -> R.string.rl_family_d; Role.Admin -> R.string.rl_admin_d }),
                         icon = AppleSymbols.Person,
-                        value = if (r == role) context.getString(R.string.c_on) else null,
+                        iconTint = if (r == role) colors.accent else colors.textMid,
+                        trailing = if (r == role) {
+                            { Icon(AppleSymbols.Checkmark, contentDescription = context.getString(R.string.c_selected), tint = colors.accent) }
+                        } else null,
                         onClick = {
                             if (r == role) return@InsetRow
                             scope.launch {

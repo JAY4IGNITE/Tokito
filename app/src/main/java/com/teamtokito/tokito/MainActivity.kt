@@ -14,6 +14,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.CubicBezierEasing
@@ -26,7 +27,9 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -236,6 +239,8 @@ class MainActivity : FragmentActivity() {
                     mutableStateOf(prefs.getBoolean("guest_allowed", prefs.getBoolean("google_signin_completed", false)) ||
                         com.teamtokito.tokito.account.SessionManager.verified)
                 }
+                // Right after signing in: restore the account's backup, or set one up.
+                var offerBackup by rememberSaveable { mutableStateOf(false) }
                 var stepperOnboarded by remember {
                     mutableStateOf(prefs.getBoolean("onboarding_stepper_completed", false))
                 }
@@ -369,12 +374,16 @@ class MainActivity : FragmentActivity() {
                                 onAuthenticated = { isSignup ->
                                     prefs.edit().putBoolean("guest_allowed", true).apply()
                                     entryComplete = true
+                                    offerBackup = !com.teamtokito.tokito.backup.BackupManager.hasPassword(context)
                                 },
                                 onSkip = {
                                     prefs.edit().putBoolean("guest_allowed", true).apply()
                                     entryComplete = true
                                 }
                             )
+                        } else if (offerBackup) {
+                            androidx.activity.compose.BackHandler { offerBackup = false }
+                            BackupScreen(onSkip = { offerBackup = false })
                         } else if (!stepperOnboarded) {
                             OnboardingStepperScreen(
                                 onFinished = {
@@ -392,8 +401,6 @@ class MainActivity : FragmentActivity() {
                             // never flash null-loading skeletons or jump layout height mid-animation.
                             val allEventsOrNull by remember(db) { db.eventDao().getAllEvents() }
                                 .collectAsStateWithLifecycle(initialValue = null as List<com.teamtokito.tokito.db.CapturedEvent>?)
-                            val recentHistoryOrNull by remember(db) { db.automationHistoryDao().getRecentHistory(100) }
-                                .collectAsStateWithLifecycle(initialValue = null as List<com.teamtokito.tokito.db.entities.AutomationHistory>?)
                             val allMemoriesOrNull by remember(db) { db.memoryDao().getAllMemories() }
                                 .collectAsStateWithLifecycle(initialValue = null as List<Memory>?)
                             val memoryCategories by remember(db) { db.memoryDao().getCategories() }
@@ -621,7 +628,14 @@ class MainActivity : FragmentActivity() {
                                 onMic = { openVoice() },
                                 modifier = Modifier.align(Alignment.BottomCenter)
                             )
-                            if (voiceOpen) {
+                            val reduceOverlayMotion = rememberReducedMotion()
+                            AnimatedVisibility(
+                                visible = voiceOpen,
+                                enter = if (reduceOverlayMotion) fadeIn(Motion.fade(150))
+                                    else fadeIn(Motion.fade(220)) + slideInVertically(Motion.standard()) { it / 10 } + scaleIn(initialScale = 0.96f, animationSpec = Motion.standard()),
+                                exit = if (reduceOverlayMotion) fadeOut(Motion.fade(120))
+                                    else fadeOut(Motion.fade(160)) + slideOutVertically(Motion.snappy()) { it / 10 } + scaleOut(targetScale = 0.96f, animationSpec = Motion.snappy())
+                            ) {
                                 com.teamtokito.tokito.ui.components.VoiceModeOverlay(
                                     dispatcher = dispatcher,
                                     data = { voiceEvents to voiceMemories },
@@ -630,7 +644,11 @@ class MainActivity : FragmentActivity() {
                             }
                         }
 
-                        if (locked && !showSplash) {
+                        AnimatedVisibility(
+                            visible = locked && !showSplash,
+                            enter = fadeIn(Motion.fade(160)),
+                            exit = fadeOut(Motion.fade(180))
+                        ) {
                             LockScreen(onUnlocked = { locked = false })
                         }
                         if (showSplash) {
@@ -727,9 +745,10 @@ private fun TokitoNavHost(
     val reduce = rememberReducedMotion()
     val tabOrder = remember { listOf(Routes.TODAY, Routes.ASK, Routes.LIBRARY) }
     val appleEase = remember { CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
-    val appleNavSpring = remember { spring<IntOffset>(dampingRatio = 1f, stiffness = 380f) }
-    val tabSlideSpring = remember { spring<IntOffset>(dampingRatio = 1f, stiffness = 420f) }
-    val tabScaleSpring = remember { spring<Float>(dampingRatio = 1f, stiffness = 420f) }
+    val appleNavSpring = remember { spring<IntOffset>(dampingRatio = 1f, stiffness = 400f) }
+    val navScaleSpring = remember { spring<Float>(dampingRatio = 1f, stiffness = 400f) }
+    val tabSlideSpring = remember { spring<IntOffset>(dampingRatio = 1f, stiffness = 440f) }
+    val tabScaleSpring = remember { spring<Float>(dampingRatio = 1f, stiffness = 440f) }
     val gestureSlideSpec = remember { tween<IntOffset>(300, easing = LinearEasing) }
     val gestureFloatSpec = remember { tween<Float>(300, easing = LinearEasing) }
 
@@ -740,11 +759,19 @@ private fun TokitoNavHost(
             reduce -> fadeIn(Motion.fade(130))
             fromIdx >= 0 && toIdx >= 0 -> {
                 val dir = if (toIdx >= fromIdx) 1 else -1
-                slideInHorizontally(tabSlideSpring) { dir * it } +
-                    fadeIn(tween(180, easing = appleEase))
+                slideInHorizontally(tabSlideSpring) { dir * (it / 5) } +
+                    scaleIn(initialScale = 0.985f, animationSpec = tabScaleSpring) +
+                    fadeIn(tween(200, easing = appleEase))
             }
-            isRoot(targetState) -> fadeIn(tween(210, easing = appleEase))
-            else -> slideInHorizontally(appleNavSpring) { it }
+            isRoot(targetState) -> {
+                slideInHorizontally(appleNavSpring) { -it / 4 } +
+                    scaleIn(initialScale = 0.965f, animationSpec = navScaleSpring) +
+                    fadeIn(tween(220, easing = appleEase), initialAlpha = 0.84f)
+            }
+            else -> {
+                slideInHorizontally(appleNavSpring) { it } +
+                    fadeIn(tween(180, easing = appleEase), initialAlpha = 0.92f)
+            }
         }
     }
     val exit: AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition = {
@@ -754,11 +781,19 @@ private fun TokitoNavHost(
             reduce -> fadeOut(Motion.fade(100))
             fromIdx >= 0 && toIdx >= 0 -> {
                 val dir = if (toIdx >= fromIdx) -1 else 1
-                slideOutHorizontally(tabSlideSpring) { dir * it } +
-                    fadeOut(tween(180, easing = appleEase))
+                slideOutHorizontally(tabSlideSpring) { dir * (it / 5) } +
+                    scaleOut(targetScale = 0.985f, animationSpec = tabScaleSpring) +
+                    fadeOut(tween(170, easing = appleEase))
             }
-            isRoot(targetState) -> fadeOut(tween(1, delayMillis = 220))
-            else -> slideOutHorizontally(appleNavSpring) { -it / 4 }
+            isRoot(targetState) -> {
+                slideOutHorizontally(appleNavSpring) { it } +
+                    fadeOut(tween(200, easing = appleEase))
+            }
+            else -> {
+                slideOutHorizontally(appleNavSpring) { -it / 4 } +
+                    scaleOut(targetScale = 0.965f, animationSpec = navScaleSpring) +
+                    fadeOut(tween(220, easing = appleEase), targetAlpha = 0.84f)
+            }
         }
     }
     val popEnter: AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition = {
@@ -767,11 +802,16 @@ private fun TokitoNavHost(
         when {
             reduce -> fadeIn(Motion.fade(130))
             fromIdx >= 0 && toIdx >= 0 -> {
-                val dir = if (toIdx >= fromIdx) 1 else -1
-                slideInHorizontally(tabSlideSpring) { dir * it } +
-                    fadeIn(tween(180, easing = appleEase))
+                val dir = if (toIdx >= fromIdx) -1 else 1
+                slideInHorizontally(tabSlideSpring) { dir * (it / 5) } +
+                    scaleIn(initialScale = 0.985f, animationSpec = tabScaleSpring) +
+                    fadeIn(tween(200, easing = appleEase))
             }
-            else -> slideInHorizontally(appleNavSpring) { -it / 4 }
+            else -> {
+                slideInHorizontally(appleNavSpring) { -it / 4 } +
+                    scaleIn(initialScale = 0.965f, animationSpec = navScaleSpring) +
+                    fadeIn(tween(220, easing = appleEase), initialAlpha = 0.84f)
+            }
         }
     }
     val popExit: AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition = {
@@ -780,11 +820,15 @@ private fun TokitoNavHost(
         when {
             reduce -> fadeOut(Motion.fade(100))
             fromIdx >= 0 && toIdx >= 0 -> {
-                val dir = if (toIdx >= fromIdx) -1 else 1
-                slideOutHorizontally(tabSlideSpring) { dir * it } +
+                val dir = if (toIdx >= fromIdx) 1 else -1
+                slideOutHorizontally(tabSlideSpring) { dir * (it / 5) } +
+                    scaleOut(targetScale = 0.985f, animationSpec = tabScaleSpring) +
+                    fadeOut(tween(170, easing = appleEase))
+            }
+            else -> {
+                slideOutHorizontally(appleNavSpring) { it } +
                     fadeOut(tween(180, easing = appleEase))
             }
-            else -> slideOutHorizontally(appleNavSpring) { it }
         }
     }
     val predictivePopEnter: AnimatedContentTransitionScope<NavBackStackEntry>.(Int) -> EnterTransition = { edge ->
@@ -793,8 +837,15 @@ private fun TokitoNavHost(
         val underSign = if (edge == 1) 1 else -1
         when {
             reduce -> fadeIn(Motion.fade(130))
-            fromIdx >= 0 && toIdx >= 0 -> slideInHorizontally(gestureSlideSpec) { underSign * it / 8 }
-            else -> slideInHorizontally(gestureSlideSpec) { underSign * it / 4 }
+            fromIdx >= 0 && toIdx >= 0 -> {
+                slideInHorizontally(gestureSlideSpec) { underSign * it / 8 } +
+                    fadeIn(gestureFloatSpec, initialAlpha = 0.88f)
+            }
+            else -> {
+                slideInHorizontally(gestureSlideSpec) { underSign * it / 4 } +
+                    scaleIn(initialScale = 0.965f, animationSpec = gestureFloatSpec) +
+                    fadeIn(gestureFloatSpec, initialAlpha = 0.84f)
+            }
         }
     }
     val predictivePopExit: AnimatedContentTransitionScope<NavBackStackEntry>.(Int) -> ExitTransition = { edge ->
@@ -805,10 +856,13 @@ private fun TokitoNavHost(
             reduce -> fadeOut(Motion.fade(100))
             fromIdx >= 0 && toIdx >= 0 -> {
                 fadeOut(gestureFloatSpec) +
-                    slideOutHorizontally(gestureSlideSpec) { dragSign * it / 2 } +
-                    scaleOut(targetScale = 0.94f, animationSpec = gestureFloatSpec)
+                    slideOutHorizontally(gestureSlideSpec) { dragSign * it / 3 } +
+                    scaleOut(targetScale = 0.96f, animationSpec = gestureFloatSpec)
             }
-            else -> slideOutHorizontally(gestureSlideSpec) { dragSign * it }
+            else -> {
+                slideOutHorizontally(gestureSlideSpec) { dragSign * it } +
+                    fadeOut(gestureFloatSpec, targetAlpha = 0.92f)
+            }
         }
     }
     NavHost(

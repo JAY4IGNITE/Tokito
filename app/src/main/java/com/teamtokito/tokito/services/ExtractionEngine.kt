@@ -413,7 +413,7 @@ class ExtractionEngine(
                             confidence = if (confidence.isNaN()) 0.0 else confidence.coerceIn(0.0, 1.0)
                         )
                     }
-                    Log.w(TAG, "LLM output was not valid JSON, using rule-based fallback: ${rawOutput.take(120)}")
+                    Log.w(TAG, "LLM output was not valid JSON (${rawOutput.length} chars), using rule-based fallback")
                 }
             } finally {
                 scheduleAutoUnload()
@@ -456,7 +456,7 @@ class ExtractionEngine(
         val latency = System.currentTimeMillis() - startTime
         lastInferenceLatencyMs = latency
         lastInferenceMode = "Rule-based Regex"
-        Log.d(TAG, "Rule-based Extraction Latency: ${latency}ms, Result: ${result?.what}")
+        Log.d(TAG, "Rule-based Extraction Latency: ${latency}ms, found: ${result != null}")
         return result
     }
 

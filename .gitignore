@@ -128,3 +128,5 @@ store-shots/
 
 # Local release output (APK + checksum); the GitHub Release is where these live.
 /dist/
+
+.env

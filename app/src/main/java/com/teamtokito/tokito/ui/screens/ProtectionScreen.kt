@@ -40,6 +40,8 @@ fun ProtectionScreen(onBack: () -> Unit) {
     val trusted = remember(tick) { ThreatReview.trusted(context) }
     val canTrust = Rbac.can(context, Permission.ManageBlocklist)
     fun pct(x: Double) = "%.1f%%".format(x * 100)
+    fun assetKb(path: String, fallback: Double): Double =
+        runCatching { context.assets.openFd(path).use { it.declaredLength / 1024.0 } }.getOrDefault(fallback)
 
     LargeTitleScaffold(
         title = context.getString(R.string.pr_title),
@@ -47,14 +49,36 @@ fun ProtectionScreen(onBack: () -> Unit) {
         onBack = onBack
     ) {
         if (model != null) {
+            val trainedDate = model.metrics.optString("trained")
             for ((key, label) in listOf("url" to R.string.pr_url, "message" to R.string.pr_msg)) {
                 val m = model.metrics.getJSONObject(key)
-                insetSection("m-$key", header = context.getString(label), footer = if (key == "url") context.getString(R.string.pr_data_url) else context.getString(R.string.pr_data_msg)) {
+                val bySource = m.optJSONObject("accuracy_by_source")
+                val sizeKb = assetKb(
+                    if (key == "url") "models/phish/url.tflite" else "models/phish/msg.tflite",
+                    m.getDouble("model_kb")
+                )
+                val footer = if (key == "url") {
+                    buildString {
+                        append(context.getString(R.string.pr_data_url))
+                        if (trainedDate.isNotBlank()) append(" · ").append(context.getString(R.string.pr_trained, trainedDate))
+                    }
+                } else {
+                    buildString {
+                        append(context.getString(R.string.pr_data_msg))
+                        if (bySource != null && bySource.has("uci") && bySource.has("indian")) {
+                            append("\n")
+                            append(context.getString(R.string.pr_source_breakdown, pct(bySource.getDouble("uci")), pct(bySource.getDouble("indian"))))
+                            append(" ").append(context.getString(R.string.pr_model_caveat))
+                        }
+                        if (trainedDate.isNotBlank()) append(" · ").append(context.getString(R.string.pr_trained, trainedDate))
+                    }
+                }
+                insetSection("m-$key", header = context.getString(label), footer = footer) {
                     row("acc") { InsetRow(title = context.getString(R.string.pr_accuracy), subtitle = context.getString(R.string.pr_heldout, m.getInt("test_size")), value = pct(m.getDouble("accuracy")), icon = AppleSymbols.CheckCircle, iconTint = colors.success) }
                     row("prec") { InsetRow(title = context.getString(R.string.pr_precision), value = pct(m.getDouble("precision"))) }
                     row("rec") { InsetRow(title = context.getString(R.string.pr_recall), value = pct(m.getDouble("recall"))) }
                     row("fpr") { InsetRow(title = context.getString(R.string.pr_fpr), value = pct(m.getDouble("false_positive_rate"))) }
-                    row("size") { InsetRow(title = context.getString(R.string.pr_size), value = "%.0f KB".format(m.getDouble("model_kb"))) }
+                    row("size") { InsetRow(title = context.getString(R.string.pr_size), value = "%.0f KB".format(sizeKb)) }
                 }
             }
             insetSection("speed", header = context.getString(R.string.pr_speed_h), footer = context.getString(R.string.pr_speed_f)) {

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -58,6 +59,7 @@ import java.util.Locale
 @Composable
 fun BackupScreen(
     onBack: (() -> Unit)? = null,
+    onSkip: (() -> Unit)? = null,
     vm: BackupViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
 ) {
     SecureScreen()
@@ -78,7 +80,7 @@ fun BackupScreen(
     if (!vm.signedIn) {
         AuthScreen(
             onAuthenticated = { vm.onAuthenticated() },
-            onSkip = { onBack?.invoke() },
+            onSkip = { (onSkip ?: onBack)?.invoke() },
             bannerMessage = vm.error
         )
         return
@@ -102,11 +104,18 @@ fun BackupScreen(
             vm.refreshServerMeta()
         }
     }
+    // A phone without the backup key next to an existing backup is a new phone: offer the old data.
+    val newPhone = serverMeta != null && !hasPassword
+    LaunchedEffect(newPhone) { if (newPhone) restoring = true }
+    val setPassword = { if (newPhone) restoring = true else settingPassword = true }
 
     LargeTitleScaffold(
         title = T.s(R.string.am_backup),
         subtitle = { LargeTitleSubtitle(T.s(R.string.st_e2e)) },
-        actions = { LinkButton("Sign out", { vm.signOut() }, enabled = working == null) },
+        actions = {
+            if (onSkip != null) LinkButton(T.s(if (hasPassword) R.string.c_continue else R.string.c_skip), onSkip, enabled = working == null)
+            else LinkButton(T.s(R.string.bk_sign_out), { vm.signOut() }, enabled = working == null)
+        },
         onBack = onBack
     ) {
         insetSection(
@@ -162,7 +171,7 @@ fun BackupScreen(
                                 if (hasPassword) {
                                     vm.backUpNow(onSuccess = { haptics.confirm() }, onFailure = { haptics.reject() })
                                 } else {
-                                    settingPassword = true
+                                    setPassword()
                                 }
                             }
                         )
@@ -195,12 +204,12 @@ fun BackupScreen(
                     value = if (hasPassword) T.s(R.string.c_on) else T.s(R.string.bk_notset),
                     chevron = true,
                     enabled = working == null,
-                    onClick = { settingPassword = true }
+                    onClick = { setPassword() }
                 )
             }
         }
 
-        insetSection(key = "auto", header = "Automatic backups") {
+        insetSection(key = "auto", header = T.s(R.string.bk_auto_h)) {
             row("frequency", Inset.iconInset) {
                 InsetRow(
                     title = T.s(R.string.bk_backup),
@@ -290,8 +299,9 @@ fun BackupScreen(
                                 vm.updateSchedule(f, status.wifiOnly)
                                 pickingFrequency = false
                             },
-                            value = if (f == status.frequency) "✓" else null,
-                            valueColor = colors.accent
+                            trailing = if (f == status.frequency) {
+                                { Icon(AppleSymbols.Checkmark, contentDescription = T.s(R.string.c_selected), tint = colors.accent) }
+                            } else null
                         )
                     }
                 }

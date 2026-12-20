@@ -32,7 +32,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -46,6 +45,8 @@ import com.teamtokito.tokito.automation.AssistantIntentDispatcher
 import com.teamtokito.tokito.db.CapturedEvent
 import com.teamtokito.tokito.db.entities.Memory
 import com.teamtokito.tokito.ui.T
+import com.teamtokito.tokito.ui.theme.GlassComponent
+import com.teamtokito.tokito.ui.theme.LocalThemeConfig
 import com.teamtokito.tokito.ui.theme.Tokito
 import com.teamtokito.tokito.voice.VoiceGender
 import com.teamtokito.tokito.voice.VoiceLang
@@ -109,65 +110,90 @@ fun VoiceModeOverlay(
         VoicePhase.Idle -> T.s(R.string.vm_tap)
     }
 
-    Box(Modifier.fillMaxSize().background(colors.background).safeDrawingPadding()) {
-        Column(Modifier.fillMaxSize().padding(horizontal = Space.gutter), horizontalAlignment = Alignment.CenterHorizontally) {
-            Row(Modifier.fillMaxWidth().padding(top = Space.s), horizontalArrangement = Arrangement.End) {
-                LinkButton(text = T.s(R.string.c_done), onClick = onClose)
-            }
-            Spacer(Modifier.height(Space.xl))
-            Box(Modifier.size(220.dp), contentAlignment = Alignment.Center) {
-                Canvas(Modifier.fillMaxSize()) {
-                    val c = Offset(size.width / 2, size.height / 2)
-                    val base = size.minDimension / 4.2f
-                    for (i in 3 downTo 1) drawCircle(colors.accent.copy(alpha = 0.10f * (4 - i)), radius = base * (1f + 0.34f * i * pulse), center = c)
-                    drawCircle(Brush.radialGradient(listOf(colors.accentText, colors.accent), center = c, radius = base * pulse), radius = base * pulse, center = c)
-                }
-            }
-            Spacer(Modifier.height(Space.l))
-            Text(phaseText, style = MaterialTheme.typography.titleLarge, color = colors.textHigh, textAlign = TextAlign.Center,
-                modifier = Modifier.semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite })
-            session.note?.let {
-                Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.warning, textAlign = TextAlign.Center, modifier = Modifier.padding(top = Space.xs))
-            }
-            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(vertical = Space.m)) {
-                if (session.heard.isNotBlank()) Text(session.heard, style = MaterialTheme.typography.titleMedium, color = colors.textMid, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
-                if (session.reply.isNotBlank()) {
-                    Spacer(Modifier.height(Space.m))
-                    Text(session.reply, style = MaterialTheme.typography.bodyLarge, color = colors.textHigh, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
-                }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(Space.s), verticalAlignment = Alignment.CenterVertically) {
-                for (l in VoiceLang.entries) {
-                    val on = session.voice.lang == l
-                    Text(
-                        l.code.uppercase(),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = if (on) colors.onAccent else colors.textHigh,
-                        modifier = Modifier.clip(CircleShape).background(if (on) colors.accent else colors.surfaceRaised)
-                            .clickable(role = Role.RadioButton) { session.setLang(l) }
-                            .padding(horizontal = Space.l, vertical = Space.s)
+    val overlayGlass = LocalThemeConfig.current.glass.isEnabledFor(GlassComponent.OVERLAY)
+    val overlayContent: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit = {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        0f to colors.ambientPrimary.copy(alpha = if (overlayGlass) 0.28f else 0.16f),
+                        0.45f to colors.background.copy(alpha = if (overlayGlass) 0.52f else 1f),
+                        1f to colors.background.copy(alpha = if (overlayGlass) 0.86f else 1f)
                     )
+                )
+                .safeDrawingPadding()
+        ) {
+            Column(Modifier.fillMaxSize().padding(horizontal = Space.gutter), horizontalAlignment = Alignment.CenterHorizontally) {
+                Row(Modifier.fillMaxWidth().padding(top = Space.s), horizontalArrangement = Arrangement.End) {
+                    LinkButton(text = T.s(R.string.c_done), onClick = onClose)
                 }
-            }
-            Spacer(Modifier.height(Space.s))
-            Row(horizontalArrangement = Arrangement.spacedBy(Space.s), verticalAlignment = Alignment.CenterVertically) {
-                for (g in VoiceGender.entries) {
-                    val on = session.voice.gender == g
-                    Text(
-                        T.s(if (g == VoiceGender.Female) R.string.vm_female else R.string.vm_male),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = if (on) colors.onAccent else colors.textHigh,
-                        modifier = Modifier.clip(CircleShape).background(if (on) colors.accent else colors.surfaceRaised)
-                            .clickable(role = Role.RadioButton) { session.setGender(g) }
-                            .padding(horizontal = Space.l, vertical = Space.s)
-                    )
+                Spacer(Modifier.height(Space.xl))
+                Box(Modifier.size(220.dp), contentAlignment = Alignment.Center) {
+                    Canvas(Modifier.fillMaxSize()) {
+                        val c = Offset(size.width / 2, size.height / 2)
+                        val base = size.minDimension / 4.2f
+                        for (i in 3 downTo 1) drawCircle(colors.accent.copy(alpha = 0.10f * (4 - i)), radius = base * (1f + 0.34f * i * pulse), center = c)
+                        drawCircle(Brush.radialGradient(listOf(colors.accentText, colors.accent), center = c, radius = base * pulse), radius = base * pulse, center = c)
+                    }
                 }
-            }
-            Spacer(Modifier.height(Space.m))
-            Box(Modifier.padding(bottom = Space.xl)) {
-                if (session.phase == VoicePhase.Idle) PrimaryButton(text = T.s(R.string.vm_talk), onClick = { session.listen() })
-                else SecondaryButton(text = T.s(R.string.vm_stop), onClick = { session.interrupt() })
+                Spacer(Modifier.height(Space.l))
+                Text(phaseText, style = MaterialTheme.typography.titleLarge, color = colors.textHigh, textAlign = TextAlign.Center,
+                    modifier = Modifier.semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite })
+                session.note?.let {
+                    Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.warning, textAlign = TextAlign.Center, modifier = Modifier.padding(top = Space.xs))
+                }
+                Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(vertical = Space.m)) {
+                    if (session.heard.isNotBlank()) Text(session.heard, style = MaterialTheme.typography.titleMedium, color = colors.textMid, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                    if (session.reply.isNotBlank()) {
+                        Spacer(Modifier.height(Space.m))
+                        Text(session.reply, style = MaterialTheme.typography.bodyLarge, color = colors.textHigh, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(Space.s), verticalAlignment = Alignment.CenterVertically) {
+                    for (l in VoiceLang.entries) {
+                        val on = session.voice.lang == l
+                        Text(
+                            l.code.uppercase(),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (on) colors.onAccent else colors.textHigh,
+                            modifier = Modifier.clip(CircleShape).background(if (on) colors.accentFill else colors.cardTranslucent)
+                                .clickable(role = Role.RadioButton) { session.setLang(l) }
+                                .padding(horizontal = Space.l, vertical = Space.s)
+                        )
+                    }
+                }
+                Spacer(Modifier.height(Space.s))
+                Row(horizontalArrangement = Arrangement.spacedBy(Space.s), verticalAlignment = Alignment.CenterVertically) {
+                    for (g in VoiceGender.entries) {
+                        val on = session.voice.gender == g
+                        Text(
+                            T.s(if (g == VoiceGender.Female) R.string.vm_female else R.string.vm_male),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (on) colors.onAccent else colors.textHigh,
+                            modifier = Modifier.clip(CircleShape).background(if (on) colors.accentFill else colors.cardTranslucent)
+                                .clickable(role = Role.RadioButton) { session.setGender(g) }
+                                .padding(horizontal = Space.l, vertical = Space.s)
+                        )
+                    }
+                }
+                Spacer(Modifier.height(Space.m))
+                Box(Modifier.padding(bottom = Space.xl)) {
+                    if (session.phase == VoicePhase.Idle) PrimaryButton(text = T.s(R.string.vm_talk), onClick = { session.listen() })
+                    else SecondaryButton(text = T.s(R.string.vm_stop), onClick = { session.interrupt() })
+                }
             }
         }
+    }
+    if (overlayGlass) {
+        GlassSurface(
+            modifier = Modifier.fillMaxSize(),
+            overlay = true,
+            depth = GlassDepth.Thick,
+            component = GlassComponent.OVERLAY,
+            content = overlayContent
+        )
+    } else {
+        Box(Modifier.fillMaxSize().background(colors.background), content = overlayContent)
     }
 }

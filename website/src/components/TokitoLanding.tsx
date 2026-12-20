@@ -296,8 +296,8 @@ export default function TokitoLanding() {
             payload: customInput,
             verdict: "BLOCKED",
             risk: 95,
-            title: "INTERCEPTED — Threat Signature Matched",
-            detail: "PromptInjectionGuard / LinkScanner halted this payload locally before execution.",
+            title: "Preview: Threat Pattern Matched",
+            detail: "Browser preview matched suspicious keywords or an IP URL. The Android app runs LinkScanner, ThreatHostList, and PromptInjectionGuard locally.",
           }
         : {
             id: "custom-ok",
@@ -305,8 +305,8 @@ export default function TokitoLanding() {
             payload: customInput,
             verdict: "EXTRACTED",
             risk: 4,
-            title: "CLEARED — Saved to Encrypted Room DB",
-            detail: "No injection anchor, deceptive URI, or scam vector detected on-device.",
+            title: "Preview: No Obvious Threat Keywords",
+            detail: "No demo heuristic triggered in this browser preview. On Android, Tokito scans links and prompts locally before saving.",
           },
     )
   }
@@ -1019,8 +1019,8 @@ export default function TokitoLanding() {
           <div className="tkp-sentry-left">
             <div className="tkp-in" data-drop>
               <div className="tkp-card tkp-paper">
-                <p className="tkp-label">02 &mdash; Threat Interception Lab</p>
-                <h2 className="tkp-sec-h">Test the local sentry pipeline</h2>
+                <p className="tkp-label">02 &mdash; Interactive Browser Preview</p>
+                <h2 className="tkp-sec-h">Preview the sentry pipeline</h2>
                 <div className="tkp-presets">
                   {SCENARIOS.map((sc) => (
                     <button
@@ -1043,10 +1043,10 @@ export default function TokitoLanding() {
                 />
                 <div className="tkp-sentry-bar">
                   <button type="button" className="tkp-btn tkp-btn-sm" onClick={() => runSentry()}>
-                    Run Local Scan
+                    Run Preview
                   </button>
                   <span className={"tkp-verdict " + (result.verdict === "BLOCKED" ? "is-bad" : "is-ok")}>
-                    {result.verdict === "BLOCKED" ? `BLOCKED • RISK ${result.risk}/100` : `CLEARED • RISK ${result.risk}/100`}
+                    {result.verdict === "BLOCKED" ? `PREVIEW: BLOCKED (${result.risk}/100)` : `PREVIEW: CLEAR (${result.risk}/100)`}
                   </span>
                 </div>
                 <div className="tkp-result">

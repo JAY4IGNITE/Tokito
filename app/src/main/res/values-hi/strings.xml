@@ -797,4 +797,27 @@
     <string name="rs_mail_ai">इसमें AI सहायक को आदेश देने के लिए लिखा टेक्स्ट है</string>
     <string name="c_off">बंद</string>
     <string name="td_pending">लंबित</string>
+    <string name="st_capture">कैप्चर</string>
+    <string name="st_about">परिचय</string>
+    <string name="st_version">संस्करण %1$s</string>
+    <string name="st_applock_unavail">चालू करने के लिए डिवाइस सेटिंग में स्क्रीन लॉक सेट करें</string>
+    <string name="st_speech_android">Android</string>
+    <string name="st_voice_system_d">Android स्पीच से Ask के उत्तर पढ़कर सुनाने के लिए</string>
+    <string name="st_stop_preview">प्रीव्यू रोकें</string>
+    <string name="bk_auto_h">स्वचालित बैकअप</string>
+    <string name="bk_sign_out">साइन आउट</string>
+    <string name="pr_trained">मूल्यांकन: %1$s</string>
+    <string name="pr_source_breakdown">UCI SMS: %1$s · बनाए गए भारतीय टेम्पलेट: %2$s</string>
+    <string name="pr_model_caveat">टेम्पलेट संदेश वास्तविक संदेशों से अधिक नियमित होते हैं; व्यावहारिक अनुमान के लिए UCI SMS स्कोर देखें।</string>
+    <string name="ds_status_ok">कनेक्ट है</string>
+    <string name="pf_docs_h">दस्तावेज़</string>
+    <string name="pf_contact_h">संपर्क</string>
+    <string name="pf_more_h">अधिक</string>
+    <string name="pf_phone_ph">नंबर</string>
+    <string name="dv_read_h">Tokito ने क्या पढ़ा</string>
+    <string name="em_to_label">प्रति</string>
+    <string name="em_to_ph">recipient@example.com</string>
+    <string name="auth_or">या</string>
+    <string name="rl_rate_limited">बहुत अधिक प्रयास। %1$d सेकंड प्रतीक्षा करें।</string>
+    <string name="rl_need_unlock">%1$s पर स्विच करने के लिए अपने फ़िंगरप्रिंट या PIN से अनलॉक करें।</string>
 </resources>

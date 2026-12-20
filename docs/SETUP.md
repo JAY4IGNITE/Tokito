@@ -49,7 +49,9 @@ Supabase handles sign-in and stores encrypted backups. There is no separate serv
 1. In the SQL editor, run `website/supabase/storage.sql`. It creates the private `backups` bucket and the policies that let each user reach only their own folder.
 2. Under Authentication → URL Configuration, add `com.teamtokito.tokito://auth` to the redirect URLs. Password-reset and verification emails open the app through it.
 3. Under Authentication → Providers, enable Email and Google. For Google, add the web client ID in the dashboard and in `GOOGLE_WEB_CLIENT_ID`.
-4. Put `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` in `local.properties`.
+4. Put `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` in `local.properties` or in a `.env` file in the repository root (both git-ignored; `local.properties` wins), then rebuild.
+
+After signing in on a new phone, the app offers to restore the account's backup; the user enters their backup password. Setting or restoring a backup turns on daily automatic backups over Wi-Fi. A phone never overwrites a backup made by another phone: the user restores it or deletes it first.
 
 ## Account and backup verification
 

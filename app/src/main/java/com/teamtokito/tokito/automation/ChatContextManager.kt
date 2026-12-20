@@ -5,6 +5,7 @@ import com.teamtokito.tokito.db.CapturedEvent
 import com.teamtokito.tokito.db.entities.ChatHistoryEntity
 import com.teamtokito.tokito.db.entities.Memory
 import com.teamtokito.tokito.models.ModelCatalog
+import com.teamtokito.tokito.security.Vault
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -75,7 +76,8 @@ data class BuiltChatPrompt(
 
 object ChatPreferences {
     private const val PREFS = "tokito_chat_settings"
-    private const val KEY_SYSTEM_PROMPT = "system_prompt"
+    private const val KEY_SYSTEM_PROMPT = "system_prompt" // plain copy from older builds, moved to the vault on load
+    private const val PROMPT_FILE = "chat_prompt"
     private const val KEY_STYLE = "response_style"
     private const val KEY_TEMP = "temperature_preset"
     private const val KEY_BUDGET = "context_budget"
@@ -84,11 +86,17 @@ object ChatPreferences {
 
     fun load(context: Context): ChatSettings {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        runCatching {
+            prefs.getString(KEY_SYSTEM_PROMPT, null)?.let {
+                Vault.write(context, PROMPT_FILE, it.toByteArray())
+                prefs.edit().remove(KEY_SYSTEM_PROMPT).apply()
+            }
+        }
         val style = ResponseStyle.entries.firstOrNull { it.name == prefs.getString(KEY_STYLE, null) } ?: ResponseStyle.BALANCED
         val temp = TemperaturePreset.entries.firstOrNull { it.name == prefs.getString(KEY_TEMP, null) } ?: TemperaturePreset.BALANCED
         val budget = ContextBudgetPreset.entries.firstOrNull { it.name == prefs.getString(KEY_BUDGET, null) } ?: ContextBudgetPreset.AUTO
         return ChatSettings(
-            systemPrompt = prefs.getString(KEY_SYSTEM_PROMPT, "") ?: "",
+            systemPrompt = runCatching { Vault.read(context, PROMPT_FILE) }.getOrNull()?.let { String(it) }.orEmpty(),
             responseStyle = style,
             temperaturePreset = temp,
             contextBudget = budget,
@@ -98,9 +106,9 @@ object ChatPreferences {
     }
 
     fun save(context: Context, settings: ChatSettings) {
+        Vault.write(context, PROMPT_FILE, settings.systemPrompt.trim().toByteArray())
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit()
-            .putString(KEY_SYSTEM_PROMPT, settings.systemPrompt.trim())
             .putString(KEY_STYLE, settings.responseStyle.name)
             .putString(KEY_TEMP, settings.temperaturePreset.name)
             .putString(KEY_BUDGET, settings.contextBudget.name)

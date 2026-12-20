@@ -402,7 +402,7 @@ private fun AppearancePreviewCard(modifier: Modifier = Modifier) {
                     )
                     val step = 16.dp.toPx()
                     val dotStroke = 1.8.dp.toPx()
-                    val dotColor = if (colors.isDark) Color(0xFFF7EFE6) else Color(0xFF0F2E35)
+                    val dotColor = if (colors.isDark) colors.textHigh else colors.info
                     val limitW = this.size.width
                     val limitY = this.size.height * 0.72f
                     val xs = buildList {
@@ -499,10 +499,10 @@ private fun AppearancePreviewCard(modifier: Modifier = Modifier) {
                             .background(colors.accent.copy(alpha = 0.2f))
                             .padding(horizontal = 10.dp, vertical = 4.dp)
                     ) {
-                        Text("Today", style = MaterialTheme.typography.labelSmall, color = colors.accent, fontWeight = FontWeight.SemiBold)
+                        Text(T.s(R.string.tab_today), style = MaterialTheme.typography.labelSmall, color = colors.accentText, fontWeight = FontWeight.SemiBold)
                     }
-                    Text("Ask", style = MaterialTheme.typography.labelSmall, color = colors.textMid)
-                    Text("Library", style = MaterialTheme.typography.labelSmall, color = colors.textMid)
+                    Text(T.s(R.string.tab_ask), style = MaterialTheme.typography.labelSmall, color = colors.textMid)
+                    Text(T.s(R.string.tab_library), style = MaterialTheme.typography.labelSmall, color = colors.textMid)
                 }
                 Spacer(Modifier.width(8.dp))
                 Box(
@@ -512,7 +512,7 @@ private fun AppearancePreviewCard(modifier: Modifier = Modifier) {
                         .background(colors.accentFill),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(AppleSymbols.Mic, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                    Icon(AppleSymbols.Mic, contentDescription = null, tint = colors.onAccent, modifier = Modifier.size(16.dp))
                 }
             }
         }

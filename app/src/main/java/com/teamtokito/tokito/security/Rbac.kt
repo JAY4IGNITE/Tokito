@@ -39,7 +39,16 @@ object Rbac {
         if (raising && !ownerVerified) {
             val wait = switchLimiter.check("switch")
             AuditLog.record(context, "role.switch", if (wait > 0) "rate-limited" else "denied", role.name)
-            return if (wait > 0) "Too many tries. Wait $wait seconds." else "Unlock with your fingerprint or PIN to switch to ${role.label}."
+            return if (wait > 0) {
+                context.getString(com.teamtokito.tokito.R.string.rl_rate_limited, wait)
+            } else {
+                val roleName = when (role) {
+                    Role.Owner -> context.getString(com.teamtokito.tokito.R.string.rl_owner)
+                    Role.Family -> context.getString(com.teamtokito.tokito.R.string.rl_family)
+                    Role.Admin -> context.getString(com.teamtokito.tokito.R.string.rl_admin)
+                }
+                context.getString(com.teamtokito.tokito.R.string.rl_need_unlock, roleName)
+            }
         }
         context.getSharedPreferences(PREFS, 0).edit().putString(KEY, role.name).apply()
         AuditLog.record(context, "role.switch", "ok", role.name)

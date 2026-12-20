@@ -311,7 +311,7 @@ private fun AuthDivider() {
         horizontalArrangement = Arrangement.spacedBy(Space.m)
     ) {
         HorizontalDivider(modifier = Modifier.weight(1f), thickness = 0.5.dp, color = colors.separator)
-        Text("or", style = MaterialTheme.typography.labelMedium, color = colors.textMid)
+        Text(T.s(R.string.auth_or), style = MaterialTheme.typography.labelMedium, color = colors.textMid)
         HorizontalDivider(modifier = Modifier.weight(1f), thickness = 0.5.dp, color = colors.separator)
     }
 }
