@@ -80,8 +80,13 @@ Tokito/
 ├── agent/       Laptop agent (Node.js) that enforces blocked domains over a paired LAN link
 ├── ml/          Training code and metrics for the URL and message scam models
 ├── branding/    App icons and vector logo assets (SVG & PNG)
-├── docs/        Architecture, security model, setup guide, and release instructions
-└── scripts/     Utility scripts (e.g., rebuilding the offline phishing host list)
+├── docs/        Architecture, security model, setup guide, release instructions, and evidence/ (measurements and screenshots)
+├── scripts/     Utility scripts (start, tests, accessibility audit, rebuilding the offline phishing host list)
+├── benchmark/   Battery and performance measurement scripts (PowerShell)
+├── tools/       notify-probe: small Android app that posts test notifications for latency checks
+├── DEMO.md      Step-by-step demo runbook with a PASS/PENDING checklist
+├── EVIDENCE.md  What was built and tested, with proof
+└── HANDOFF.md   Working notes from an earlier implementation session (may be out of date)
 ```
 
 ---
@@ -121,12 +126,18 @@ See [docs/RELEASING.md](docs/RELEASING.md) for keystore setup and required GitHu
 - [Releasing the Signed APK](docs/RELEASING.md)
 - [Phase 2: sync, scam models, roles](docs/PHASE2.md)
 - [Evidence of what was built and tested](EVIDENCE.md)
+- [Demo runbook](DEMO.md)
 
 ---
 
 ## Phase 2: laptop sync, scam models, roles, Telugu and Hindi
 
 Details and a requirement-by-requirement table are in [docs/PHASE2.md](docs/PHASE2.md). A step-by-step demo with proof for every check is in [DEMO.md](DEMO.md).
+
+**Recent additions**
+
+- Scam and DNS-block alerts use plain words, with Telugu and Hindi strings and a test that keeps the translations in step.
+- Changing a user from Owner to Admin now needs the owner to unlock first; the Privacy and Audit Log screens are covered by tests.
 
 **Run it with one command**
 
@@ -180,7 +191,7 @@ scripts/test-all.sh                         # everything
 cd agent && npm test                        # laptop agent: 28 tests, ~95 % line coverage
 cd agent && npm run perf                    # sync round trip timing (p50 about 11 ms locally)
 cd agent && npm run accept -- <domain> --simulate   # phone -> laptop enforcement, fails over 10 s
-./gradlew :app:testDebugUnitTest            # Android unit tests (175)
+./gradlew :app:testDebugUnitTest            # Android unit tests (189)
 node scripts/a11y-audit.js                  # accessibility and 360 dp width check on the emulator
 ```
 
