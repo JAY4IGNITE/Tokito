@@ -52,7 +52,7 @@
             android:ellipsize="end"
             android:maxLines="1"
             android:text="On-device assistant"
-            android:textColor="#FFA9B7BA"
+            android:textColor="#FFBDB0A6"
             android:textSize="11.5sp" />
     </LinearLayout>
 

@@ -1,8 +1,12 @@
 package com.teamtokito.tokito.ui.components
 
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -21,6 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -31,7 +36,6 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -47,26 +51,19 @@ import com.teamtokito.tokito.ui.theme.Tokito
 import androidx.compose.runtime.getValue
 
 /*
- * Grouped translucent card lists inspired by Echo-Music's Material3SettingsGroup & iOS Settings:
- *  - Outer top/bottom corners: 24dp
- *  - Inner row corners: 6dp with 2.5dp vertical separation for crisp layered depth
- *  - Translucent surface fill (cardTranslucent) with subtle 0.5dp specular border
+ * Grouped lists: one card per section, rows separated by a hairline that starts where the text does.
  */
 object Inset {
-    /** Outer grouped card corner radius (Echo-Music 24dp standard). */
+    /** Corner radius of a section card. */
     val corner = Space.cardRadius
-    /** Inner segmented cell corner radius. */
-    val innerCorner = 8.dp
-    /** Gap between segmented cells in a group. */
-    val cellGap = 2.5.dp
     /** Standard row touch target height. */
     val rowMinHeight = 56.dp
     /** Standard rounded-square icon well. */
-    val iconWell = 32.dp
+    val iconWell = 36.dp
     /** Separator start when a row has no icon. */
     val textInset = 16.dp
-    /** Separator start past an icon well: 16 + 30 + 12 = 58dp. */
-    val iconInset = 58.dp
+    /** Separator start past an icon well: 16 + 36 + 12. */
+    val iconInset = 64.dp
 }
 
 enum class HeaderStyle {
@@ -76,10 +73,10 @@ enum class HeaderStyle {
 
 private data class CellPosition(val first: Boolean, val last: Boolean) {
     fun shape(): Shape = RoundedCornerShape(
-        topStart = if (first) Inset.corner else Inset.innerCorner,
-        topEnd = if (first) Inset.corner else Inset.innerCorner,
-        bottomStart = if (last) Inset.corner else Inset.innerCorner,
-        bottomEnd = if (last) Inset.corner else Inset.innerCorner
+        topStart = if (first) Inset.corner else 0.dp,
+        topEnd = if (first) Inset.corner else 0.dp,
+        bottomStart = if (last) Inset.corner else 0.dp,
+        bottomEnd = if (last) Inset.corner else 0.dp
     )
 }
 
@@ -112,6 +109,7 @@ fun LazyListScope.insetSection(
     content: InsetSectionScope.() -> Unit
 ) {
     val scope = InsetSectionScope().apply(content)
+    if (scope.cells.isEmpty()) return
     if (header != null) {
         item(key = "$key:header") { SectionHeader(header, headerStyle, headerAction) }
     } else {
@@ -120,10 +118,7 @@ fun LazyListScope.insetSection(
     scope.cells.forEachIndexed { index, cell ->
         val position = CellPosition(first = index == 0, last = index == scope.cells.lastIndex)
         item(key = "$key:${cell.key}") {
-            InsetCell(position, cell.content)
-            if (!position.last) {
-                Spacer(Modifier.height(Inset.cellGap))
-            }
+            InsetCell(position, cell.separatorInset, cell.content)
         }
     }
     if (footer != null) {
@@ -144,37 +139,40 @@ fun InsetGroup(
         if (header != null) SectionHeader(header, headerStyle, null) else Spacer(Modifier.height(Space.l))
         scope.cells.forEachIndexed { index, cell ->
             val position = CellPosition(index == 0, index == scope.cells.lastIndex)
-            InsetCell(position, cell.content)
-            if (!position.last) {
-                Spacer(Modifier.height(Inset.cellGap))
-            }
+            InsetCell(position, cell.separatorInset, cell.content)
         }
         if (footer != null) SectionFooter(footer)
     }
 }
 
 @Composable
-private fun InsetCell(position: CellPosition, content: @Composable () -> Unit) {
+private fun InsetCell(position: CellPosition, separatorInset: Dp, content: @Composable () -> Unit) {
     val colors = Tokito.colors
     val shape = position.shape()
-    val borderBrush = if (position.first) {
-        Brush.verticalGradient(
-            0f to colors.specular.copy(alpha = if (colors.isDark) 0.22f else 0.85f),
-            0.35f to colors.cardBorder,
-            1f to colors.cardBorder
-        )
-    } else {
-        Brush.verticalGradient(0f to colors.cardBorder, 1f to colors.cardBorder)
-    }
-    Box(
+    val edge = colors.specular.copy(alpha = if (colors.isDark) 0.12f else 0.8f)
+    Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = Space.gutter)
             .clip(shape)
             .background(colors.cardTranslucent)
-            .border(0.75.dp, borderBrush, shape)
+            .drawWithContent {
+                drawContent()
+                // One glass edge around the whole group: each row draws its part and its clip hides the rest.
+                val r = Inset.corner.toPx()
+                val top = if (position.first) 0f else -2 * r
+                val bottom = size.height + if (position.last) 0f else 2 * r
+                drawRoundRect(
+                    color = edge,
+                    topLeft = Offset(0f, top),
+                    size = Size(size.width, bottom - top),
+                    cornerRadius = CornerRadius(r),
+                    style = Stroke(1.5.dp.toPx())
+                )
+            }
     ) {
         CompositionLocalProvider(LocalInsetCellShape provides shape) { content() }
+        if (!position.last) HorizontalDivider(Modifier.padding(start = separatorInset), thickness = 0.75.dp, color = colors.separator)
     }
 }
 
@@ -186,7 +184,7 @@ private fun SectionHeader(text: String, style: HeaderStyle, action: Pair<String,
             .fillMaxWidth()
             .padding(horizontal = Space.gutter)
             .padding(
-                start = if (style == HeaderStyle.Caption) 8.dp else 2.dp,
+                start = Space.xs,
                 top = if (action != null) Space.l else if (style == HeaderStyle.Prominent) Space.xxl else Space.xl,
                 bottom = if (action != null) Space.xs else Space.s
             ),
@@ -201,8 +199,8 @@ private fun SectionHeader(text: String, style: HeaderStyle, action: Pair<String,
             )
         } else {
             Text(
-                text.uppercase(),
-                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                text,
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                 color = colors.textMid,
                 modifier = Modifier.weight(1f).semantics { heading() }
             )
@@ -223,7 +221,7 @@ private fun SectionFooter(text: String) {
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = Space.gutter)
-            .padding(start = 8.dp, end = 8.dp, top = Space.s)
+            .padding(start = Space.xs, end = Space.xs, top = Space.s)
     )
 }
 
@@ -339,7 +337,7 @@ fun InsetRow(
     }
 }
 
-/** Tinted glass-style rounded-square icon well. */
+/** Icon on a soft tint of its own colour. */
 @Composable
 fun IconWell(
     icon: ImageVector,
@@ -352,10 +350,7 @@ fun IconWell(
         modifier = Modifier
             .size(size)
             .clip(shape)
-            .background(if (filled) tint else tint.copy(alpha = if (Tokito.colors.isDark) 0.18f else 0.12f))
-            .then(
-                if (!filled) Modifier.border(0.5.dp, tint.copy(alpha = 0.25f), shape) else Modifier
-            ),
+            .background(if (filled) tint else tint.copy(alpha = if (Tokito.colors.isDark) 0.16f else 0.09f)),
         contentAlignment = Alignment.Center
     ) {
         Icon(

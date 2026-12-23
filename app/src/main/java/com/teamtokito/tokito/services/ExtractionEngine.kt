@@ -313,6 +313,12 @@ class ExtractionEngine(
                                     collector.stopped = true
                                     runCatching { session.cancelProcess() }
                                     finish()
+                                } else if (loopStart(collector.accumulated) >= 0) {
+                                    collector.stopped = true
+                                    collector.accumulated.setLength(loopStart(collector.accumulated))
+                                    collector.onPartial?.invoke(collector.accumulated.toString())
+                                    runCatching { session.cancelProcess() }
+                                    finish()
                                 } else {
                                     collector.onPartial?.invoke(collector.accumulated.toString())
                                 }
@@ -749,6 +755,23 @@ class ExtractionEngine(
 
         private const val LOAD_MARKER = "llm-load-in-progress"
         private const val MAX_FAILED_LOADS = 2
+
+        /**
+         * Small models can get stuck repeating one chunk ("0000…") until the token limit. Returns where to cut the
+         * reply when its end is such a loop (at the start of the broken line if there is text before it), else -1.
+         */
+        internal fun loopStart(text: CharSequence): Int {
+            for (unit in 1..80) {
+                val span = maxOf(60, unit * 4)
+                if (text.length < span) continue
+                var start = text.length - unit
+                while (start > 0 && text[start - 1] == text[start - 1 + unit]) start--
+                if (text.length - start < span || text.substring(start).isBlank()) continue
+                val line = text.lastIndexOf('\n', start)
+                return if (line > 0 && text.substring(0, line).isNotBlank()) line else start
+            }
+            return -1
+        }
 
         fun clearNativeCache(context: Context): Int {
             val dropped = context.cacheDir.listFiles { f -> f.isFile && f.name.endsWith(".cache") }.orEmpty()

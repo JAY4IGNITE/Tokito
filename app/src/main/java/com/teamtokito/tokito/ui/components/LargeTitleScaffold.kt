@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -45,9 +46,6 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PointMode
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
@@ -57,7 +55,6 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -77,18 +74,16 @@ val LocalTabBarScrollConnection = staticCompositionLocalOf<FloatingTabBarScrollC
 private val NavBarHeight = 56.dp
 
 /**
- * Tokito's Glassmorphic LargeTitleScaffold:
- * - Renders an ambient multi-radial atmospheric glow behind the living Tokito mascot so Liquid
- *   Glass controls refract rich color depth instead of flat solid backgrounds.
- * - Samples content via [glassBackdrop] and propagates scroll delta to [LocalTabBarScrollConnection]
- *   so the floating tab bar morphs cleanly on scroll.
- * - Materializes a Liquid Glass top navigation bar smoothly as the large title scrolls beneath it.
+ * The frame of every screen.
+ *  - A tab ([onBack] is null) opens with a large title on the same line as its actions; the title
+ *    moves into the top bar as you scroll.
+ *  - A pushed screen shows its title in the bar beside the back button from the start, and has no tab
+ *    bar under it, so all the room goes to content.
  */
 @Composable
 fun LargeTitleScaffold(
     title: String,
     modifier: Modifier = Modifier,
-    eyebrow: String? = null,
     subtitle: (@Composable () -> Unit)? = null,
     listState: LazyListState = rememberLazyListState(),
     onBack: (() -> Unit)? = null,
@@ -100,7 +95,8 @@ fun LargeTitleScaffold(
     val colors = Tokito.colors
     val density = LocalDensity.current
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    val bottomChrome = LocalBottomChrome.current
+    val bottomChrome = if (onBack == null) LocalBottomChrome.current else WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    var actionsWidthPx by remember { mutableIntStateOf(0) }
     val tabScrollConnection = LocalTabBarScrollConnection.current
     var titleHeightPx by remember { mutableIntStateOf(1) }
     var bottomBarHeightPx by remember { mutableIntStateOf(0) }
@@ -147,15 +143,7 @@ fun LargeTitleScaffold(
                 .fillMaxSize()
                 .then(backdropMod)
         ) {
-            if (!simpleSurface) ArchitecturalBackdrop(
-                topWash = colors.ambientPrimary,
-                secondaryWash = colors.ambientSecondary,
-                background = colors.background,
-                scrollProgressProvider = { progressState.value },
-                scrollOffsetPxProvider = {
-                    (listState.firstVisibleItemIndex * titleHeightPx + listState.firstVisibleItemScrollOffset).toFloat()
-                }
-            )
+            if (!simpleSurface) GlassAmbience()
             LazyColumn(
                 state = listState,
                 modifier = Modifier.align(Alignment.TopCenter).widthIn(max = 760.dp)
@@ -166,7 +154,7 @@ fun LargeTitleScaffold(
                         else Modifier
                     ),
                 contentPadding = PaddingValues(
-                    top = statusTop + NavBarHeight,
+                    top = statusTop + if (onBack == null) Space.s else NavBarHeight,
                     bottom = (if (bottomBar != null) bottomBarHeight else bottomChrome) + Space.xxl
                 )
             ) {
@@ -177,26 +165,20 @@ fun LargeTitleScaffold(
                             .onSizeChanged { titleHeightPx = it.height.coerceAtLeast(1) }
                             .graphicsLayer { alpha = 1f - smoothStep(0.35f, 0.78f, progressState.value) }
                             .padding(horizontal = Space.gutter)
-                            .padding(top = Space.xs, bottom = Space.s)
+                            .padding(bottom = if (onBack == null || subtitle != null) Space.s else 0.dp)
                     ) {
-                        if (eyebrow != null) {
+                        if (onBack == null) Box(
+                            Modifier.heightIn(min = Space.touch).padding(end = with(density) { actionsWidthPx.toDp() }),
+                            contentAlignment = Alignment.CenterStart
+                        ) {
                             Text(
-                                eyebrow.uppercase(),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = colors.accentText
+                                title,
+                                style = MaterialTheme.typography.displayLarge,
+                                color = colors.textHigh,
+                                modifier = Modifier.semantics { heading() }
                             )
-                            Spacer(Modifier.height(2.dp))
                         }
-                        Text(
-                            title,
-                            style = MaterialTheme.typography.displayLarge,
-                            color = colors.textHigh,
-                            modifier = Modifier.semantics { heading() }
-                        )
-                        if (subtitle != null) {
-                            Spacer(Modifier.height(Space.xs))
-                            subtitle()
-                        }
+                        if (subtitle != null) subtitle()
                     }
                 }
                 content()
@@ -214,20 +196,19 @@ fun LargeTitleScaffold(
                 progressProvider = if (showHeaderGlass) ({ smoothStep(0.20f, 1f, progressState.value) }) else null,
                 component = GlassComponent.HEADER
             ) {
-                // Back | title | actions share one row, so the title centres in what is left and
-                // can never run under a crowded set of action buttons.
+                // Back | title | actions share one row, so the title can never run under the actions.
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(top = statusTop)
                         .heightIn(min = NavBarHeight)
-                        .padding(start = Space.gutter, end = 12.dp),
+                        .padding(start = if (onBack == null) Space.gutter else Space.xs, end = Space.m),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     if (onBack != null) {
                         NavBarBackButton(onClick = onBack, label = backLabel)
                     }
-                    Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                         Text(
                             title,
                             style = MaterialTheme.typography.titleLarge,
@@ -235,12 +216,14 @@ fun LargeTitleScaffold(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier
-                                .padding(horizontal = Space.xs)
-                                .clearAndSetSemantics { }
-                                .graphicsLayer { alpha = smoothStep(0.75f, 1f, progressState.value) }
+                                .then(
+                                    if (onBack != null) Modifier.padding(horizontal = Space.xs).semantics { heading() }
+                                    else Modifier.clearAndSetSemantics { }.graphicsLayer { alpha = smoothStep(0.75f, 1f, progressState.value) }
+                                )
                         )
                     }
                     Row(
+                        modifier = Modifier.onSizeChanged { actionsWidthPx = it.width },
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(Space.xs),
                         content = actions
@@ -262,93 +245,24 @@ fun LargeTitleScaffold(
     }
 }
 
+/** Soft terracotta light behind the content: what the glass bars and cards blur and tint. */
 @Composable
-private fun ArchitecturalBackdrop(
-    topWash: Color,
-    secondaryWash: Color,
-    background: Color,
-    scrollProgressProvider: () -> Float,
-    scrollOffsetPxProvider: () -> Float
-) {
-    val isDark = Tokito.colors.isDark
-    val pureBlack = isDark && background == Color.Black
-    val baseTop = if (pureBlack) Color.Black else if (isDark) Color(0xFF0E181E) else Color(0xFFFCF7F1)
-    val baseDeep = if (pureBlack) Color.Black else if (isDark) Color(0xFF0B1217) else Color(0xFFEFE4D7)
-    val dotTint = if (isDark) Color(0xFFF7EFE6) else Color(0xFF0F2E35)
-
+private fun GlassAmbience() {
+    val colors = Tokito.colors
     Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .drawWithCache {
-                val canvasW = this.size.width
-                val canvasH = this.size.height
-                val baseBrush = Brush.verticalGradient(
-                    0f to baseTop,
-                    0.42f to background,
-                    1f to baseDeep
-                )
-                val stepPx = 22.dp.toPx()
-                val dotDiameterPx = 2.dp.toPx()
-                val matrixLimitY = canvasH * 0.56f
-                val startX = stepPx * 0.6f
-                val rowXs = buildList {
-                    var x = startX
-                    while (x < canvasW) {
-                        add(x)
-                        x += stepPx
-                    }
-                }
-                // Precompute immutable Offset points per horizontal row once per layout size.
-                val cachedRows = buildList {
-                    var y = 0f
-                    while (y < matrixLimitY) {
-                        val fade = (1f - (y / matrixLimitY)).coerceIn(0f, 1f)
-                        val rowPoints = rowXs.map { x -> Offset(x, y) }
-                        add(fade to rowPoints)
-                        y += stepPx
-                    }
-                }
-
-                val washHeight = canvasH * 0.38f
-                val washBrush = Brush.verticalGradient(
-                    0f to topWash.copy(alpha = (topWash.alpha * 1.15f).coerceIn(0f, 0.35f)),
-                    0.55f to secondaryWash.copy(alpha = (secondaryWash.alpha * 0.65f).coerceIn(0f, 0.25f)),
-                    1f to Color.Transparent,
-                    startY = 0f,
-                    endY = washHeight
-                )
-
-                onDrawBehind {
-                    val scrollProgress = scrollProgressProvider().coerceIn(0f, 1f)
-                    val scrollPx = scrollOffsetPxProvider().coerceAtLeast(0f)
-
-                    drawRect(brush = baseBrush)
-
-                    val washStrength = 1f - 0.45f * scrollProgress
-                    drawRect(
-                        brush = washBrush,
-                        alpha = washStrength,
-                        size = androidx.compose.ui.geometry.Size(canvasW, washHeight)
-                    )
-
-                    val parallaxShiftY = -(scrollPx * 0.22f) % stepPx
-                    val baseDotAlpha = (if (isDark) 0.06f else 0.07f) * (1f - 0.35f * scrollProgress)
-                    withTransform({ translate(top = parallaxShiftY) }) {
-                        cachedRows.forEach { (fade, points) ->
-                            val alpha = baseDotAlpha * fade
-                            if (alpha > 0.004f) {
-                                drawPoints(
-                                    points = points,
-                                    pointMode = PointMode.Points,
-                                    color = dotTint.copy(alpha = alpha),
-                                    strokeWidth = dotDiameterPx,
-                                    cap = StrokeCap.Round
-                                )
-                            }
-                        }
-                    }
-                }
+        Modifier.fillMaxSize().drawWithCache {
+            fun glow(color: Color, x: Float, y: Float, r: Float) =
+                Brush.radialGradient(listOf(color, color.copy(alpha = 0f)), Offset(size.width * x, size.height * y), size.width * r)
+            val glows = listOf(
+                glow(colors.ambientPrimary, 0.95f, 0.04f, 0.95f),
+                glow(colors.ambientSecondary, 0.02f, 0.38f, 0.80f),
+                glow(colors.ambientPrimary, 0.85f, 0.88f, 0.90f)
+            )
+            onDrawBehind {
+                drawRect(colors.background)
+                glows.forEach { drawRect(it) }
             }
+        }
     )
 }
 
@@ -363,11 +277,12 @@ fun NavBarBackButton(
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
 
-    Row(
+    Box(
         modifier = modifier
-            .sizeIn(minHeight = Space.touch, minWidth = Space.touch)
-            .pressScale(interaction, pressed = 0.94f)
+            .size(Space.touch)
+            .pressScale(interaction, pressed = 0.92f)
             .clip(CircleShape)
+            .background(if (pressed) colors.fill else Color.Transparent)
             .clickable(
                 interactionSource = interaction,
                 indication = null,
@@ -376,25 +291,10 @@ fun NavBarBackButton(
                 haptics.tick()
                 onClick()
             }
-            .semantics { contentDescription = label }
-            .padding(end = Space.s),
-        verticalAlignment = Alignment.CenterVertically
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center
     ) {
-        Icon(
-            AppleSymbols.ChevronLeft,
-            contentDescription = null,
-            tint = colors.accent.copy(alpha = if (pressed) 0.55f else 1f),
-            modifier = Modifier
-                .size(20.dp)
-                .graphicsLayer { translationX = (-3).dp.toPx() }
-        )
-        Spacer(Modifier.width(2.dp))
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyLarge,
-            color = colors.accent.copy(alpha = if (pressed) 0.55f else 1f),
-            fontWeight = FontWeight.Medium
-        )
+        Icon(AppleSymbols.ChevronLeft, contentDescription = null, tint = colors.textHigh, modifier = Modifier.size(24.dp))
     }
 }
 

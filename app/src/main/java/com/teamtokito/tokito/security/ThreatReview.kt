@@ -20,8 +20,31 @@ object ThreatReview {
 
     @Synchronized private fun write(context: Context, o: JSONObject) = Vault.write(context, FILE, o.toString().toByteArray())
 
-    fun isTrusted(context: Context, senderKey: String): Boolean =
-        read(context).optJSONArray("trusted")?.let { a -> (0 until a.length()).any { a.getString(it) == senderKey } } ?: false
+    internal fun contains(o: JSONObject, list: String, key: String): Boolean =
+        o.optJSONArray(list)?.let { a -> (0 until a.length()).any { a.getString(it) == key } } ?: false
+
+    /** The review state after the user trusts [senderKey]: it joins "trusted" and its pending flags go. */
+    internal fun withTrust(o: JSONObject, senderKey: String): JSONObject {
+        val trusted = (o.optJSONArray("trusted")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList()).toMutableSet().apply { add(senderKey) }
+        val flags = o.optJSONArray("flags") ?: JSONArray()
+        val kept = JSONArray().also { out -> for (i in 0 until flags.length()) if (flags.getJSONObject(i).getString("key") != senderKey) out.put(flags.get(i)) }
+        return o.put("trusted", JSONArray(trusted.toList())).put("flags", kept)
+    }
+
+    /** The review state after the user blocks [senderKey]; a blocked sender can no longer be trusted by mistake. */
+    internal fun withBlock(o: JSONObject, senderKey: String): JSONObject {
+        val blocked = (o.optJSONArray("blocked")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList()).toMutableSet().apply { add(senderKey) }
+        val trusted = (o.optJSONArray("trusted")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList()).filter { it != senderKey }
+        return o.put("blocked", JSONArray(blocked.toList())).put("trusted", JSONArray(trusted))
+    }
+
+    fun isTrusted(context: Context, senderKey: String): Boolean = contains(read(context), "trusted", senderKey)
+    fun isBlocked(context: Context, senderKey: String): Boolean = contains(read(context), "blocked", senderKey)
+
+    @Synchronized fun blockSender(context: Context, senderKey: String) {
+        write(context, withBlock(read(context), senderKey))
+        AuditLog.record(context, "sender.block", "ok", senderKey)
+    }
 
     @Synchronized fun flag(context: Context, flag: Flag) {
         val o = read(context)
@@ -39,11 +62,7 @@ object ThreatReview {
 
     /** The user says this sender is fine: stop flagging it and drop its pending flags. */
     @Synchronized fun trust(context: Context, senderKey: String) {
-        val o = read(context)
-        val t = trusted(context).toMutableSet().apply { add(senderKey) }
-        val flags = o.optJSONArray("flags") ?: JSONArray()
-        val kept = JSONArray().also { out -> for (i in 0 until flags.length()) if (flags.getJSONObject(i).getString("key") != senderKey) out.put(flags.get(i)) }
-        write(context, o.put("trusted", JSONArray(t.toList())).put("flags", kept))
+        write(context, withTrust(read(context), senderKey))
         AuditLog.record(context, "sender.trust", "ok", senderKey)
     }
 

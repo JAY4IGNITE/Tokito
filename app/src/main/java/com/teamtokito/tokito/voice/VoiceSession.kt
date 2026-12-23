@@ -72,7 +72,8 @@ class VoiceSession(
             // Silence after we re-opened the mic by ourselves is not an error worth showing.
             SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> if (auto) null else T.s(R.string.vm_didnt_catch)
             SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> T.s(R.string.vm_no_mic)
-            SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> T.s(R.string.vm_network)
+            SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT,
+            SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED, SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE -> T.s(R.string.vm_network)
             else -> T.s(R.string.vm_didnt_catch)
         }
     }

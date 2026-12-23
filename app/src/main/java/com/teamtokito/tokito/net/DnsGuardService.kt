@@ -66,16 +66,23 @@ class DnsGuardService : VpnService() {
         }
     }
 
-    private fun blocked(name: String): Boolean {
+    /** Why this lookup is stopped, or null when it may go through. The user's own blocklist wins over the built-in list. */
+    private fun blockReason(name: String): DnsBlockReason? {
         ThreatHostList.ensureLoaded(this)
-        return DnsPacket.matches(name) { ThreatSync.isBlocked(this, it) || ThreatHostList.listedAs(it) != null }
+        return when {
+            DnsPacket.matches(name) { ThreatSync.isBlocked(this, it) } -> DnsBlockReason.UserBlocklist
+            DnsPacket.matches(name) { ThreatHostList.listedAs(it) != null } -> DnsBlockReason.PhishingList
+            else -> null
+        }
     }
 
     private fun answer(q: DnsQuery, upstream: InetAddress, out: FileOutputStream) {
         try {
-            val dnsReply = if (blocked(q.name)) {
+            val reason = blockReason(q.name)
+            val dnsReply = if (reason != null) {
                 prefs().edit().putInt(PREF_BLOCKED, prefs().getInt(PREF_BLOCKED, 0) + 1).apply()
                 AuditLog.record(this, "dns.block", "ok", q.name)
+                DnsBlockNotifier.notify(this, q.name, reason)
                 DnsPacket.nxdomain(q.dns)
             } else {
                 DatagramSocket().use { s ->

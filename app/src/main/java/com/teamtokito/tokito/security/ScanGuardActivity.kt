@@ -530,7 +530,7 @@ private fun QrCameraViewport(
             modifier = Modifier
                 .align(Alignment.Center)
                 .size(240.dp)
-                .border(2.dp, colors.accent, RoundedCornerShape(24.dp))
+                .border(3.dp, androidx.compose.ui.graphics.Color.White, RoundedCornerShape(24.dp))
         )
 
         Box(
@@ -538,7 +538,7 @@ private fun QrCameraViewport(
                 .align(Alignment.BottomCenter)
                 .padding(bottom = Space.xxl, start = Space.l, end = Space.l)
                 .clip(RoundedCornerShape(18.dp))
-                .background(Color(0xCC0B1217))
+                .background(Color(0xCC120D0A))
                 .padding(horizontal = 16.dp, vertical = 10.dp)
         ) {
             Text(

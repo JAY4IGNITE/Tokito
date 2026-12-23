@@ -66,6 +66,7 @@ import com.teamtokito.tokito.services.TtsEngine
 import com.teamtokito.tokito.ui.TokitoTabBar
 import com.teamtokito.tokito.ui.Tab
 import com.teamtokito.tokito.ui.TabBarHeight
+import com.teamtokito.tokito.ui.DockedBarHeight
 import com.teamtokito.tokito.ui.components.GlassEnvironment
 import com.teamtokito.tokito.ui.components.glassBackdrop
 import com.teamtokito.tokito.ui.components.LocalBottomChrome
@@ -152,9 +153,11 @@ class MainActivity : FragmentActivity() {
     private var widgetActionState by mutableStateOf<String?>(null)
     /** An emailed reset or verification link waiting for the sign-in screen. */
     private var authLinkState by mutableStateOf<android.net.Uri?>(null)
+    /** Sign-in stays up after the link itself is used, for example to choose the new password. */
+    private var authOpen by mutableStateOf(false)
 
     private fun readAuthLink(intent: Intent?) {
-        intent?.data?.takeIf { it.scheme == "com.teamtokito.tokito" && it.host == "auth" }?.let { authLinkState = it }
+        intent?.data?.takeIf { it.scheme == "com.teamtokito.tokito" && it.host == "auth" }?.let { authLinkState = it; authOpen = true }
     }
 
     override fun attachBaseContext(newBase: android.content.Context) {
@@ -218,11 +221,8 @@ class MainActivity : FragmentActivity() {
                 // ----- Preferences
                 val prefs = remember { context.getSharedPreferences("tokito_prefs", MODE_PRIVATE) }
                 var onboarded by remember { mutableStateOf(prefs.getBoolean("permissions_seen", false)) }
-                var entryComplete by remember {
-                    mutableStateOf(prefs.getBoolean("guest_allowed", prefs.getBoolean("google_signin_completed", false)) ||
-                        com.teamtokito.tokito.account.SessionManager.verified)
-                }
-                // Right after signing in: restore the account's backup, or set one up.
+                // No sign-in on first launch: Tokito works without an account, and Backup asks for one only
+                // when it is used. Right after signing in: restore the account's backup, or set one up.
                 var offerBackup by rememberSaveable { mutableStateOf(false) }
                 var stepperOnboarded by remember {
                     mutableStateOf(prefs.getBoolean("onboarding_stepper_completed", false))
@@ -299,6 +299,17 @@ class MainActivity : FragmentActivity() {
                     )
                 }
 
+                // Done removes the item, so an accidental tap or swipe can be taken back.
+                fun finishEvents(items: List<com.teamtokito.tokito.db.CapturedEvent>) {
+                    scope.launch {
+                        items.forEach { db.eventDao().deleteEvent(it) }
+                        com.teamtokito.tokito.ui.components.Messages.show(
+                            context.getString(R.string.td_done_msg),
+                            context.getString(R.string.c_undo) to { scope.launch { items.forEach { db.eventDao().insertEvent(it) } } }
+                        )
+                    }
+                }
+
                 val clearActions = remember {
                     ClearActions(
                         found = { scope.launch { db.notificationDao().deleteAllNotifications() } },
@@ -339,7 +350,11 @@ class MainActivity : FragmentActivity() {
                 val startCutoutInset = WindowInsets.safeDrawing.only(WindowInsetsSides.Start).asPaddingValues().calculateStartPadding(layoutDirection)
                 val rail = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 840
                 val railWidth = 88.dp
-                val bottomChrome = if (!rail && entryComplete && stepperOnboarded && onboarded) navInset + TabBarHeight + Space.xxl else navInset
+                val bottomChrome = when {
+                    rail || !stepperOnboarded || !onboarded -> navInset
+                    themeConfig.glass.floatingNavBar -> navInset + TabBarHeight + Space.xxl
+                    else -> navInset + DockedBarHeight
+                }
 
                 CompositionLocalProvider(
                     LocalGlass provides glass,
@@ -350,19 +365,16 @@ class MainActivity : FragmentActivity() {
                     Box(modifier = Modifier.fillMaxSize().background(Tokito.colors.background)) {
                         if (!contentReady) {
                             // Nothing yet: the splash covers the screen.
-                        } else if (!entryComplete || authLinkState != null) {
+                        } else if (authOpen) {
                             AuthScreen(
                                 link = authLinkState,
                                 onLinkConsumed = { authLinkState = null },
-                                onAuthenticated = { isSignup ->
-                                    prefs.edit().putBoolean("guest_allowed", true).apply()
-                                    entryComplete = true
+                                onAuthenticated = {
+                                    authOpen = false
                                     offerBackup = !com.teamtokito.tokito.backup.BackupManager.hasPassword(context)
                                 },
-                                onSkip = {
-                                    prefs.edit().putBoolean("guest_allowed", true).apply()
-                                    entryComplete = true
-                                }
+                                onSkip = { authOpen = false },
+                                onBack = { authOpen = false }
                             )
                         } else if (offerBackup) {
                             androidx.activity.compose.BackHandler { offerBackup = false }
@@ -400,8 +412,9 @@ class MainActivity : FragmentActivity() {
                                     TodayScreen(
                                         events = allEventsOrNull.orEmpty(),
                                         loading = allEventsOrNull == null,
-                                        onDone = { e -> scope.launch { db.eventDao().deleteEvent(e) } },
+                                        onDone = { e -> finishEvents(listOf(e)) },
                                         onOpenUrgent = { navController.navigate(Routes.URGENT) { launchSingleTop = true } },
+                                        onOpenProtection = { navController.navigate(Routes.PROTECTION) { launchSingleTop = true } },
                                         onOpenAsk = { navController.selectTab(Tab.Ask, Routes.TODAY) },
                                         onOpenSettings = { navController.navigate(Routes.SETTINGS) { launchSingleTop = true } }
                                     )
@@ -410,12 +423,8 @@ class MainActivity : FragmentActivity() {
                                     UrgentScreen(
                                         events = allEventsOrNull.orEmpty(),
                                         loading = allEventsOrNull == null,
-                                        onDone = { e -> scope.launch { db.eventDao().deleteEvent(e) } },
-                                        onMarkAllDone = { items ->
-                                            scope.launch {
-                                                items.forEach { db.eventDao().deleteEvent(it) }
-                                            }
-                                        },
+                                        onDone = { e -> finishEvents(listOf(e)) },
+                                        onMarkAllDone = { items -> finishEvents(items) },
                                         onOpenAsk = { navController.selectTab(Tab.Ask, entry.destination.route) },
                                         onOpenSettings = { navController.navigate(Routes.SETTINGS) { launchSingleTop = true } },
                                         onBack = { navController.safePopFrom(entry) }
@@ -444,7 +453,6 @@ class MainActivity : FragmentActivity() {
                                         onOpenKnows = { navController.navigate(Routes.KNOWS) { launchSingleTop = true } },
                                         onOpenVault = { navController.navigate(Routes.PROFILE) { launchSingleTop = true } },
                                         onOpenEmail = { navController.navigate(Routes.EMAIL) { launchSingleTop = true } },
-                                        onOpenScanGuard = { com.teamtokito.tokito.security.ScanGuardActivity.open(context) },
                                         loading = allMemoriesOrNull == null
                                     )
                                 }
@@ -601,17 +609,25 @@ class MainActivity : FragmentActivity() {
                                         )
                                     }
                                 }
-                            } else TokitoTabBar(
-                                selected = lastRootTab,
-                                onSelect = { tab ->
-                                    tabScrollConnection.expand()
-                                    navController.selectTab(tab, route)
-                                },
-                                onScan = { com.teamtokito.tokito.security.ScanGuardActivity.open(context) },
-                                onMic = { openVoice() },
-                                modifier = Modifier.align(Alignment.BottomCenter)
-                            )
+                            }
                             val reduceOverlayMotion = rememberReducedMotion()
+                            // Only the tabs have the bar; a pushed screen gets the whole height.
+                            if (!rail) AnimatedVisibility(
+                                visible = route == null || route in Routes.roots,
+                                modifier = Modifier.align(Alignment.BottomCenter),
+                                enter = if (reduceOverlayMotion) fadeIn(Motion.fade(130)) else slideInVertically(Motion.standard()) { it },
+                                exit = if (reduceOverlayMotion) fadeOut(Motion.fade(100)) else slideOutVertically(Motion.standard()) { it }
+                            ) {
+                                TokitoTabBar(
+                                    selected = lastRootTab,
+                                    onSelect = { tab ->
+                                        tabScrollConnection.expand()
+                                        navController.selectTab(tab, route)
+                                    },
+                                    onScan = { com.teamtokito.tokito.security.ScanGuardActivity.open(context) },
+                                    onMic = { openVoice() }
+                                )
+                            }
                             AnimatedVisibility(
                                 visible = voiceOpen,
                                 enter = if (reduceOverlayMotion) fadeIn(Motion.fade(150))
@@ -643,9 +659,9 @@ class MainActivity : FragmentActivity() {
                     }
                 }
 
-                LaunchedEffect(widgetActionState, showSplash, locked, contentReady, entryComplete, stepperOnboarded, onboarded) {
+                LaunchedEffect(widgetActionState, showSplash, locked, contentReady, stepperOnboarded, onboarded) {
                     val action = widgetActionState
-                    if (action != null && !showSplash && !locked && contentReady && entryComplete && stepperOnboarded && onboarded) {
+                    if (action != null && !showSplash && !locked && contentReady && stepperOnboarded && onboarded) {
                         widgetActionState = null
                         when (action) {
                             TokitoWidgetProvider.VALUE_ASK -> {

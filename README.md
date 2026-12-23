@@ -11,7 +11,7 @@
 
 <p align="center">
   <a href="https://github.com/NandiVardhan2007/Tokito/releases/latest">
-    <img src="https://img.shields.io/badge/release-v1.3.8-D96B2B?style=flat-square" alt="Release v1.3.8" />
+    <img src="https://img.shields.io/badge/release-v1.4.0-D96B2B?style=flat-square" alt="Release v1.4.0" />
   </a>
   <img src="https://img.shields.io/badge/Android-API%2026%2B-0F2E35?style=flat-square" alt="Android API 26+" />
   <img src="https://img.shields.io/badge/AI-100%25%20On--Device-0B1217?style=flat-square" alt="100% On-Device AI" />
@@ -42,7 +42,7 @@ Get the latest signed release APK and its SHA-256 checksum from the [GitHub Rele
   - `EmailThreatScanner` scores inbox messages for failed SPF/DKIM/DMARC, forged sender names, mismatched links, and scam phrasing.
 - **Hardware-Sealed Identity Vault & Autofill** — Scans ID documents (images and PDFs) using ML Kit OCR and `IdParser` (including Verhoeff checksum validation for Aadhaar), encrypts them with Google Tink (`AES256_GCM` + Android Keystore), and gates `TokitoAutofillService` and sensitive screens behind `BiometricPrompt` + `FLAG_SECURE`.
 - **Voice, Chat & Camera Assistant** — Local `Ask` chat, `VoiceOverlay` (voice-reactive perimeter waves and single-tap speech recognition), `ActionExecutor` for reminders and app launches, and camera OCR context extraction (`VisualContextExtractor`).
-- **Liquid Glass UI** — Terracotta Teal (`#0F2E35` / `#D96B2B`), Warm Cream (`#F7EFE6`), and Pure Black OLED (`#0B1217`) themes with frosted `GlassSurface` navigation, adaptive layout widths, and predictive-back transitions.
+- **Liquid Glass UI** — Terracotta orange (`#D96B2B`) accent on warm neutrals, light and dark themes, frosted glass bars and cards over a soft warm backdrop, adaptive layout widths, and predictive-back transitions. Glass can be tuned or turned off in Appearance.
 - **Optional Zero-Knowledge Encrypted Backup** — `BackupCrypto` encrypts the Room database and Vault snapshot client-side with `PBKDF2-HMAC-SHA256` (600,000 rounds) and `STREAM AES-GCM` (1 MiB chunks). The optional backup server stores only opaque ciphertext and public KDF metadata.
 
 ---
@@ -80,8 +80,13 @@ Tokito/
 ├── agent/       Laptop agent (Node.js) that enforces blocked domains over a paired LAN link
 ├── ml/          Training code and metrics for the URL and message scam models
 ├── branding/    App icons and vector logo assets (SVG & PNG)
-├── docs/        Architecture, security model, setup guide, and release instructions
-└── scripts/     Utility scripts (e.g., rebuilding the offline phishing host list)
+├── docs/        Architecture, security model, setup guide, release instructions, and evidence/ (measurements and screenshots)
+├── scripts/     Utility scripts (start, tests, accessibility audit, rebuilding the offline phishing host list)
+├── benchmark/   Battery and performance measurement scripts (PowerShell)
+├── tools/       notify-probe: small Android app that posts test notifications for latency checks
+├── DEMO.md      Step-by-step demo runbook with a PASS/PENDING checklist
+├── EVIDENCE.md  What was built and tested, with proof
+└── HANDOFF.md   Working notes from an earlier implementation session (may be out of date)
 ```
 
 ---
@@ -121,12 +126,18 @@ See [docs/RELEASING.md](docs/RELEASING.md) for keystore setup and required GitHu
 - [Releasing the Signed APK](docs/RELEASING.md)
 - [Phase 2: sync, scam models, roles](docs/PHASE2.md)
 - [Evidence of what was built and tested](EVIDENCE.md)
+- [Demo runbook](DEMO.md)
 
 ---
 
 ## Phase 2: laptop sync, scam models, roles, Telugu and Hindi
 
 Details and a requirement-by-requirement table are in [docs/PHASE2.md](docs/PHASE2.md). A step-by-step demo with proof for every check is in [DEMO.md](DEMO.md).
+
+**Recent additions**
+
+- Scam and DNS-block alerts use plain words, with Telugu and Hindi strings and a test that keeps the translations in step.
+- Changing a user from Owner to Admin now needs the owner to unlock first; the Privacy and Audit Log screens are covered by tests.
 
 **Run it with one command**
 
@@ -180,7 +191,7 @@ scripts/test-all.sh                         # everything
 cd agent && npm test                        # laptop agent: 28 tests, ~95 % line coverage
 cd agent && npm run perf                    # sync round trip timing (p50 about 11 ms locally)
 cd agent && npm run accept -- <domain> --simulate   # phone -> laptop enforcement, fails over 10 s
-./gradlew :app:testDebugUnitTest            # Android unit tests (175)
+./gradlew :app:testDebugUnitTest            # Android unit tests (197)
 node scripts/a11y-audit.js                  # accessibility and 360 dp width check on the emulator
 ```
 

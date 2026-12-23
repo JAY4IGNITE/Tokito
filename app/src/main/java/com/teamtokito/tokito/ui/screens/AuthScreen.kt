@@ -71,6 +71,7 @@ fun AuthScreen(
     bannerMessage: String? = null,
     link: Uri? = null,
     onLinkConsumed: () -> Unit = {},
+    onBack: (() -> Unit)? = null,
     vm: AuthViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
 ) {
     val context = LocalContext.current
@@ -92,6 +93,8 @@ fun AuthScreen(
         onSkip()
     }
 
+    val goBack = if (!busy && configured && mode != AuthMode.Login) ({ vm.switchMode(AuthMode.Login) }) else onBack
+    androidx.activity.compose.BackHandler(enabled = goBack != null) { goBack?.invoke() }
     LargeTitleScaffold(
         title = if (!configured) T.s(R.string.auth_welcome) else mode.title,
         modifier = Modifier.imePadding(),
@@ -106,7 +109,7 @@ fun AuthScreen(
                 }
             )
         },
-        onBack = if (!busy && configured && mode != AuthMode.Login) ({ vm.switchMode(AuthMode.Login) }) else null
+        onBack = goBack
     ) {
         item(key = "auth-logo") {
             Box(Modifier.fillMaxWidth().padding(top = Space.s, bottom = Space.xs), contentAlignment = Alignment.Center) {

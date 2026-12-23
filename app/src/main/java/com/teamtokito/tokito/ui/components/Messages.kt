@@ -1,5 +1,6 @@
 package com.teamtokito.tokito.ui.components
 
+import androidx.compose.ui.graphics.Color
 import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.compose.animation.AnimatedVisibility
@@ -8,7 +9,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -23,12 +23,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.teamtokito.tokito.ui.theme.BrandTerracottaBright
 import com.teamtokito.tokito.ui.theme.Tokito
 import com.teamtokito.tokito.ui.theme.TokitoTheme
 import com.teamtokito.tokito.ui.theme.rememberTokitoThemeController
@@ -44,10 +49,12 @@ import androidx.compose.runtime.setValue
  * is announced to screen readers, and respects "Remove animations". Call from anywhere.
  */
 object Messages {
-    internal val events = MutableSharedFlow<String>(extraBufferCapacity = 4, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    internal class Message(val text: String, val action: Pair<String, () -> Unit>?)
+    internal val events = MutableSharedFlow<Message>(extraBufferCapacity = 4, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
-    fun show(text: String) {
-        events.tryEmit(text)
+    /** [action] is a button beside the text, such as Undo; a message with one stays up longer. */
+    fun show(text: String, action: Pair<String, () -> Unit>? = null) {
+        events.tryEmit(Message(text, action))
     }
 }
 
@@ -55,35 +62,52 @@ object Messages {
 fun MessageHost() {
     val colors = Tokito.colors
     val reduce = rememberReducedMotion()
-    var current by remember { mutableStateOf<String?>(null) }
+    // Kept while the message leaves, so it doesn't go blank on the way out.
+    var current by remember { mutableStateOf<Messages.Message?>(null) }
+    var visible by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
-        Messages.events.collectLatest { text ->
-            current = text
-            delay(2800)
-            current = null
+        Messages.events.collectLatest { message ->
+            current = message
+            visible = true
+            delay(if (message.action != null) 5000 else 2800)
+            visible = false
         }
     }
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
         AnimatedVisibility(
-            visible = current != null,
+            visible = visible,
             enter = if (reduce) fadeIn(Motion.fade()) else fadeIn(Motion.fade()) + slideInVertically(Motion.standard()) { it / 2 },
             exit = if (reduce) fadeOut(Motion.fade()) else fadeOut(Motion.fade()) + slideOutVertically(Motion.standard()) { it / 2 }
         ) {
-            Text(
-                text = current.orEmpty(),
-                style = MaterialTheme.typography.bodyMedium,
-                color = colors.textHigh,
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .navigationBarsPadding()
                     .padding(horizontal = Space.gutter)
                     .padding(bottom = 96.dp) // clears the floating tab bar
                     .widthIn(max = 420.dp)
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(colors.surface)
-                    .border(0.5.dp, colors.cardBorder, RoundedCornerShape(20.dp))
-                    .padding(horizontal = 18.dp, vertical = 12.dp)
+                    .shadow(8.dp, RoundedCornerShape(16.dp))
+                    .background(colors.textHigh)
+                    .heightIn(min = Space.touch)
+                    .padding(horizontal = Space.l)
                     .semantics { liveRegion = LiveRegionMode.Polite }
-            )
+            ) {
+                Text(
+                    text = current?.text.orEmpty(),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.background,
+                    modifier = Modifier.weight(1f, fill = false).padding(vertical = Space.m)
+                )
+                current?.action?.let { (label, run) ->
+                    Spacer(Modifier.width(Space.l))
+                    LinkButton(
+                        text = label,
+                        color = if (colors.isDark) Color(0xFFA04310) else BrandTerracottaBright,
+                        style = MaterialTheme.typography.labelLarge,
+                        onClick = { visible = false; run() }
+                    )
+                }
+            }
         }
     }
 }

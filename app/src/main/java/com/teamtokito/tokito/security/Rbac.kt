@@ -22,6 +22,11 @@ object Rbac {
 
     fun can(role: Role, permission: Permission) = permission in matrix.getValue(role)
 
+    private fun rank(role: Role) = when (role) { Role.Family -> 0; Role.Owner -> 1; Role.Admin -> 2 }
+
+    /** Any move to a more powerful role (Family to Owner or Admin, Owner to Admin) needs the device owner's unlock. */
+    fun needsOwnerVerification(from: Role, to: Role) = rank(to) > rank(from)
+
     private const val PREFS = "tokito_prefs"
     private const val KEY = "active_role"
 
@@ -35,7 +40,7 @@ object Rbac {
     /** Why a role change was refused, or null when it went through. Raising your role needs the device owner's unlock. */
     fun switchTo(context: Context, role: Role, ownerVerified: Boolean): String? {
         val from = current(context)
-        val raising = role.ordinal != Role.Family.ordinal && from == Role.Family
+        val raising = needsOwnerVerification(from, role)
         if (raising && !ownerVerified) {
             val wait = switchLimiter.check("switch")
             AuditLog.record(context, "role.switch", if (wait > 0) "rate-limited" else "denied", role.name)

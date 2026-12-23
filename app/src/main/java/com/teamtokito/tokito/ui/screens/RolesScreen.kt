@@ -87,7 +87,7 @@ fun RolesScreen(onBack: () -> Unit) {
         }
         insetSection("roles", header = context.getString(R.string.rl_who_h), footer = context.getString(R.string.rl_who_f)) {
             Role.entries.forEach { r ->
-                row("role-${r.name}") {
+                row("role-${r.name}", com.teamtokito.tokito.ui.components.Inset.iconInset) {
                     InsetRow(
                         title = context.getString(labelOf(r)),
                         subtitle = context.getString(when (r) { Role.Owner -> R.string.rl_owner_d; Role.Family -> R.string.rl_family_d; Role.Admin -> R.string.rl_admin_d }),
@@ -99,8 +99,8 @@ fun RolesScreen(onBack: () -> Unit) {
                         onClick = {
                             if (r == role) return@InsetRow
                             scope.launch {
-                                // Going up from Family needs the device owner's fingerprint or PIN.
-                                var verified = r == Role.Family || role != Role.Family
+                                // Going up a level (Family to Owner, Owner to Admin) needs the device owner's fingerprint or PIN.
+                                var verified = !Rbac.needsOwnerVerification(role, r)
                                 if (!verified) {
                                     val activity = context.findActivity() as? FragmentActivity
                                     verified = activity != null &&

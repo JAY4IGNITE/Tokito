@@ -20,14 +20,13 @@ enum class ThemeMode(@androidx.annotation.StringRes val labelRes: Int) {
 }
 
 enum class AccentPreset(val label: String, val swatch: Color) {
-    TOKITO_BRAND("Terracotta Teal", Color(0xFFD96B2B))
+    TOKITO_BRAND("Terracotta", BrandTerracotta)
 }
 
-enum class FontPreset(val label: String) {
-    INTER("Inter"),
-    PLUS_JAKARTA_SANS("Plus Jakarta Sans"),
-    OUTFIT("Outfit"),
-    SYSTEM("System Default")
+/** Both fonts are on the phone already, so text never waits for a download. [id] is what is saved. */
+enum class FontPreset(val label: String, val id: Int) {
+    INTER("Inter", 0),
+    SYSTEM("System Default", 3)
 }
 
 enum class GlassComponent {
@@ -72,7 +71,7 @@ data class GlassEffectConfig(
 @Immutable
 data class TokitoThemeConfig(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
-    val pureBlack: Boolean = true,
+    val pureBlack: Boolean = false,
     val accentPreset: AccentPreset = AccentPreset.TOKITO_BRAND,
     val fontPreset: FontPreset = FontPreset.INTER,
     val glass: GlassEffectConfig = GlassEffectConfig()
@@ -115,10 +114,9 @@ class TokitoThemeController(private val prefs: SharedPreferences) {
 
         fun load(prefs: SharedPreferences): TokitoThemeConfig {
             val mode = ThemeMode.entries.getOrElse(prefs.getInt(KEY_THEME_MODE, ThemeMode.SYSTEM.ordinal)) { ThemeMode.SYSTEM }
-            val font = FontPreset.entries.getOrElse(prefs.getInt(KEY_FONT_PRESET, FontPreset.INTER.ordinal)) { FontPreset.INTER }
+            val font = FontPreset.entries.firstOrNull { it.id == prefs.getInt(KEY_FONT_PRESET, FontPreset.INTER.id) } ?: FontPreset.INTER
             return TokitoThemeConfig(
                 themeMode = mode,
-                pureBlack = true,
                 accentPreset = AccentPreset.TOKITO_BRAND,
                 fontPreset = font,
                 glass = GlassEffectConfig(
@@ -143,7 +141,7 @@ class TokitoThemeController(private val prefs: SharedPreferences) {
         fun save(prefs: SharedPreferences, config: TokitoThemeConfig) {
             prefs.edit()
                 .putInt(KEY_THEME_MODE, config.themeMode.ordinal)
-                .putInt(KEY_FONT_PRESET, config.fontPreset.ordinal)
+                .putInt(KEY_FONT_PRESET, config.fontPreset.id)
                 .putBoolean(KEY_GLASS_GLOBAL, config.glass.globalEnabled)
                 .putFloat(KEY_GLASS_VIBRANCY, config.glass.vibrancy)
                 .putFloat(KEY_GLASS_BLUR, config.glass.blurRadius)

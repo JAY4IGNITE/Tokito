@@ -11,5 +11,6 @@ object Privacy {
     fun keepMessageText(context: Context) = context.getSharedPreferences("tokito_prefs", 0).getBoolean(KEY, false)
     fun setKeepMessageText(context: Context, keep: Boolean) = context.getSharedPreferences("tokito_prefs", 0).edit().putBoolean(KEY, keep).apply()
     /** The text to store: the message when the owner opted in, otherwise nothing. */
-    fun storable(context: Context, text: String) = if (keepMessageText(context)) text else ""
+    fun storable(context: Context, text: String) = storable(keepMessageText(context), text)
+    fun storable(keep: Boolean, text: String) = if (keep) text else ""
 }

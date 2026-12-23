@@ -45,7 +45,7 @@ class AppMenuActions(
 val LocalAppMenu = staticCompositionLocalOf<AppMenuActions?> { null }
 
 /**
- * Circular glass-styled menu button (inspired by Echo-Music's outlined circular settings/more button).
+ * Profile button in the top bar; opens the menu.
  */
 @Composable
 fun AppMenuButton() {
@@ -58,7 +58,7 @@ fun AppMenuButton() {
     Box {
         Box(
             modifier = Modifier
-                .size(40.dp)
+                .size(Space.touch)
                 .pressScale(interaction, pressed = 0.92f)
                 .clickable(interactionSource = interaction, indication = null, role = Role.Button) {
                     haptics.tick()
@@ -70,17 +70,17 @@ fun AppMenuButton() {
             val initial = actions.profileName?.trim()?.takeIf { it.isNotEmpty() }
             val photoUrl = com.teamtokito.tokito.account.SessionManager.currentUser?.photoUrl
             if (initial != null || photoUrl != null) {
-                Avatar(initial = initial, size = 34.dp, fallback = AppleSymbols.Person, photoUrl = photoUrl)
+                Avatar(initial = initial, size = 40.dp, fallback = AppleSymbols.Person, photoUrl = photoUrl)
             } else {
                 Box(
                     modifier = Modifier
-                        .size(34.dp)
+                        .size(40.dp)
                         .clip(CircleShape)
-                        .background(colors.cardTranslucent)
+                        .background(colors.surface)
                         .border(0.5.dp, colors.cardBorder, CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(AppleSymbols.Person, contentDescription = null, tint = colors.textHigh, modifier = Modifier.size(18.dp))
+                    Icon(AppleSymbols.Person, contentDescription = null, tint = colors.textHigh, modifier = Modifier.size(20.dp))
                 }
             }
         }

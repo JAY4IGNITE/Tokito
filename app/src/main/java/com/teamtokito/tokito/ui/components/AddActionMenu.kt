@@ -37,12 +37,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.teamtokito.tokito.ui.theme.Tokito
 
-/** The menu above the chat's `+` button: attach a file or a photo from the gallery. */
+/** The menu above the chat's `+` button: attach a file or a photo, or change how the chat behaves. */
 @Composable
 fun TokitoAddActionMenu(
     visible: Boolean,
     onUploadFileClick: () -> Unit,
     onPhotosClick: () -> Unit,
+    onControlsClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = Tokito.colors
@@ -63,6 +64,7 @@ fun TokitoAddActionMenu(
         ) {
             AddActionMenuRow(AppleSymbols.DocText, T.s(R.string.aa_file), T.s(R.string.aa_file_d), onUploadFileClick)
             AddActionMenuRow(AppleSymbols.Photo, T.s(R.string.aa_photos), T.s(R.string.aa_photos_d), onPhotosClick)
+            AddActionMenuRow(AppleSymbols.Gear, T.s(R.string.as_controls), T.s(R.string.as_memstyle), onControlsClick)
         }
     }
 }

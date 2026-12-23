@@ -81,7 +81,8 @@ fun BackupScreen(
         AuthScreen(
             onAuthenticated = { vm.onAuthenticated() },
             onSkip = { (onSkip ?: onBack)?.invoke() },
-            bannerMessage = vm.error
+            bannerMessage = vm.error,
+            onBack = onSkip ?: onBack
         )
         return
     }

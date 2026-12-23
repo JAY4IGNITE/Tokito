@@ -73,7 +73,6 @@ fun UrgentScreen(
     }
     val now = rememberMinute()
     val byDay = remember(shown, now) { shown.groupBy { dayBucket(it.timestamp, now) } }
-    val appCount = remember(urgent) { urgent.map { it.sourceApp }.distinct().size }
 
     LargeTitleScaffold(
         title = T.s(R.string.c_urgent),
@@ -141,7 +140,7 @@ fun UrgentScreen(
                             }
                             Spacer(Modifier.height(2.dp))
                             Text(
-                                text = T.s(R.string.ur_across, appCount),
+                                text = T.s(R.string.ur_across),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colors.textMid
                             )

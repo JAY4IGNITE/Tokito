@@ -119,7 +119,7 @@ object AppleSymbols {
     /** SF `xmark.circle.fill` */
     val ClearCircle: ImageVector by lazy {
         multiSymbol("ClearCircle") {
-            fillPath {
+            path(fill = null, stroke = SolidColor(Color.White), strokeLineWidth = 1.8f) {
                 moveTo(12f, 3f)
                 arcTo(9f, 9f, 0f, true, true, 11.99f, 3f)
                 close()

@@ -71,6 +71,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import com.teamtokito.tokito.R
+import com.teamtokito.tokito.ui.T
 import com.teamtokito.tokito.ui.theme.Tokito
 import com.teamtokito.tokito.ui.theme.metricNumber
 import kotlinx.coroutines.launch
@@ -92,10 +94,10 @@ object Space {
     val hero = 48.dp
     val touch = 48.dp
     /** Height of every text field and the primary buttons. */
-    val field = 56.dp
-    val cardRadius = 24.dp
-    val featureRadius = 24.dp
-    val fieldRadius = 16.dp
+    val field = 52.dp
+    val cardRadius = 20.dp
+    val featureRadius = 20.dp
+    val fieldRadius = 14.dp
     val xs = 4.dp
     val s = 8.dp
     val m = 12.dp
@@ -107,10 +109,7 @@ object Space {
     val gutter = 16.dp
 }
 
-/**
- * Translucent layered card following Echo-Music's card grammar:
- * soft translucent container + 24dp radius + subtle 0.5dp specular hairline + flat 0dp elevation.
- */
+/** A glass card: translucent surface, 20dp corners and an edge that catches light at the top. */
 @Composable
 fun TranslucentCard(
     modifier: Modifier = Modifier,
@@ -128,18 +127,21 @@ fun TranslucentCard(
         Motion.snappy(),
         label = "cardBg"
     )
-    val borderBrush = Brush.verticalGradient(
-        0f to Tokito.colors.specular.copy(alpha = if (Tokito.colors.isDark) 0.24f else 0.9f),
-        0.4f to borderColor,
-        1f to borderColor
-    )
     Column(
         modifier = modifier
             .fillMaxWidth()
             .then(if (onClick != null) Modifier.pressScale(interaction, 0.985f) else Modifier)
             .clip(shape)
             .background(bg)
-            .border(0.75.dp, borderBrush, shape)
+            .border(
+                0.75.dp,
+                Brush.verticalGradient(
+                    0f to Tokito.colors.specular.copy(alpha = if (Tokito.colors.isDark) 0.24f else 0.9f),
+                    0.4f to borderColor,
+                    1f to borderColor
+                ),
+                shape
+            )
             .then(
                 if (onClick != null) Modifier.clickable(
                     interactionSource = interaction,
@@ -153,75 +155,25 @@ fun TranslucentCard(
     )
 }
 
-/**
- * Echo-Music-inspired 2-column pill shortcut tile (like Liked / Downloaded / Cached in Echo Library).
- * Displays an icon, concise label, and optional numeric count badge.
- */
+/** A shortcut to a feature: icon on top, name and one line about it underneath. Used two to a row. */
 @Composable
-fun ShortcutPillTile(
+fun ShortcutTile(
     title: String,
+    subtitle: String,
     icon: ImageVector,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    count: String? = null,
-    tint: Color = Tokito.colors.accent,
-    highlighted: Boolean = false
+    modifier: Modifier = Modifier
 ) {
     val colors = Tokito.colors
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val baseFill = if (highlighted) colors.accentWash else colors.cardTranslucent
-    val bg by animateColorAsState(if (pressed) colors.fill else baseFill, Motion.snappy(), label = "tileBg")
-    val border = if (highlighted) {
-        Brush.verticalGradient(0f to colors.accent.copy(alpha = 0.55f), 1f to colors.accent.copy(alpha = 0.35f))
-    } else {
-        Brush.verticalGradient(
-            0f to colors.specular.copy(alpha = if (colors.isDark) 0.22f else 0.85f),
-            0.45f to colors.cardBorder,
-            1f to colors.cardBorder
-        )
-    }
-
-    Row(
-        modifier = modifier
-            .heightIn(min = 52.dp)
-            .pressScale(interaction, 0.97f)
-            .clip(CircleShape)
-            .background(bg)
-            .border(0.75.dp, border, CircleShape)
-            .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick)
-            .padding(horizontal = Space.l, vertical = Space.s),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = if (highlighted) colors.accent else tint,
-            modifier = Modifier.size(18.dp)
-        )
-        Spacer(Modifier.width(Space.s))
-        Text(
-            text = title,
-            style = MaterialTheme.typography.labelLarge,
-            color = colors.textHigh,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f)
-        )
-        if (count != null) {
-            Spacer(Modifier.width(6.dp))
-            Text(
-                text = count,
-                style = MaterialTheme.typography.labelMedium.metricNumber(),
-                color = if (highlighted) colors.accentText else colors.textMid,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1
-            )
-        }
+    TranslucentCard(modifier = modifier, padding = PaddingValues(Space.l), onClick = onClick) {
+        IconWell(icon, colors.accent, size = 40.dp)
+        Spacer(Modifier.height(Space.m))
+        Text(title, style = MaterialTheme.typography.titleMedium, color = colors.textHigh, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(subtitle, style = MaterialTheme.typography.bodySmall, color = colors.textMid, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
 
-/** Quiet, architectural empty state without noisy badge halos. */
+/** What a list shows when there is nothing in it. */
 @Composable
 fun EmptyState(
     icon: ImageVector,
@@ -233,15 +185,15 @@ fun EmptyState(
     val colors = Tokito.colors
     val padH = if (compact) Space.l else Space.xxxl
     val padV = if (compact) Space.l else Space.xxxl
-    val iconSize = if (compact) 26.dp else 34.dp
-    val iconGap = if (compact) Space.s else Space.m
+    val iconSize = if (compact) 44.dp else 56.dp
+    val iconGap = if (compact) Space.m else Space.l
     Column(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = padH, vertical = padV),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Icon(icon, contentDescription = null, tint = colors.textLow, modifier = Modifier.size(iconSize))
+        IconWell(icon, colors.accent, size = iconSize)
         Spacer(Modifier.height(iconGap))
         Text(
             title,
@@ -267,7 +219,7 @@ private fun CapsuleButton(
     icon: ImageVector?,
     fill: Boolean,
     borderColor: Color? = null,
-    shape: Shape = RoundedCornerShape(16.dp)
+    shape: Shape = RoundedCornerShape(Space.fieldRadius)
 ) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
@@ -279,7 +231,7 @@ private fun CapsuleButton(
     Row(
         modifier = modifier
             .then(if (fill) Modifier.fillMaxWidth() else Modifier)
-            .heightIn(min = 56.dp)
+            .heightIn(min = if (fill) Space.field else Space.touch)
             .pressScale(interaction, pressed = 0.97f)
             .clip(shape)
             .background(container.copy(alpha = container.alpha * alpha))
@@ -326,8 +278,7 @@ fun SecondaryButton(
     text, onClick,
     Tokito.colors.accentTint,
     Tokito.colors.accentText,
-    modifier, enabled, icon, fill,
-    borderColor = Tokito.colors.accent.copy(alpha = if (Tokito.colors.isDark) 0.28f else 0.20f)
+    modifier, enabled, icon, fill
 )
 
 @Composable
@@ -361,7 +312,7 @@ fun LinkButton(
 
 @Composable
 fun UrgentBadge(
-    text: String = "Urgent",
+    text: String = T.s(R.string.c_urgent),
     modifier: Modifier = Modifier
 ) {
     val colors = Tokito.colors
@@ -369,7 +320,6 @@ fun UrgentBadge(
         modifier = modifier
             .clip(CircleShape)
             .background(colors.danger.copy(alpha = if (colors.isDark) 0.22f else 0.12f))
-            .border(0.5.dp, colors.danger.copy(alpha = 0.3f), CircleShape)
             .padding(horizontal = Space.s, vertical = 2.dp),
         contentAlignment = Alignment.Center
     ) {
@@ -383,7 +333,7 @@ fun UrgentBadge(
 }
 
 /**
- * Circular glass-styled action button for top bars (Echo-Music Home/Library top bar style).
+ * Round action button for the top bar.
  */
 @Composable
 fun BarIconButton(
@@ -407,7 +357,7 @@ fun BarIconButton(
     ) {
         Box(
             modifier = Modifier
-                .size(34.dp)
+                .size(40.dp)
                 .clip(CircleShape)
                 .background(if (pressed) colors.fill else colors.cardTranslucent)
                 .border(
@@ -421,7 +371,7 @@ fun BarIconButton(
                 icon,
                 contentDescription = null,
                 tint = tint.copy(alpha = if (pressed) 0.6f else 1f),
-                modifier = Modifier.size(18.dp)
+                modifier = Modifier.size(20.dp)
             )
         }
     }
@@ -493,8 +443,7 @@ fun StatusPill(
         modifier = modifier
             .clip(CircleShape)
             .background(tint.copy(alpha = if (Tokito.colors.isDark) 0.2f else 0.12f))
-            .border(0.5.dp, tint.copy(alpha = 0.28f), CircleShape)
-            .padding(horizontal = Space.s, vertical = 3.dp),
+                        .padding(horizontal = Space.s, vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (icon != null) {
@@ -760,7 +709,7 @@ fun TokitoTextField(
     }
 }
 
-/** Echo-Music-style 28dp pill search bar with subtle glass border and clear action. */
+/** Search box with a clear button. */
 @Composable
 fun SearchField(
     value: String,
@@ -783,9 +732,9 @@ fun SearchField(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = Space.touch)
-                    .clip(RoundedCornerShape(28.dp))
+                    .clip(RoundedCornerShape(Space.fieldRadius))
                     .background(colors.cardTranslucent)
-                    .border(0.5.dp, colors.cardBorder, RoundedCornerShape(28.dp))
+                    .border(0.5.dp, colors.cardBorder, RoundedCornerShape(Space.fieldRadius))
                     .padding(start = Space.l, end = Space.xs),
                 verticalAlignment = Alignment.CenterVertically
             ) {
