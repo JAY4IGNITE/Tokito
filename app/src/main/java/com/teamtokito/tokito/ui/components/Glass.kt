@@ -132,7 +132,7 @@ fun Modifier.liquidGlass(
     val lensHeightPx = with(density) { (config.lensHeight * LENS_MAX_DP * p).dp.toPx() } * resolutionScale
     val lensAmountPx = with(density) { (config.lensAmount * LENS_MAX_DP * p).dp.toPx() } * resolutionScale
 
-    val surfaceTintColor = if (!colors.isDark) Color(0xFFFCFDFF) else Color(0xFF0A0E12)
+    val surfaceTintColor = if (!colors.isDark) Color(0xFFFFFCF8) else Color(0xFF120D0A)
 
     return this.drawBackdrop(
         backdrop = env.backdrop,
@@ -210,7 +210,7 @@ fun GlassSurface(
         shape is CornerBasedShape
 
     val useHaze = glassConfig.isEnabledFor(component) && !useLiquidGlass && env != null && !reduced && (overlay || !env.suspended)
-    val fallbackElevation = if (elevation > 0.dp) elevation else 6.dp
+    val fallbackElevation = if (elevation > 0.dp) elevation else if (edge == GlassEdge.Bottom) 0.dp else 6.dp
     val shadowElevation = when {
         useLiquidGlass && edge == GlassEdge.Outline -> 0.dp // LiquidGlass renders its own physical shadow
         useHaze -> elevation * p
@@ -290,7 +290,7 @@ fun GlassSurface(
                 else -> {
                     Modifier
                         .clip(shape)
-                        .background(colors.surface.copy(alpha = p), shape)
+                        .background((if (edge == GlassEdge.Bottom) colors.background else colors.surface).copy(alpha = p), shape)
                         .specularEdge(shape, edge, p, colors.specular, colors.separator, colors.isDark)
                 }
             }

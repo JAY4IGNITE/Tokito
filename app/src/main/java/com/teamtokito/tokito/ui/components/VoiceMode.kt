@@ -62,6 +62,7 @@ fun VoiceModeOverlay(
     val context = LocalContext.current
     val colors = Tokito.colors
     val scope = rememberCoroutineScope()
+    androidx.activity.compose.BackHandler(onBack = onClose)
     val session = remember { VoiceSession(context, scope, dispatcher, data) }
     DisposableEffect(Unit) { onDispose { session.close() } }
     LaunchedEffect(Unit) { session.listen() }

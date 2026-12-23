@@ -1,6 +1,11 @@
 @file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 package com.teamtokito.tokito.ui.screens
 
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.layout.PaddingValues
+import com.teamtokito.tokito.ui.components.TranslucentCard
 import com.teamtokito.tokito.R
 import com.teamtokito.tokito.ui.T
 import androidx.compose.ui.semantics.liveRegion
@@ -178,7 +183,6 @@ fun AskScreen(
         onPauseOrDispose { }
     }
     var chatSettings by remember { mutableStateOf(ChatPreferences.load(context)) }
-    var showModelSwitcherSheet by remember { mutableStateOf(false) }
     var showChatHistorySheet by remember { mutableStateOf(false) }
     var showContextSheet by remember { mutableStateOf(false) }
     val activeModel = remember(activeModelId) {
@@ -304,6 +308,9 @@ fun AskScreen(
     // so nothing scrolls while the reply streams and what you are reading stays put.
     var pendingPinTs by remember { mutableStateOf<Long?>(null) }
     var pinnedKey by remember(activeThreadId) { mutableStateOf<String?>(null) }
+    // The newest turn without the blank room reserved under it.
+    var lastTurnPx by remember(activeThreadId) { mutableIntStateOf(0) }
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     val density = androidx.compose.ui.platform.LocalDensity.current
     val viewportDp by remember(listState) {
         androidx.compose.runtime.derivedStateOf {
@@ -317,7 +324,9 @@ fun AskScreen(
         if (last.first().isUser && last.first().timestamp >= ts) {
             pinnedKey = turnKey(last)
             pendingPinTs = null
-            // Items before the turns: the header controls, and the status line when it is showing.
+            // The room under the message exists only after the next layout.
+            repeat(2) { withFrameNanos { } }
+            // Items before the turns: the large title, and the status line when it is showing.
             listState.animateScrollToItem(1 + (if (inlineStatus != null) 1 else 0) + turns.lastIndex)
         }
     }
@@ -449,6 +458,8 @@ fun AskScreen(
         input = ""
         pendingAttachment = null
         editingFromTimestamp = null
+        // Otherwise the keyboard comes back over the reply when the field is enabled again.
+        focusManager.clearFocus()
         runTurn(
             query = query,
             priorHistory = priorHistory,
@@ -480,6 +491,14 @@ fun AskScreen(
         subtitle = { LargeTitleSubtitle(T.s(R.string.ask_sub)) },
         listState = listState,
         actions = {
+            if (displayMessages.isNotEmpty() || !pinnedSummary.isNullOrBlank()) BarIconButton(
+                icon = AppleSymbols.Plus,
+                contentDescription = T.s(R.string.ask_new_chat),
+                onClick = {
+                    haptics.tick()
+                    startNewThread()
+                }
+            )
             BarIconButton(
                 icon = AppleSymbols.History,
                 contentDescription = T.s(R.string.ask_convs),
@@ -489,7 +508,11 @@ fun AskScreen(
             AppMenuButton()
         },
         bottomBar = {
-            val away by remember(listState) { androidx.compose.runtime.derivedStateOf { listState.canScrollForward } }
+            val away by remember(listState, activeThreadId) { androidx.compose.runtime.derivedStateOf {
+                val info = listState.layoutInfo
+                val last = info.visibleItemsInfo.lastOrNull()
+                last != null && (last.index < info.totalItemsCount - 1 || last.offset + lastTurnPx > info.viewportEndOffset - info.afterContentPadding + 1)
+            } }
             Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
                 Column(modifier = Modifier.widthIn(max = 760.dp).fillMaxWidth()) {
                     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -497,7 +520,9 @@ fun AskScreen(
                             show = away && displayMessages.isNotEmpty(),
                             streaming = thinking,
                             onClick = {
-                                scope.launch { listState.animateScrollToItem((listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)) }
+                                val info = listState.layoutInfo
+                                val room = info.viewportEndOffset - info.afterContentPadding
+                                scope.launch { listState.animateScrollToItem((info.totalItemsCount - 1).coerceAtLeast(0), (lastTurnPx - room).coerceAtLeast(0)) }
                             }
                         )
                     }
@@ -524,6 +549,10 @@ fun AskScreen(
                             PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                         )
                     },
+                    onOpenControls = {
+                        haptics.tick()
+                        showContextSheet = true
+                    },
                     onSend = {
                         haptics.press()
                         send(input)
@@ -537,27 +566,6 @@ fun AskScreen(
             }
         }
     ) {
-        item(key = "chatbot-header-controls") {
-            ChatbotHeaderControls(
-                activeModel = activeModel,
-                report = liveReport,
-                hasMessages = displayMessages.isNotEmpty() || !pinnedSummary.isNullOrBlank(),
-                isThinking = thinking,
-                isScanning = isScanningAttachment,
-                onOpenModelSwitcher = {
-                    haptics.tick()
-                    showModelSwitcherSheet = true
-                },
-                onOpenContextInspector = {
-                    haptics.tick()
-                    showContextSheet = true
-                },
-                onNewChat = {
-                    haptics.tick()
-                    startNewThread()
-                }
-            )
-        }
 
         inlineStatus?.let { (msg, isError) ->
             item(key = "inline-status") {
@@ -571,6 +579,14 @@ fun AskScreen(
                 )
             }
         }
+        if (displayMessages.isEmpty() && !thinking) {
+            item(key = "suggestions") {
+                AskSuggestions(onAsk = {
+                    haptics.press()
+                    send(it)
+                })
+            }
+        }
         itemsIndexed(
             items = turns,
             key = { _, turn -> turnKey(turn) }
@@ -580,9 +596,11 @@ fun AskScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .animateItem(placementSpec = Motion.standard())
                     .then(if (key == pinnedKey && viewportDp > 0.dp) Modifier.heightIn(min = viewportDp) else Modifier)
-                    .padding(horizontal = Space.gutter, vertical = Space.s)
-                    .animateItem(placementSpec = Motion.standard()),
+                    .wrapContentHeight(Alignment.Top)
+                    .onSizeChanged { if (isLastTurn) lastTurnPx = it.height }
+                    .padding(horizontal = Space.gutter, vertical = Space.s),
                 verticalArrangement = Arrangement.spacedBy(Space.l)
             ) {
                 turn.forEach { msg ->
@@ -686,52 +704,32 @@ fun AskScreen(
     }
 }
 
+/** An empty chat: what Tokito can do, as questions that are sent with one tap. */
 @Composable
-private fun ChatbotHeaderControls(
-    activeModel: ModelItem,
-    report: ContextWindowReport,
-    hasMessages: Boolean,
-    isThinking: Boolean,
-    isScanning: Boolean,
-    onOpenModelSwitcher: () -> Unit,
-    onOpenContextInspector: () -> Unit,
-    onNewChat: () -> Unit
-) {
+private fun AskSuggestions(onAsk: (String) -> Unit) {
     val colors = Tokito.colors
-    androidx.compose.foundation.layout.FlowRow(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = Space.gutter)
-            .padding(top = Space.xs, bottom = Space.s),
-        itemVerticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Space.xs),
-        verticalArrangement = Arrangement.spacedBy(Space.xs)
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = Space.gutter).padding(top = Space.xxl),
+        verticalArrangement = Arrangement.spacedBy(Space.s)
     ) {
-        if (hasMessages) {
-            val newChatInteraction = remember { MutableInteractionSource() }
-            Row(
-                modifier = Modifier
-                    .pressScale(newChatInteraction, 0.94f)
-                    .clip(CircleShape)
-                    .background(colors.accentWash)
-                    .border(0.5.dp, colors.accent.copy(alpha = 0.25f), CircleShape)
-                    .clickable(interactionSource = newChatInteraction, indication = null, onClick = onNewChat)
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
-            ) {
-                Icon(
-                    imageVector = AppleSymbols.Plus,
-                    contentDescription = null,
-                    tint = colors.accentText,
-                    modifier = Modifier.size(14.dp)
-                )
-                Text(
-                    text = T.s(R.string.ask_new_chat),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = colors.accentText,
-                    fontWeight = FontWeight.SemiBold
-                )
+        Text(T.s(R.string.ask_hello), style = MaterialTheme.typography.headlineMedium, color = colors.textHigh)
+        Text(
+            T.s(R.string.ask_hello_d),
+            style = MaterialTheme.typography.bodyMedium,
+            color = colors.textMid,
+            modifier = Modifier.padding(bottom = Space.s)
+        )
+        listOf(
+            AppleSymbols.CheckCircle to T.s(R.string.ask_q_due),
+            AppleSymbols.Calendar to T.s(R.string.ask_q_cal),
+            AppleSymbols.Alarm to T.s(R.string.ask_q_rem),
+            AppleSymbols.ShieldAlert to T.s(R.string.ask_q_scam)
+        ).forEach { (icon, question) ->
+            TranslucentCard(padding = PaddingValues(horizontal = Space.l, vertical = Space.m), onClick = { onAsk(question) }) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
+                    Icon(icon, contentDescription = null, tint = colors.accent, modifier = Modifier.size(20.dp))
+                    Text(question, style = MaterialTheme.typography.bodyLarge, color = colors.textHigh)
+                }
             }
         }
     }
@@ -751,6 +749,7 @@ private fun Composer(
     onCancelEdit: () -> Unit,
     onPickFile: () -> Unit,
     onPickPhotos: () -> Unit,
+    onOpenControls: () -> Unit,
     onSend: () -> Unit,
     onStopGenerating: () -> Unit
 ) {
@@ -839,6 +838,10 @@ private fun Composer(
                 onPhotosClick = {
                     showAttachTray = false
                     onPickPhotos()
+                },
+                onControlsClick = {
+                    showAttachTray = false
+                    onOpenControls()
                 }
             )
         }
@@ -1024,8 +1027,7 @@ private fun UserBubble(
                     .widthIn(max = 320.dp)
                     .pressScale(interaction, 0.985f)
                     .clip(shape)
-                    .background(Brush.verticalGradient(listOf(colors.cardTranslucent, colors.fill)))
-                    .border(0.5.dp, colors.cardBorder, shape)
+                    .background(colors.accentFill)
                     .combinedClickable(
                         interactionSource = interaction,
                         indication = null,
@@ -1040,11 +1042,11 @@ private fun UserBubble(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(Space.xs)
                     ) {
-                        Icon(AppleSymbols.DocText, contentDescription = null, tint = colors.textMid, modifier = Modifier.size(16.dp))
-                        Text(msg.attachmentLabel, style = MaterialTheme.typography.labelMedium, color = colors.textMid, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Icon(AppleSymbols.DocText, contentDescription = null, tint = colors.onAccent, modifier = Modifier.size(16.dp))
+                        Text(msg.attachmentLabel, style = MaterialTheme.typography.labelMedium, color = colors.onAccent, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
-                Text(msg.text, color = colors.textHigh, style = MaterialTheme.typography.bodyLarge)
+                Text(msg.text, color = colors.onAccent, style = MaterialTheme.typography.bodyLarge)
             }
         }
     }

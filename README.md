@@ -11,7 +11,7 @@
 
 <p align="center">
   <a href="https://github.com/NandiVardhan2007/Tokito/releases/latest">
-    <img src="https://img.shields.io/badge/release-v1.3.8-D96B2B?style=flat-square" alt="Release v1.3.8" />
+    <img src="https://img.shields.io/badge/release-v1.4.0-D96B2B?style=flat-square" alt="Release v1.4.0" />
   </a>
   <img src="https://img.shields.io/badge/Android-API%2026%2B-0F2E35?style=flat-square" alt="Android API 26+" />
   <img src="https://img.shields.io/badge/AI-100%25%20On--Device-0B1217?style=flat-square" alt="100% On-Device AI" />
@@ -42,7 +42,7 @@ Get the latest signed release APK and its SHA-256 checksum from the [GitHub Rele
   - `EmailThreatScanner` scores inbox messages for failed SPF/DKIM/DMARC, forged sender names, mismatched links, and scam phrasing.
 - **Hardware-Sealed Identity Vault & Autofill** — Scans ID documents (images and PDFs) using ML Kit OCR and `IdParser` (including Verhoeff checksum validation for Aadhaar), encrypts them with Google Tink (`AES256_GCM` + Android Keystore), and gates `TokitoAutofillService` and sensitive screens behind `BiometricPrompt` + `FLAG_SECURE`.
 - **Voice, Chat & Camera Assistant** — Local `Ask` chat, `VoiceOverlay` (voice-reactive perimeter waves and single-tap speech recognition), `ActionExecutor` for reminders and app launches, and camera OCR context extraction (`VisualContextExtractor`).
-- **Liquid Glass UI** — Terracotta Teal (`#0F2E35` / `#D96B2B`), Warm Cream (`#F7EFE6`), and Pure Black OLED (`#0B1217`) themes with frosted `GlassSurface` navigation, adaptive layout widths, and predictive-back transitions.
+- **Liquid Glass UI** — Terracotta orange (`#D96B2B`) accent on warm neutrals, light and dark themes, frosted glass bars and cards over a soft warm backdrop, adaptive layout widths, and predictive-back transitions. Glass can be tuned or turned off in Appearance.
 - **Optional Zero-Knowledge Encrypted Backup** — `BackupCrypto` encrypts the Room database and Vault snapshot client-side with `PBKDF2-HMAC-SHA256` (600,000 rounds) and `STREAM AES-GCM` (1 MiB chunks). The optional backup server stores only opaque ciphertext and public KDF metadata.
 
 ---
@@ -191,7 +191,7 @@ scripts/test-all.sh                         # everything
 cd agent && npm test                        # laptop agent: 28 tests, ~95 % line coverage
 cd agent && npm run perf                    # sync round trip timing (p50 about 11 ms locally)
 cd agent && npm run accept -- <domain> --simulate   # phone -> laptop enforcement, fails over 10 s
-./gradlew :app:testDebugUnitTest            # Android unit tests (189)
+./gradlew :app:testDebugUnitTest            # Android unit tests (197)
 node scripts/a11y-audit.js                  # accessibility and 360 dp width check on the emulator
 ```
 

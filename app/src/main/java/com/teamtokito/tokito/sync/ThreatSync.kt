@@ -84,18 +84,30 @@ object ThreatSync {
     private fun b64(b: ByteArray) = Base64.getEncoder().encodeToString(b)
     private fun unb64(s: String) = Base64.getDecoder().decode(s)
 
+    // Saved state can come from an older version with other fields. It is read at every app start, so an
+    // entry that no longer parses is dropped, never thrown.
+    internal fun identityFrom(o: JSONObject?): SyncCrypto.Identity? = o?.let {
+        runCatching { SyncCrypto.Identity(it.getString("id"), unb64(it.getString("edPk")), unb64(it.getString("edSk")), unb64(it.getString("xPk")), unb64(it.getString("xSk"))) }.getOrNull()
+    }
+
+    internal fun historyFrom(a: JSONArray?): List<SyncEvent> = (0 until (a?.length() ?: 0)).mapNotNull { i ->
+        runCatching {
+            val o = a!!.getJSONObject(i)
+            SyncEvent(o.getString("id"), o.getLong("ts"), o.getString("dir"), o.getString("peer"), o.getString("kind"), o.getString("value"), o.getString("action"), o.getString("status"), o.getLong("ms"), o.getString("reason"))
+        }.getOrNull()
+    }
+
     @Synchronized
     private fun ensureLoaded(context: Context) {
         if (loaded) return
         loaded = true
         val root = runCatching { JSONObject(String(Vault.read(context, FILE) ?: return)) }.getOrNull() ?: return
-        root.optJSONObject("me")?.let { me = SyncCrypto.Identity(it.getString("id"), unb64(it.getString("edPk")), unb64(it.getString("edSk")), unb64(it.getString("xPk")), unb64(it.getString("xSk"))) }
-        peer = root.optJSONObject("peer")?.let { runCatching { Peer.fromJson(it) }.getOrNull() }
-        root.optJSONArray("items")?.let { a -> for (i in 0 until a.length()) ThreatItem.parse(a.getJSONObject(i))?.let { items[it.key] = it } }
-        root.optJSONArray("outbox")?.let { a -> for (i in 0 until a.length()) ThreatItem.parse(a.getJSONObject(i))?.let(outbox::add) }
-        history = root.optJSONArray("history")?.let { a -> (0 until a.length()).map { a.getJSONObject(it).let { o ->
-            SyncEvent(o.getString("id"), o.getLong("ts"), o.getString("dir"), o.getString("peer"), o.getString("kind"), o.getString("value"), o.getString("action"), o.getString("status"), o.getLong("ms"), o.getString("reason"))
-        } } } ?: emptyList()
+        me = identityFrom(root.optJSONObject("me"))
+        // A pairing is useless without our own keys, so both go together and the user pairs again.
+        peer = root.optJSONObject("peer")?.takeIf { me != null }?.let { runCatching { Peer.fromJson(it) }.getOrNull() }
+        root.optJSONArray("items")?.let { a -> for (i in 0 until a.length()) a.optJSONObject(i)?.let { o -> ThreatItem.parse(o) }?.let { items[it.key] = it } }
+        root.optJSONArray("outbox")?.let { a -> for (i in 0 until a.length()) a.optJSONObject(i)?.let { o -> ThreatItem.parse(o) }?.let(outbox::add) }
+        history = historyFrom(root.optJSONArray("history"))
         lamport = root.optLong("lamport"); cursor = root.optLong("cursor"); seq = root.optLong("seq"); peerSeq = root.optLong("peerSeq")
         lastSyncAt = root.optLong("lastSyncAt"); lastHost = root.optString("lastHost").takeIf { it.isNotBlank() }
         recompute()

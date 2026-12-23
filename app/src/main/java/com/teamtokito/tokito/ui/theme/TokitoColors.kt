@@ -9,24 +9,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 
 /*
- * Tokito Glassmorphic Color System:
- * Unified brand palette derived directly from the Tokito logo:
- *   - Primary:    #0F2E35 (Deep Teal)
- *   - Accent:     #D96B2B (Burnt Terracotta)
- *   - Background: #F7EFE6 (Warm Cream)
- *   - Surface:    #0B1217 (Obsidian Dark)
+ * Tokito colours: terracotta orange carries every action, selection and glow; everything else is
+ * a warm neutral. No blue or teal.
  */
 
-val BrandPrimary = Color(0xFF0F2E35)
-val BrandPrimaryMutedLight = Color(0xFF3E5358)
-val BrandPrimaryBrightDark = Color(0xFF4F8E98)
-val BrandAccentLight = Color(0xFFD96B2B)
-val BrandAccentDeepLight = Color(0xFFB35118)
-val BrandAccentTextLight = Color(0xFFA64712)
-val BrandAccentDark = Color(0xFFE57F42)
-val BrandAccentFillDark = Color(0xFFD96B2B)
-val BrandAccentDeepDark = Color(0xFFA84C17)
-val BrandAccentTextDark = Color(0xFFEB8A4E)
+val BrandTerracotta = Color(0xFFD96B2B)
+val BrandTerracottaBright = Color(0xFFE57F42)
 
 @Immutable
 data class TokitoColors(
@@ -52,7 +40,7 @@ data class TokitoColors(
     val warning: Color,
     val danger: Color,
     val info: Color,
-    val purple: Color,
+    val brand: Color,
     val glassTint: Color,
     val glassFallback: Color,
     val glassTextMid: Color,
@@ -68,67 +56,67 @@ val LightTokitoColors = TokitoColors(
     background = Color(0xFFF7EFE6),
     surface = Color(0xFFFFFCF8),
     surfaceRaised = Color(0xFFEFE5D9),
-    cardTranslucent = Color(0xEBFFFCF8),
-    cardBorder = Color(0x220F2E35),
-    fill = Color(0x140F2E35),
-    separator = Color(0xFFE3D8CC),
-    textHigh = Color(0xFF0B1217),
-    textMid = BrandPrimaryMutedLight,
-    textLow = Color(0xFF536367),
-    accent = BrandAccentLight,
-    accentFill = BrandAccentLight,
-    accentDeep = BrandAccentDeepLight,
-    accentText = BrandAccentTextLight,
+    cardTranslucent = Color(0xB8FFFCF8),
+    cardBorder = Color(0x1A3A2418),
+    fill = Color(0x143A2418),
+    separator = Color(0xFFE6DACD),
+    textHigh = Color(0xFF1A1310),
+    textMid = Color(0xFF574A42),
+    textLow = Color(0xFF65574E),
+    accent = BrandTerracotta,
+    accentFill = BrandTerracotta,
+    accentDeep = Color(0xFFB35118),
+    accentText = Color(0xFFA04310),
     onAccent = Color.Black,
     accentTint = Color(0xFFFAE5D6),
     accentWash = Color(0xFFF5D8C4),
     success = Color(0xFF14733C),
-    warning = Color(0xFF9E5200),
+    warning = Color(0xFF8F4A00),
     danger = Color(0xFFB91C1C),
-    info = BrandPrimary,
-    purple = BrandPrimary,
+    info = Color(0xFF8A5A2B),
+    brand = BrandTerracotta,
     glassTint = Color(0xD9FFFCF8),
-    glassFallback = Color(0xF7FFFCF8),
-    glassTextMid = Color(0xFF3A4E53),
+    glassFallback = Color(0xFFFFFCF8),
+    glassTextMid = Color(0xFF4F433B),
     specular = Color(0xCCFFFFFF),
-    ambientPrimary = Color(0x18D96B2B),
-    ambientSecondary = Color(0x140F2E35),
-    shadow = Color(0x1A0B1217),
-    scrim = Color(0x4D0B1217)
+    ambientPrimary = Color(0x4DE8884F),
+    ambientSecondary = Color(0x40F2B27A),
+    shadow = Color(0x1A1A1310),
+    scrim = Color(0x661A1310)
 )
 
 val DarkTokitoColors = TokitoColors(
     isDark = true,
-    background = Color.Black,
-    surface = Color(0xFF090E12),
-    surfaceRaised = Color(0xFF101A20),
-    cardTranslucent = Color(0xB80B1217),
-    cardBorder = Color(0x24F7EFE6),
+    background = Color(0xFF0F0B09),
+    surface = Color(0xFF1C1613),
+    surfaceRaised = Color(0xFF28201B),
+    cardTranslucent = Color(0xA6241C18),
+    cardBorder = Color(0x1FF7EFE6),
     fill = Color(0x1EF7EFE6),
-    separator = Color(0xFF17242A),
+    separator = Color(0xFF342A24),
     textHigh = Color(0xFFF7EFE6),
-    textMid = Color(0xFFA9B7BA),
-    textLow = Color(0xFF819499),
-    accent = BrandAccentDark,
-    accentFill = BrandAccentFillDark,
-    accentDeep = BrandAccentDeepDark,
-    accentText = BrandAccentTextDark,
+    textMid = Color(0xFFBDB0A6),
+    textLow = Color(0xFFA09287),
+    accent = BrandTerracottaBright,
+    accentFill = BrandTerracottaBright,
+    accentDeep = Color(0xFFA84C17),
+    accentText = Color(0xFFF0986A),
     onAccent = Color.Black,
-    accentTint = Color(0xFF281912),
-    accentWash = Color(0xFF352016),
-    success = Color(0xFF28B94E),
-    warning = Color(0xFFE58F28),
-    danger = Color(0xFFFF7A70),
-    info = BrandPrimaryBrightDark,
-    purple = BrandPrimary,
-    glassTint = Color(0xB8090E12),
-    glassFallback = Color(0xF5090E12),
-    glassTextMid = Color(0xFFB5C2C5),
-    specular = Color(0x3DF7EFE6),
-    ambientPrimary = Color(0x24D96B2B),
-    ambientSecondary = Color(0xFF0F2228),
+    accentTint = Color(0xFF2C1C14),
+    accentWash = Color(0xFF3A2418),
+    success = Color(0xFF4CCB74),
+    warning = Color(0xFFEFA24A),
+    danger = Color(0xFFFF8A80),
+    info = Color(0xFFD9A877),
+    brand = BrandTerracottaBright,
+    glassTint = Color(0xB81C1613),
+    glassFallback = Color(0xFF1C1613),
+    glassTextMid = Color(0xFFC8BBB1),
+    specular = Color(0x33F7EFE6),
+    ambientPrimary = Color(0x52B8582A),
+    ambientSecondary = Color(0x33A8642E),
     shadow = Color(0x80000000),
-    scrim = Color(0x9905080B)
+    scrim = Color(0x99080504)
 )
 
 fun resolveTokitoColors(

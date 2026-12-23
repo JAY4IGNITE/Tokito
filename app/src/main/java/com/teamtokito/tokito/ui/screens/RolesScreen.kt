@@ -87,7 +87,7 @@ fun RolesScreen(onBack: () -> Unit) {
         }
         insetSection("roles", header = context.getString(R.string.rl_who_h), footer = context.getString(R.string.rl_who_f)) {
             Role.entries.forEach { r ->
-                row("role-${r.name}") {
+                row("role-${r.name}", com.teamtokito.tokito.ui.components.Inset.iconInset) {
                     InsetRow(
                         title = context.getString(labelOf(r)),
                         subtitle = context.getString(when (r) { Role.Owner -> R.string.rl_owner_d; Role.Family -> R.string.rl_family_d; Role.Admin -> R.string.rl_admin_d }),

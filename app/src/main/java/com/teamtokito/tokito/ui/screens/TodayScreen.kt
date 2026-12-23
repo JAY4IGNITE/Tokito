@@ -1,50 +1,49 @@
 package com.teamtokito.tokito.ui.screens
 
-import com.teamtokito.tokito.R
-import com.teamtokito.tokito.ui.T
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.teamtokito.tokito.R
+import com.teamtokito.tokito.automation.PermissionChecker
 import com.teamtokito.tokito.db.CapturedEvent
+import com.teamtokito.tokito.net.DnsGuardService
+import com.teamtokito.tokito.security.BrowserRouter
+import com.teamtokito.tokito.ui.T
 import com.teamtokito.tokito.ui.components.ActivityRingMetric
 import com.teamtokito.tokito.ui.components.AppMenuButton
 import com.teamtokito.tokito.ui.components.AppleSymbols
 import com.teamtokito.tokito.ui.components.CommitmentRow
 import com.teamtokito.tokito.ui.components.CommitmentTextInset
-import com.teamtokito.tokito.ui.components.EmptyState
 import com.teamtokito.tokito.ui.components.HeaderStyle
+import com.teamtokito.tokito.ui.components.IconWell
+import com.teamtokito.tokito.ui.components.Inset
+import com.teamtokito.tokito.ui.components.InsetRow
 import com.teamtokito.tokito.ui.components.LargeTitleScaffold
-import com.teamtokito.tokito.ui.components.SegmentedTabs
-import com.teamtokito.tokito.ui.components.ShortcutPillTile
+import com.teamtokito.tokito.ui.components.PrimaryButton
+import com.teamtokito.tokito.ui.components.SecondaryButton
 import com.teamtokito.tokito.ui.components.Space
 import com.teamtokito.tokito.ui.components.SwipeAction
 import com.teamtokito.tokito.ui.components.SwipeActionBox
-import com.teamtokito.tokito.ui.components.UrgentBadge
+import com.teamtokito.tokito.ui.components.TranslucentCard
 import com.teamtokito.tokito.ui.components.insetSection
-import com.teamtokito.tokito.ui.components.rememberHaptics
 import com.teamtokito.tokito.ui.components.skeletonSection
 import com.teamtokito.tokito.ui.theme.Tokito
 import com.teamtokito.tokito.ui.theme.TokitoColors
@@ -52,189 +51,141 @@ import com.teamtokito.tokito.ui.theme.metricNumber
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import androidx.compose.runtime.setValue
 
-
-/**
- * Today: what needs your attention and what Tokito handled for you.
- */
+/** Today: what needs you, then whether this phone is protected. */
 @Composable
 fun TodayScreen(
     events: List<CapturedEvent>,
     onDone: (CapturedEvent) -> Unit,
     onOpenUrgent: () -> Unit = {},
+    onOpenProtection: () -> Unit = {},
     onOpenAsk: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
     loading: Boolean = false
 ) {
-    val colors = Tokito.colors
-    val haptics = rememberHaptics()
-    val listState = rememberLazyListState()
+    val context = LocalContext.current
     val (capture, access) = rememberCaptureHealth()
     val now = rememberMinute()
     val today = remember(now) { SimpleDateFormat("EEEE d MMMM", Locale.getDefault()).format(Date()) }
     val (urgent, rest) = remember(events) { partitionUrgentEvents(events) }
     val sourceNames = rememberSourceAppNames(events)
-    var filterIndex by rememberSaveable { mutableIntStateOf(0) }
+    var checksLinks by remember { mutableStateOf(BrowserRouter.isLinkOpener(context)) }
+    var webOn by remember { mutableStateOf(DnsGuardService.isOn(context)) }
+    val prefs = remember { context.getSharedPreferences("tokito_prefs", 0) }
+    var checksMessages by remember { mutableStateOf(prefs.getBoolean("check_notification_links", true)) }
+    LifecycleResumeEffect(context) {
+        checksLinks = BrowserRouter.isLinkOpener(context)
+        webOn = DnsGuardService.isOn(context)
+        checksMessages = prefs.getBoolean("check_notification_links", true)
+        onPauseOrDispose { }
+    }
+    val linkRole = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        checksLinks = BrowserRouter.isLinkOpener(context)
+    }
 
-    val sUrgent = androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.c_urgent)
-    val sNeeds = androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.td_needs)
-    val sComing = androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.td_coming)
+    val sUrgent = stringResource(R.string.c_urgent)
+    val sComing = stringResource(R.string.td_coming)
+    val sNeeds = stringResource(R.string.td_needs)
+    val sSeeAll = stringResource(R.string.lb_see_all)
+    val sProtection = stringResource(R.string.td_protection)
+    val sOn = stringResource(R.string.c_on)
+    val sOff = stringResource(R.string.c_off)
     LargeTitleScaffold(
-        title = androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.tab_today),
-        eyebrow = today,
-        listState = listState,
+        title = stringResource(R.string.tab_today),
         subtitle = {
-            if (!capture || !access) androidx.compose.material3.Text(
-                if (!capture) androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.td_paused) else androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.td_access_off),
-                style = androidx.compose.material3.MaterialTheme.typography.bodyMedium, color = colors.textMid
-            ) else if (!loading) TodayCounts(total = events.size, urgent = urgent.size)
+            Text(
+                if (loading || events.isEmpty()) today else today + " · " + T.s(R.string.td_need_you, events.size),
+                style = MaterialTheme.typography.bodyMedium.metricNumber(),
+                color = Tokito.colors.textMid
+            )
         },
-        actions = {
-            AppMenuButton()
-        }
+        actions = { AppMenuButton() }
     ) {
         if (loading) {
             skeletonSection("today-loading", rows = 3)
             return@LargeTitleScaffold
         }
 
-        // Concise 2-column quick summary pills (Echo-Music Library style)
-        item(key = "quick-summary") {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = Space.gutter)
-                    .padding(top = Space.s, bottom = Space.xs),
-                horizontalArrangement = Arrangement.spacedBy(Space.s)
-            ) {
-                ShortcutPillTile(
-                    title = androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.c_urgent),
-                    count = "${urgent.size}",
+        if (!capture || !access) {
+            item(key = "setup") {
+                TodayCard(
                     icon = AppleSymbols.Bell,
-                    tint = if (urgent.isNotEmpty()) colors.accent else colors.textHigh,
-                    highlighted = urgent.isNotEmpty(),
-                    onClick = {
-                        haptics.tick()
-                        onOpenUrgent()
-                    },
-                    modifier = Modifier.weight(1f)
-                )
-            }
-        }
-
-        val showFilterTabs = events.isNotEmpty() && ((urgent.isNotEmpty() && rest.isNotEmpty()) || filterIndex != 0)
-        if (showFilterTabs) {
-            item(key = "today-filter") {
-                SegmentedTabs(
-                    options = listOf(androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.c_all), androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.c_urgent), androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.td_coming)),
-                    selectedIndex = filterIndex,
-                    onSelect = { filterIndex = it },
-                    modifier = Modifier
-                        .padding(horizontal = Space.gutter)
-                        .padding(top = Space.s)
-                )
-            }
-        }
-
-        val showEmptyState = !capture || !access || events.isEmpty() ||
-            (filterIndex == 1 && urgent.isEmpty()) ||
-            (filterIndex == 2 && rest.isEmpty())
-        if (showEmptyState) {
-            item(key = "empty") {
-                val cardShape = RoundedCornerShape(Space.cardRadius)
-                val borderBrush = Brush.verticalGradient(
-                    0f to colors.specular.copy(alpha = if (colors.isDark) 0.22f else 0.85f),
-                    0.45f to colors.cardBorder,
-                    1f to colors.cardBorder
-                )
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(Space.gutter)
-                        .clip(cardShape)
-                        .background(colors.cardTranslucent)
-                        .border(0.75.dp, borderBrush, cardShape)
-                        .padding(bottom = Space.m),
-                    horizontalAlignment = Alignment.CenterHorizontally
+                    title = stringResource(if (!capture) R.string.td_resume else R.string.td_find),
+                    message = stringResource(if (!capture) R.string.td_m_resume else R.string.td_m_access)
                 ) {
-                    EmptyState(
-                        icon = if (!capture || !access) AppleSymbols.Bell else AppleSymbols.CheckCircle,
-                        title = when {
-                            !capture -> androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.td_resume)
-                            !access -> androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.td_find)
-                            filterIndex == 1 -> androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.td_no_urgent)
-                            filterIndex == 2 -> androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.td_no_upcoming)
-                            else -> androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.td_nothing)
-                        },
-                        message = when {
-                            !capture -> androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.td_m_resume)
-                            !access -> androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.td_m_access)
-                            filterIndex == 1 && rest.isNotEmpty() -> androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.td_m_hp_rest, rest.size)
-                            filterIndex == 1 -> androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.td_m_hp)
-                            filterIndex == 2 && urgent.isNotEmpty() -> androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.td_m_all_urgent, urgent.size)
-                            else -> androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.td_m_new)
+                    PrimaryButton(
+                        text = stringResource(if (!capture) R.string.td_open_settings else R.string.td_allow_access),
+                        onClick = {
+                            if (!capture) onOpenSettings()
+                            else PermissionChecker.openSettingsSafely(context, Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
                         }
                     )
-                    if (!capture || !access) {
-                        com.teamtokito.tokito.ui.components.PrimaryButton(
-                            androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.td_open_settings),
-                            onOpenSettings,
-                            Modifier.padding(horizontal = Space.l)
-                        )
-                        Spacer(Modifier.height(Space.xs))
-                    } else if (filterIndex != 0 && events.isNotEmpty()) {
-                        com.teamtokito.tokito.ui.components.SecondaryButton(
-                            androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.td_show_all, events.size),
-                            {
-                                haptics.tick()
-                                filterIndex = 0
-                            }
-                        )
-                        Spacer(Modifier.height(Space.xs))
-                    }
-                    com.teamtokito.tokito.ui.components.LinkButton(androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.c_ask_tokito), onOpenAsk)
+                }
+            }
+        } else if (events.isEmpty()) {
+            item(key = "empty") {
+                TodayCard(
+                    icon = AppleSymbols.CheckCircle,
+                    title = stringResource(R.string.td_caught_up),
+                    message = stringResource(R.string.td_m_new)
+                ) {
+                    SecondaryButton(text = stringResource(R.string.c_ask_tokito), icon = AppleSymbols.ChatBubble, onClick = onOpenAsk)
                 }
             }
         }
 
-        val showUrgent = filterIndex == 0 || filterIndex == 1
-        val showRest = filterIndex == 0 || filterIndex == 2
+        commitmentSection("urgent", sUrgent, urgent, sourceNames, onDone, headerAction = sSeeAll to onOpenUrgent)
+        commitmentSection("coming-up", if (urgent.isEmpty()) sNeeds else sComing, rest, sourceNames, onDone)
 
-        if (showUrgent) {
-            commitmentSection("urgent", sUrgent, urgent, sourceNames, onDone)
+        insetSection(key = "protection", header = sProtection, headerStyle = HeaderStyle.Prominent) {
+            row("links", Inset.iconInset) {
+                StatusRow(stringResource(R.string.pm_links), AppleSymbols.OpenExternal, checksLinks, sOn, sOff) {
+                    linkRole.launch(if (checksLinks) BrowserRouter.defaultAppsSettingsIntent() else BrowserRouter.becomeLinkOpenerIntent(context))
+                }
+            }
+            row("web", Inset.iconInset) {
+                StatusRow(stringResource(R.string.dns_title), AppleSymbols.Globe, webOn, sOn, sOff, onOpenSettings)
+            }
+            row("scam", Inset.iconInset) {
+                StatusRow(stringResource(R.string.td_scam), AppleSymbols.ShieldCheck, checksMessages && access, sOn, sOff) {
+                    when {
+                        !access -> PermissionChecker.openSettingsSafely(context, Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+                        !checksMessages -> onOpenSettings()
+                        else -> onOpenProtection()
+                    }
+                }
+            }
         }
-        if (showRest) {
-            commitmentSection(
-                "coming-up",
-                if (urgent.isEmpty() || filterIndex == 2) sNeeds else sComing,
-                rest,
-                sourceNames,
-                onDone
-            )
-        }
-
     }
 }
 
+/** One protection: its name, whether it is on, and a tap to change it. */
 @Composable
-private fun TodayCounts(total: Int, urgent: Int) {
+private fun StatusRow(title: String, icon: ImageVector, on: Boolean, onText: String, offText: String, onClick: () -> Unit) {
     val colors = Tokito.colors
-    val style = MaterialTheme.typography.bodyMedium
-    if (total == 0) {
-        Text(androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.td_caught_up), style = style, color = colors.textMid)
-        return
-    }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            text = T.s(R.string.td_need_you, total),
-            style = style.metricNumber(),
-            color = colors.textMid
-        )
-        if (urgent > 0) {
-            Spacer(Modifier.width(Space.s))
-            UrgentBadge(text = T.s(R.string.td_n_urgent, urgent))
-        }
+    InsetRow(
+        title = title,
+        icon = icon,
+        iconTint = if (on) colors.success else colors.textMid,
+        value = if (on) onText else offText,
+        valueColor = if (on) colors.success else colors.textMid,
+        chevron = true,
+        onClick = onClick
+    )
+}
+
+/** The one thing Today has to say when there is no list to show. */
+@Composable
+private fun TodayCard(icon: ImageVector, title: String, message: String, action: @Composable () -> Unit) {
+    val colors = Tokito.colors
+    TranslucentCard(modifier = Modifier.padding(horizontal = Space.gutter).padding(top = Space.s), padding = PaddingValues(Space.xl)) {
+        IconWell(icon, colors.accent, size = 48.dp)
+        Spacer(Modifier.height(Space.l))
+        Text(title, style = MaterialTheme.typography.headlineSmall, color = colors.textHigh)
+        Spacer(Modifier.height(Space.xs))
+        Text(message, style = MaterialTheme.typography.bodyMedium, color = colors.textMid)
+        Spacer(Modifier.height(Space.l))
+        action()
     }
 }
 
@@ -244,10 +195,10 @@ internal fun LazyListScope.commitmentSection(
     events: List<CapturedEvent>,
     sourceNames: Map<Int, String>,
     onDone: (CapturedEvent) -> Unit,
-    headerStyle: HeaderStyle = HeaderStyle.Prominent
+    headerStyle: HeaderStyle = HeaderStyle.Prominent,
+    headerAction: Pair<String, () -> Unit>? = null
 ) {
-    if (events.isEmpty()) return
-    insetSection(key = key, header = header, headerStyle = headerStyle) {
+    insetSection(key = key, header = header, headerStyle = headerStyle, headerAction = headerAction) {
         rows(events, key = { it.id }, separatorInset = CommitmentTextInset) { event ->
             SwipeActionBox(
                 startAction = SwipeAction(

@@ -103,6 +103,14 @@ private fun addToCalendar(context: Context, event: CapturedEvent) {
     }
 }
 
+/** The three categories the AI may answer with, in the app's language; anything else is shown as it is. */
+private fun categoryLabel(category: String): String = when (category.lowercase()) {
+    "work" -> T.s(R.string.cat_work)
+    "personal" -> T.s(R.string.cat_personal)
+    "academic" -> T.s(R.string.cat_academic)
+    else -> category
+}
+
 /**
  * One commitment Tokito found, as a list row in the style of Reminders: a completion circle, what
  * it is, and when / who / where it came from underneath. Tapping the row opens its actions in
@@ -137,7 +145,7 @@ fun CommitmentRow(
     val urgent = event.urgency.equals("high", ignoreCase = true)
     val meta = listOfNotNull(
         event.extractedWhen?.takeIf { it.isNotBlank() },
-        event.extractedWho?.takeIf { it.isNotBlank() && !it.equals("self", ignoreCase = true) },
+        event.extractedWho?.takeIf { it.isNotBlank() && it.lowercase() !in setOf("self", "me", "you") },
         sourceName.takeIf { it.isNotBlank() }
     ).joinToString(" · ")
 
@@ -198,7 +206,7 @@ fun CommitmentRow(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     val cat = event.category
                     if (!cat.isNullOrBlank()) {
-                        Text(cat, style = MaterialTheme.typography.bodySmall, color = colors.category(cat))
+                        Text(categoryLabel(cat), style = MaterialTheme.typography.bodySmall, color = colors.category(cat))
                         if (meta.isNotEmpty()) Text(" · ", style = MaterialTheme.typography.bodySmall, color = colors.textMid)
                     }
                     if (meta.isNotEmpty()) {

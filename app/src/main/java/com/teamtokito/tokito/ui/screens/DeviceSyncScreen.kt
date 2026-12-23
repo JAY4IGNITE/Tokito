@@ -134,7 +134,7 @@ fun DeviceSyncScreen(onBack: () -> Unit) {
                 }
             }
             item(key = "paste") {
-                Column(Modifier.fillMaxWidth().padding(horizontal = Space.gutter), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(Space.s)) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = Space.gutter).padding(top = Space.l), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(Space.s)) {
                     TokitoTextField(value = code, onValueChange = { code = it }, placeholder = context.getString(R.string.ds_code_ph), singleLine = false)
                     PrimaryButton(text = context.getString(R.string.ds_pair), enabled = code.isNotBlank() && !busy, onClick = {
                         if (!canSync) { message = forbidden to true; return@PrimaryButton }
@@ -201,7 +201,7 @@ fun DeviceSyncScreen(onBack: () -> Unit) {
             }
         }
         item(key = "add") {
-            Column(Modifier.fillMaxWidth().padding(horizontal = Space.gutter, vertical = Space.s), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(Space.s)) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = Space.gutter).padding(top = Space.xxl), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(Space.s)) {
                 TokitoTextField(value = domain, onValueChange = { domain = it }, placeholder = context.getString(R.string.ds_domain_ph), keyboardType = KeyboardType.Uri)
                 PrimaryButton(text = context.getString(R.string.ds_block), enabled = domain.isNotBlank() && !busy, onClick = {
                     if (!canBlock) { message = forbidden to true; return@PrimaryButton }

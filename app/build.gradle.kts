@@ -138,7 +138,6 @@ dependencies {
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")
     implementation("androidx.compose.ui:ui-tooling-preview")
-    implementation("androidx.compose.ui:ui-text-google-fonts")
     implementation("androidx.compose.material3:material3")
 
     // Security: hardware-backed encryption (Tink + Android Keystore) and the biometric app lock
@@ -186,10 +185,10 @@ dependencies {
     // Offline speech engine for the Piper neural voices (Voice mode). Fetch with scripts/fetch-voices.sh.
     implementation(mapOf("name" to "sherpa-onnx-1.12.23", "ext" to "aar"))
     // libsodium for the laptop sync (same primitives as the agent). The JVM unit tests use the desktop build of it.
-    implementation("com.goterl:lazysodium-android:5.1.0@aar")
-    implementation("net.java.dev.jna:jna:5.14.0@aar")
+    implementation("com.goterl:lazysodium-android:5.2.0@aar")
+    implementation("net.java.dev.jna:jna:5.17.0@aar")
     testImplementation("com.goterl:lazysodium-java:5.1.4")
-    testImplementation("net.java.dev.jna:jna:5.14.0")
+    testImplementation("net.java.dev.jna:jna:5.17.0")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
 }

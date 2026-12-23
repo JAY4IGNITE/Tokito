@@ -5,22 +5,12 @@ import com.teamtokito.tokito.ui.T
 import androidx.compose.ui.semantics.*
 
 import android.os.Build
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
@@ -31,14 +21,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PointMode
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.teamtokito.tokito.ui.components.AppleSymbols
@@ -52,7 +35,6 @@ import com.teamtokito.tokito.ui.components.LinkButton
 import com.teamtokito.tokito.ui.components.SegmentedTabs
 import com.teamtokito.tokito.ui.components.Space
 import com.teamtokito.tokito.ui.components.SquishSwitch
-import com.teamtokito.tokito.ui.components.TranslucentCard
 import com.teamtokito.tokito.ui.components.insetSection
 import com.teamtokito.tokito.ui.components.isGlassSupported
 import com.teamtokito.tokito.ui.components.rememberHaptics
@@ -66,10 +48,7 @@ import kotlin.math.roundToInt
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
-/**
- * Appearance & Liquid Glass Studio (inspired by Echo-Music's AppearanceSettings + GlassEffectSettings).
- * Changes apply immediately across the entire app via [LocalThemeController].
- */
+/** Theme, font, and the optional glass look. Changes apply at once across the app. */
 @Composable
 fun AppearanceScreen(onBack: () -> Unit) {
     val colors = Tokito.colors
@@ -93,15 +72,6 @@ fun AppearanceScreen(onBack: () -> Unit) {
             )
         }
     ) {
-        // Live interactive preview card (Echo-Music AppearancePreviewCard style)
-        item(key = "preview-card") {
-            AppearancePreviewCard(
-                modifier = Modifier
-                    .padding(horizontal = Space.gutter)
-                    .padding(top = Space.s, bottom = Space.m)
-            )
-        }
-
         insetSection(
             key = "theme",
             header = T.s(R.string.ap_theme)
@@ -324,20 +294,6 @@ fun AppearanceScreen(onBack: () -> Unit) {
                 }
             }
         }
-
-        insetSection(key = "reset") {
-            row("reset-row", Inset.iconInset) {
-                InsetRow(
-                    title = T.s(R.string.ap_default),
-                    icon = AppleSymbols.ArrowCounterClockwise,
-                    iconTint = colors.textMid,
-                    onClick = {
-                        controller?.resetDefaults()
-                        haptics.confirm()
-                    }
-                )
-            }
-        }
     }
 }
 
@@ -373,147 +329,5 @@ private fun GlassSliderRow(
                 inactiveTrackColor = colors.fill
             )
         )
-    }
-}
-
-@Composable
-private fun AppearancePreviewCard(modifier: Modifier = Modifier) {
-    val colors = Tokito.colors
-    val config = LocalThemeConfig.current
-    val shape = RoundedCornerShape(Space.featureRadius)
-
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .heightIn(min = 188.dp)
-            .clip(shape)
-            .background(colors.background)
-            .border(0.5.dp, colors.cardBorder, shape)
-    ) {
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .drawWithCache {
-                    val wash = Brush.verticalGradient(
-                        0f to colors.ambientPrimary,
-                        0.55f to colors.ambientSecondary.copy(alpha = 0.35f),
-                        1f to Color.Transparent
-                    )
-                    val step = 16.dp.toPx()
-                    val dotStroke = 1.8.dp.toPx()
-                    val dotColor = if (colors.isDark) colors.textHigh else colors.info
-                    val limitW = this.size.width
-                    val limitY = this.size.height * 0.72f
-                    val xs = buildList {
-                        var x = step * 0.5f
-                        while (x < limitW) { add(x); x += step }
-                    }
-                    val rows = buildList {
-                        var y = step * 0.5f
-                        while (y < limitY) {
-                            val fade = (1f - y / limitY).coerceIn(0f, 1f)
-                            val a = (if (colors.isDark) 0.06f else 0.07f) * fade
-                            if (a > 0.004f) add(a to xs.map { Offset(it, y) })
-                            y += step
-                        }
-                    }
-                    onDrawBehind {
-                        drawRect(brush = wash)
-                        rows.forEach { (alpha, points) ->
-                            drawPoints(
-                                points = points,
-                                pointMode = PointMode.Points,
-                                color = dotColor.copy(alpha = alpha),
-                                strokeWidth = dotStroke,
-                                cap = StrokeCap.Round
-                            )
-                        }
-                    }
-                }
-        )
-
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 188.dp)
-                .padding(Space.l),
-            verticalArrangement = Arrangement.SpaceBetween
-        ) {
-            TranslucentCard(
-                shape = RoundedCornerShape(20.dp),
-                padding = PaddingValues(14.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(AppleSymbols.Calendar, contentDescription = null, tint = colors.accent, modifier = Modifier.size(16.dp))
-                        Text(
-                            text = config.accentPreset.label,
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = colors.textHigh
-                        )
-                    }
-                    Text(
-                        text = if (config.glass.globalEnabled) T.s(R.string.ap_glass_font, config.fontPreset.label) else T.s(R.string.ap_solid_font, config.fontPreset.label),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = colors.textMid
-                    )
-                }
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = T.s(R.string.ap_preview),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.textMid
-                )
-            }
-
-            Spacer(Modifier.height(Space.m))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(
-                            if (config.glass.globalEnabled) {
-                                colors.glassTint.copy(alpha = config.glass.surfaceOpacity.coerceIn(0.25f, 0.85f))
-                            } else {
-                                colors.glassFallback
-                            }
-                        )
-                        .border(0.5.dp, colors.specular.copy(alpha = 0.45f), CircleShape)
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(colors.accent.copy(alpha = 0.2f))
-                            .padding(horizontal = 10.dp, vertical = 4.dp)
-                    ) {
-                        Text(T.s(R.string.tab_today), style = MaterialTheme.typography.labelSmall, color = colors.accentText, fontWeight = FontWeight.SemiBold)
-                    }
-                    Text(T.s(R.string.tab_ask), style = MaterialTheme.typography.labelSmall, color = colors.textMid)
-                    Text(T.s(R.string.tab_library), style = MaterialTheme.typography.labelSmall, color = colors.textMid)
-                }
-                Spacer(Modifier.width(8.dp))
-                Box(
-                    modifier = Modifier
-                        .size(32.dp)
-                        .clip(CircleShape)
-                        .background(colors.accentFill),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(AppleSymbols.Mic, contentDescription = null, tint = colors.onAccent, modifier = Modifier.size(16.dp))
-                }
-            }
-        }
     }
 }

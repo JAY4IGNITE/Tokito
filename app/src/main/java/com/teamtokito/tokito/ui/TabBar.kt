@@ -1,5 +1,7 @@
 package com.teamtokito.tokito.ui
 
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.RowScope
 import com.teamtokito.tokito.R
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.ExperimentalSharedTransitionApi
@@ -8,9 +10,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -43,7 +43,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -86,6 +85,7 @@ enum class Tab(val route: String, @androidx.annotation.StringRes val labelRes: I
 }
 
 val TabBarHeight = 66.dp
+val DockedBarHeight = 68.dp
 
 /**
  * Floating iOS 26 Liquid Glass Tab Bar with SF-Symbol icons, zero-jitter icon-above-label
@@ -115,7 +115,7 @@ fun TokitoTabBar(
         !env.suspended
 
     if (!glassConfig.floatingNavBar) {
-        DockedGlassTabBar(
+        DockedTabBar(
             selected = selected,
             onSelect = onSelect,
             onScan = onScan,
@@ -150,7 +150,7 @@ fun TokitoTabBar(
     }
 
     val backgroundColor = if (useLiquidGlass) Color.Transparent else colors.glassFallback
-    val selectedColor = colors.accent
+    val selectedColor = colors.accentText
     val unselectedColor = colors.textMid
     val indicatorColor = if (colors.isDark) {
         colors.accent.copy(alpha = 0.18f)
@@ -164,9 +164,8 @@ fun TokitoTabBar(
             .background(
                 Brush.verticalGradient(
                     0f to Color.Transparent,
-                    0.34f to colors.background.copy(alpha = 0.72f),
-                    0.72f to colors.background.copy(alpha = 0.94f),
-                    1f to colors.background
+                    0.2f to colors.background.copy(alpha = 0.82f),
+                    1f to colors.background.copy(alpha = 0.94f)
                 )
             )
             .navigationBarsPadding()
@@ -275,7 +274,7 @@ fun TokitoTabBar(
                         Icon(
                             imageVector = AppleSymbols.QrCode,
                             contentDescription = if (showLabels) null else T.s(R.string.tb_scan_cd),
-                            tint = colors.accent,
+                            tint = unselectedColor,
                             modifier = Modifier.size(21.dp)
                         )
                     },
@@ -295,13 +294,13 @@ fun TokitoTabBar(
                             modifier = Modifier
                                 .size(40.dp)
                                 .clip(CircleShape)
-                                .background(colors.accentWash),
+                                .background(colors.brand),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = AppleSymbols.Mic,
                                 contentDescription = T.s(R.string.vm_orb_cd),
-                                tint = colors.accent,
+                                tint = Color.Black,
                                 modifier = Modifier.size(20.dp)
                             )
                         }
@@ -318,244 +317,117 @@ fun TokitoTabBar(
     }
 }
 
+/** The standard bar: two tabs, voice in the middle, scan and the last tab. */
 @Composable
-private fun DockedGlassTabBar(
+private fun DockedTabBar(
     selected: Tab,
     onSelect: (Tab) -> Unit,
-    onScan: (() -> Unit)? = null,
-    onMic: (() -> Unit)? = null,
+    onScan: (() -> Unit)?,
+    onMic: (() -> Unit)?,
     modifier: Modifier = Modifier
 ) {
-    val colors = Tokito.colors
     val haptics = rememberHaptics()
-    val density = LocalDensity.current
-    val flickThresholdPx = with(density) { 36.dp.toPx() }
-    val latestSelected by rememberUpdatedState(selected)
-    val latestOnSelect by rememberUpdatedState(onSelect)
-    Column(modifier = modifier.fillMaxWidth()) {
-        Box(
+    val tabItem: @Composable RowScope.(Tab) -> Unit = { tab ->
+        DockedItem(
+            icon = if (tab == selected) tab.activeIcon else tab.icon,
+            label = tab.label,
+            description = androidx.compose.ui.res.stringResource(R.string.tab_cd, tab.label),
+            selected = tab == selected,
+            role = Role.Tab,
+            onClick = { haptics.tick(); onSelect(tab) }
+        )
+    }
+    GlassSurface(modifier = modifier.fillMaxWidth(), edge = GlassEdge.Outline, component = GlassComponent.NAV_BAR) {
+        Row(
             modifier = Modifier
+                .align(Alignment.Center)
+                .widthIn(max = 560.dp)
                 .fillMaxWidth()
-                .height(0.5.dp)
-                .background(colors.separator)
-        )
-        GlassSurface(
-            modifier = Modifier.fillMaxWidth(),
-            edge = GlassEdge.Outline,
-            component = GlassComponent.NAV_BAR
+                .navigationBarsPadding()
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                .height(DockedBarHeight)
+                .padding(horizontal = Space.xs),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-                    .height(54.dp)
-                    .pointerInput(Unit) {
-                        var dragTotalPx = 0f
-                        detectHorizontalDragGestures(
-                            onDragStart = { dragTotalPx = 0f },
-                            onHorizontalDrag = { change, dragAmount ->
-                                change.consume()
-                                dragTotalPx += dragAmount
-                            },
-                            onDragEnd = {
-                                if (kotlin.math.abs(dragTotalPx) > flickThresholdPx) {
-                                    val idx = Tab.entries.indexOf(latestSelected)
-                                    val nextIdx = (idx + if (dragTotalPx > 0f) 1 else -1).coerceIn(0, Tab.entries.lastIndex)
-                                    if (nextIdx != idx) {
-                                        haptics.tick()
-                                        latestOnSelect(Tab.entries[nextIdx])
-                                    }
-                                }
-                            }
-                        )
-                    },
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceAround
-            ) {
-                Tab.entries.forEach { tab ->
-                    val isSelected = tab == selected
-                    DockedTabItem(
-                        tab = tab,
-                        selected = isSelected,
-                        onClick = {
-                            if (!isSelected) {
-                                haptics.tick()
-                                onSelect(tab)
-                            }
-                        },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                if (onScan != null) {
-                    DockedScanTabItem(
-                        onClick = {
-                            haptics.press()
-                            onScan()
-                        },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                if (onMic != null) {
-                    DockedVoiceTabItem(
-                        onClick = {
-                            haptics.press()
-                            onMic()
-                        },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
+            tabItem(Tab.Today)
+            tabItem(Tab.Ask)
+            if (onMic != null) VoiceButton(onClick = { haptics.press(); onMic() })
+            if (onScan != null) DockedItem(
+                icon = AppleSymbols.QrCode,
+                label = T.s(R.string.tb_scan),
+                description = T.s(R.string.tb_scan_sg),
+                selected = false,
+                role = Role.Button,
+                onClick = { haptics.press(); onScan() }
+            )
+            tabItem(Tab.Library)
         }
     }
 }
 
 @Composable
-private fun DockedVoiceTabItem(
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val colors = Tokito.colors
+private fun RowScope.VoiceButton(onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val tint by animateColorAsState(if (pressed) colors.accentDeep else colors.accent, Motion.snappy(), label = "voiceTint")
     val label = T.s(R.string.vm_orb_cd)
-
-    Column(
-        modifier = modifier
+    Box(
+        modifier = Modifier
+            .weight(1f)
             .fillMaxHeight()
-            .pressScale(interaction, pressed = 0.94f)
-            .clickable(
-                interactionSource = interaction,
-                indication = null,
-                role = Role.Button,
-                onClick = onClick
-            )
-            .semantics {
-                role = Role.Button
-                contentDescription = label
-            },
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
+            .pressScale(interaction, pressed = 0.92f)
+            .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center
     ) {
-        Box(
-            modifier = Modifier
-                .size(28.dp)
-                .clip(CircleShape)
-                .background(colors.accentWash),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = AppleSymbols.Mic,
-                contentDescription = null,
-                tint = tint,
-                modifier = Modifier.size(16.dp)
-            )
+        Box(Modifier.size(52.dp).clip(CircleShape).background(Tokito.colors.brand), contentAlignment = Alignment.Center) {
+            Icon(AppleSymbols.Mic, contentDescription = null, tint = Color.Black, modifier = Modifier.size(24.dp))
         }
-        Spacer(Modifier.height(2.dp))
-        if (androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.3f) Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, lineHeight = 12.sp),
-            color = tint,
-            fontWeight = FontWeight.Medium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
     }
 }
 
 @Composable
-private fun DockedTabItem(
-    tab: Tab,
+private fun RowScope.DockedItem(
+    icon: ImageVector,
+    label: String,
+    description: String,
     selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    role: Role,
+    onClick: () -> Unit
 ) {
     val colors = Tokito.colors
     val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val targetTint = when {
-        selected -> colors.accent
-        pressed -> colors.textHigh
-        else -> colors.textMid
-    }
-    val tint by animateColorAsState(targetTint, Motion.snappy(), label = "tabTint")
-    val tabLabel = tab.label
-    val tabDescription = androidx.compose.ui.res.stringResource(com.teamtokito.tokito.R.string.tab_cd, tabLabel)
-
+    val tint by animateColorAsState(if (selected) colors.accentText else colors.textMid, Motion.snappy(), label = "tabTint")
+    val pill by animateFloatAsState(if (selected) 1f else 0f, Motion.snappy(), label = "tabPill")
     Column(
-        modifier = modifier
+        modifier = Modifier
+            .weight(1f)
             .fillMaxHeight()
             .pressScale(interaction, pressed = 0.94f)
-            .clickable(
-                interactionSource = interaction,
-                indication = null,
-                role = Role.Tab,
-                onClick = onClick
-            )
+            .clickable(interactionSource = interaction, indication = null, role = role, onClick = onClick)
             .semantics {
-                role = Role.Tab
-                this.selected = selected
-                this.contentDescription = tabDescription
+                if (role == Role.Tab) this.selected = selected
+                contentDescription = description
             },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Icon(
-            imageVector = if (selected) tab.activeIcon else tab.icon,
-            contentDescription = null,
-            tint = tint,
-            modifier = Modifier.size(22.dp)
-        )
-        Spacer(Modifier.height(2.dp))
-        if (androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.3f) Text(
-            text = tab.label,
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, lineHeight = 12.sp),
-            color = tint,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
-        )
-    }
-}
-
-@Composable
-private fun DockedScanTabItem(
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val colors = Tokito.colors
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val tint by animateColorAsState(if (pressed) colors.accent else colors.textMid, Motion.snappy(), label = "scanTint")
-
-    Column(
-        modifier = modifier
-            .fillMaxHeight()
-            .pressScale(interaction, pressed = 0.94f)
-            .clickable(
-                interactionSource = interaction,
-                indication = null,
-                role = Role.Button,
-                onClick = onClick
+        Box(contentAlignment = Alignment.Center) {
+            Box(
+                Modifier
+                    .size(width = 56.dp, height = 32.dp)
+                    .graphicsLayer { alpha = pill; scaleX = 0.6f + 0.4f * pill }
+                    .clip(CircleShape)
+                    .background(colors.accentWash)
             )
-            .semantics {
-                role = Role.Button
-                contentDescription = T.s(R.string.tb_scan_sg)
-            },
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        Icon(
-            imageVector = AppleSymbols.QrCode,
-            contentDescription = null,
-            tint = colors.accent,
-            modifier = Modifier.size(21.dp)
-        )
-        Spacer(Modifier.height(2.dp))
-        if (androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.3f) Text(
-            text = T.s(R.string.tb_scan),
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, lineHeight = 12.sp),
+            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
+        }
+        if (LocalDensity.current.fontScale <= 1.3f) Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
             color = tint,
-            fontWeight = FontWeight.Medium
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 2.dp)
         )
     }
 }

@@ -118,6 +118,14 @@ class ThreatSyncTest {
         assertNull(ThreatItem.parse(JSONObject(ok.toString()).put("kind", "signature").put("value", "xyz")))
     }
 
+    @Test fun stateSavedByAnOlderVersionIsDroppedNotThrown() {
+        assertNull(ThreatSync.identityFrom(null))
+        assertNull(ThreatSync.identityFrom(JSONObject().put("pub", "x").put("priv", "y"))) // 1.2.0 had no "id"
+        val good = JSONObject().put("id", "a").put("ts", 1L).put("dir", "local").put("peer", "p").put("kind", "seen").put("value", "v")
+            .put("action", "danger").put("status", "observed").put("ms", 0L).put("reason", "")
+        assertEquals(listOf("a"), ThreatSync.historyFrom(org.json.JSONArray().put(JSONObject().put("ts", 1L)).put(good)).map { it.id })
+    }
+
     @Test fun rolesGetOnlyWhatTheyShould() {
         assertTrue(Rbac.can(Role.Owner, Permission.ManageBlocklist))
         assertFalse(Rbac.can(Role.Family, Permission.ManageBlocklist))

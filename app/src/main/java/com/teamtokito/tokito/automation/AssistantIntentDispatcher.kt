@@ -108,10 +108,16 @@ class AssistantIntentDispatcher(
         }
 
         // 1. Reminders: "remind me to call mom in 30 minutes", "set a reminder at 5 pm to submit the deck"
-        if (Regex("^(remind me|set (a )?reminder|reminder)\\b").containsMatchIn(lower)) {
+        if (isReminderRequest(lower)) {
             return@withContext handleReminder(cleaned) { m, s, t, ok, lbl ->
                 reply(m, s, t, ok, lbl)
             }
+        }
+
+        // Questions about what is stored here are read from the phone, never written by the model.
+        ToolRouter.direct(context, cleaned)?.let { resp ->
+            if (shouldSpeak) ttsEngine.speak(resp.spokenText)
+            return@withContext resp
         }
 
         // 6.5. WhatsApp Message Draft
@@ -510,80 +516,91 @@ class AssistantIntentDispatcher(
         return reply(msg, msg, ActionCategory.TASK_SCHEDULE, result.success, "Reminder")
     }
 
-    /**
-     * Understands "in N minutes/hours/seconds", "at 5", "at 5:30 pm", "tomorrow at 9", "at 17:00".
-     * Returns null when no time could be found.
-     */
-    internal fun parseReminder(text: String, nowMillis: Long = System.currentTimeMillis()): ParsedReminder? {
-        var body = text.replace(
-            Regex("^(remind me to|remind me|set a reminder to|set a reminder for|set a reminder|set reminder to|set reminder|reminder to|reminder)\\b[,\\s]*", RegexOption.IGNORE_CASE),
-            ""
-        ).trim()
-        var trigger: Long? = null
+    internal companion object {
+        /** "Remind me to…", and the other way round: "submit the report by 5 pm tomorrow, remind me". */
+        internal fun isReminderRequest(lower: String): Boolean =
+            Regex("^(please )?(remind me|set (a )?reminder|reminder)\\b").containsMatchIn(lower) ||
+                (Regex("\\b(remind me|set a reminder)( please)?[.!\\s]*$").containsMatchIn(lower) &&
+                    !Regex("\\b(don'?t|do not|never|stop)\\b|^(what|when|why|who|how|did|does|do|can't)\\b").containsMatchIn(lower))
 
-        // Relative: "in 30 minutes", "in an hour", "in 2 hrs"
-        val rel = Regex("\\bin\\s+(\\d+|a|an|one|two|three|four|five|ten|fifteen|twenty|thirty|forty five|forty-five)\\s*(seconds?|secs?|minutes?|mins?|hours?|hrs?)\\b", RegexOption.IGNORE_CASE).find(body)
-        if (rel != null) {
-            val n = when (rel.groupValues[1].lowercase()) {
-                "a", "an", "one" -> 1; "two" -> 2; "three" -> 3; "four" -> 4; "five" -> 5; "ten" -> 10
-                "fifteen" -> 15; "twenty" -> 20; "thirty" -> 30; "forty five", "forty-five" -> 45
-                else -> rel.groupValues[1].toIntOrNull() ?: 0
-            }
-            val unit = rel.groupValues[2].lowercase()
-            val ms = when {
-                unit.startsWith("sec") -> n * 1_000L
-                unit.startsWith("min") -> n * 60_000L
-                else -> n * 3_600_000L
-            }
-            if (n > 0) {
-                trigger = nowMillis + ms
-                body = body.replace(rel.value, " ")
-            }
-        }
+        /**
+         * Understands "in N minutes/hours/seconds", "at 5", "at 5:30 pm", "tomorrow at 9", "at 17:00".
+         * Returns null when no time could be found.
+         */
+        internal fun parseReminder(text: String, nowMillis: Long = System.currentTimeMillis()): ParsedReminder? {
+            var body = text.replace(
+                Regex("(please\\s+)?\\b(remind me|set a reminder)( please)?[.!\\s]*$", RegexOption.IGNORE_CASE), ""
+            ).trim(' ', ',').replace(
+                Regex("^(remind me to|remind me|set a reminder to|set a reminder for|set a reminder|set reminder to|set reminder|reminder to|reminder)\\b[,\\s]*", RegexOption.IGNORE_CASE),
+                ""
+            ).trim()
+            var trigger: Long? = null
 
-        // Absolute: "at 5", "at 5:30 pm", "tomorrow at 9am", "5 pm tomorrow"
-        if (trigger == null) {
-            val abs = Regex("\\b(tomorrow\\s+)?(?:at\\s+(\\d{1,2})(?::(\\d{2}))?\\s*(am|pm|a\\.m\\.|p\\.m\\.)?|(\\d{1,2})(?::(\\d{2}))?\\s*(am|pm|a\\.m\\.|p\\.m\\.))(\\s+tomorrow)?\\b", RegexOption.IGNORE_CASE).find(body)
-            if (abs != null) {
-                val g = abs.groupValues
-                val hourStr = g[2].ifBlank { g[5] }
-                val minStr = g[3].ifBlank { g[6] }
-                val ampm = g[4].ifBlank { g[7] }.lowercase().replace(".", "")
-                val tomorrow = g[1].isNotBlank() || g[8].isNotBlank()
-                var hour = hourStr.toIntOrNull() ?: -1
-                val minute = minStr.toIntOrNull() ?: 0
-                if (hour in 0..23 && minute in 0..59) {
-                    if (ampm == "pm" && hour < 12) hour += 12
-                    if (ampm == "am" && hour == 12) hour = 0
-                    val cal = Calendar.getInstance().apply {
-                        timeInMillis = nowMillis
-                        set(Calendar.HOUR_OF_DAY, hour)
-                        set(Calendar.MINUTE, minute)
-                        set(Calendar.SECOND, 0)
-                        set(Calendar.MILLISECOND, 0)
-                    }
-                    if (tomorrow) cal.add(Calendar.DAY_OF_YEAR, 1)
-                    // "at 5" said at 15:00 with no am/pm means 17:00, not tomorrow 05:00
-                    if (!tomorrow && ampm.isBlank() && cal.timeInMillis <= nowMillis && hour < 12) {
-                        cal.add(Calendar.HOUR_OF_DAY, 12)
-                    }
-                    if (cal.timeInMillis <= nowMillis) cal.add(Calendar.DAY_OF_YEAR, 1)
-                    trigger = cal.timeInMillis
-                    body = body.replace(abs.value, " ")
+            // Relative: "in 30 minutes", "in an hour", "in 2 hrs"
+            val rel = Regex("\\bin\\s+(\\d+|a|an|one|two|three|four|five|ten|fifteen|twenty|thirty|forty five|forty-five)\\s*(seconds?|secs?|minutes?|mins?|hours?|hrs?)\\b", RegexOption.IGNORE_CASE).find(body)
+            if (rel != null) {
+                val n = when (rel.groupValues[1].lowercase()) {
+                    "a", "an", "one" -> 1; "two" -> 2; "three" -> 3; "four" -> 4; "five" -> 5; "ten" -> 10
+                    "fifteen" -> 15; "twenty" -> 20; "thirty" -> 30; "forty five", "forty-five" -> 45
+                    else -> rel.groupValues[1].toIntOrNull() ?: 0
+                }
+                val unit = rel.groupValues[2].lowercase()
+                val ms = when {
+                    unit.startsWith("sec") -> n * 1_000L
+                    unit.startsWith("min") -> n * 60_000L
+                    else -> n * 3_600_000L
+                }
+                if (n > 0) {
+                    trigger = nowMillis + ms
+                    body = body.replace(rel.value, " ")
                 }
             }
+
+            // Absolute: "at 5", "at 5:30 pm", "tomorrow at 9am", "5 pm tomorrow"
+            if (trigger == null) {
+                val abs = Regex("\\b(tomorrow\\s+)?(?:at\\s+(\\d{1,2})(?::(\\d{2}))?\\s*(am|pm|a\\.m\\.|p\\.m\\.)?|(\\d{1,2})(?::(\\d{2}))?\\s*(am|pm|a\\.m\\.|p\\.m\\.))(\\s+tomorrow)?\\b", RegexOption.IGNORE_CASE).find(body)
+                if (abs != null) {
+                    val g = abs.groupValues
+                    val hourStr = g[2].ifBlank { g[5] }
+                    val minStr = g[3].ifBlank { g[6] }
+                    val ampm = g[4].ifBlank { g[7] }.lowercase().replace(".", "")
+                    val tomorrow = g[1].isNotBlank() || g[8].isNotBlank()
+                    var hour = hourStr.toIntOrNull() ?: -1
+                    val minute = minStr.toIntOrNull() ?: 0
+                    if (hour in 0..23 && minute in 0..59) {
+                        if (ampm == "pm" && hour < 12) hour += 12
+                        if (ampm == "am" && hour == 12) hour = 0
+                        val cal = Calendar.getInstance().apply {
+                            timeInMillis = nowMillis
+                            set(Calendar.HOUR_OF_DAY, hour)
+                            set(Calendar.MINUTE, minute)
+                            set(Calendar.SECOND, 0)
+                            set(Calendar.MILLISECOND, 0)
+                        }
+                        if (tomorrow) cal.add(Calendar.DAY_OF_YEAR, 1)
+                        // "at 5" said at 15:00 with no am/pm means 17:00, not tomorrow 05:00
+                        if (!tomorrow && ampm.isBlank() && cal.timeInMillis <= nowMillis && hour < 12) {
+                            cal.add(Calendar.HOUR_OF_DAY, 12)
+                        }
+                        if (cal.timeInMillis <= nowMillis) cal.add(Calendar.DAY_OF_YEAR, 1)
+                        trigger = cal.timeInMillis
+                        body = body.replace(abs.value, " ")
+                    }
+                }
+            }
+
+            if (trigger == null) return null
+
+            val title = body
+                .replace(Regex("\\b(tomorrow|today|tonight)\\b", RegexOption.IGNORE_CASE), " ")
+                .replace(Regex("^\\s*(to|that|about)\\b", RegexOption.IGNORE_CASE), "")
+                .replace(Regex("\\s+"), " ")
+                .trim(' ', ',', '.', '-', ':')
+                .replace(Regex("\\s+(by|on|at|before|and)$", RegexOption.IGNORE_CASE), "")
+                .ifBlank { "Reminder" }
+                .take(120)
+            return ParsedReminder(title, trigger)
         }
-
-        if (trigger == null) return null
-
-        val title = body
-            .replace(Regex("\\b(tomorrow|today|tonight)\\b", RegexOption.IGNORE_CASE), " ")
-            .replace(Regex("^\\s*(to|that|about)\\b", RegexOption.IGNORE_CASE), "")
-            .replace(Regex("\\s+"), " ")
-            .trim(' ', ',', '.', '-', ':')
-            .ifBlank { "Reminder" }
-            .take(120)
-        return ParsedReminder(title, trigger)
     }
 }
 

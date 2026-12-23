@@ -70,7 +70,7 @@ fun AiTextLoading(
     texts: List<String> = listOf(T.s(R.string.ai_t1), T.s(R.string.ai_t2), T.s(R.string.ai_t3), T.s(R.string.ai_t4)),
     intervalMs: Long = 1500,
     style: TextStyle = MaterialTheme.typography.titleMedium,
-    label: String = "Thinking"
+    label: String = T.s(R.string.vm_thinking)
 ) {
     val reduced = rememberReducedMotion()
     var index by remember { mutableIntStateOf(0) }
@@ -98,8 +98,13 @@ fun AiTextLoading(
             label = "aiWord"
         ) { i ->
             val text = texts.getOrElse(i) { "" }
+            // Hindi and Telugu letters join, so those move word by word; one character at a time would break them apart.
+            val pieces = remember(text) {
+                if (text.any { it in '\u0900'..'\u0DFF' }) text.split(' ').map { "$it\u00A0" }
+                else text.map { if (it == ' ') "\u00A0" else it.toString() }
+            }
             Row {
-                text.forEachIndexed { n, ch ->
+                pieces.forEachIndexed { n, piece ->
                     val enter = remember(i, n) { Animatable(if (reduced) 1f else 0f) }
                     LaunchedEffect(i, n) {
                         if (!reduced) {
@@ -108,7 +113,7 @@ fun AiTextLoading(
                         }
                     }
                     Text(
-                        text = if (ch == ' ') "\u00A0" else ch.toString(),
+                        text = piece,
                         style = style,
                         color = Tokito.colors.textHigh,
                         modifier = Modifier.graphicsLayer {

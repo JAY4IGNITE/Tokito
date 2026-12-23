@@ -233,7 +233,7 @@ fun MarkdownMessageText(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(shape)
-                            .background(if (colors.isDark) Color(0xFF0A0F1A) else colors.surfaceRaised)
+                            .background(if (colors.isDark) Color(0xFF17110E) else colors.surfaceRaised)
                             .border(0.75.dp, colors.cardBorder, shape)
                     ) {
                         Row(
